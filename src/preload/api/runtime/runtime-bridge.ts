@@ -13,6 +13,7 @@ import type {
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeEnvironmentSubscriptionHandle } from '../../runtime/runtime-environment-subscriptions'
+import type { SessionBoardChange } from '../../../shared/session-board/session-board-entry'
 import type { PreloadApi } from '../../api-types'
 
 export const runtimeApi = {
@@ -169,6 +170,12 @@ export const runtimeApi = {
     const listener = (): void => callback()
     ipcRenderer.on('runtime:peerMailReturned', listener)
     return () => ipcRenderer.removeListener('runtime:peerMailReturned', listener)
+  },
+  onSessionBoardChanged: (callback: (change: SessionBoardChange) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, change: SessionBoardChange): void =>
+      callback(change)
+    ipcRenderer.on('runtime:sessionBoardChanged', listener)
+    return () => ipcRenderer.removeListener('runtime:sessionBoardChanged', listener)
   },
   onMcpServersChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
