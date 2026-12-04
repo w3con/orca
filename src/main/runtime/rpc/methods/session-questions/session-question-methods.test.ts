@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
+import type { RpcContext } from '../../core'
+import { SESSION_QUESTION_METHODS } from './session-question-methods'
+
+const PANE_A = 'tab_a:11111111-1111-4111-8111-111111111111'
+const PANE_B = 'tab_b:22222222-2222-4222-8222-222222222222'
+
+describe('session question methods', () => {
+  let db: OrchestrationDb
+  // The terminal each pane holds now, which is not the one a question recorded.
+  let liveHandles: Record<string, string>
+  let notifyMessageArrived: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    db = new OrchestrationDb(':memory:')
+    liveHandles = { [PANE_A]: 'term_live_a', [PANE_B]: 'term_live_b' }
+    notifyMessageArrived = vi.fn()
+  })
+  afterEach(() => db.close())
+
+  function context(caller: 'owner' | 'agent', evidence?: OrchestrationCompatibilityEvidence) {
+    const runtime = {
+      getOrchestrationDb: () => db,
+      // A pane's launch secret is the terminal's own proof; here the evidence names the pane.
+      verifyOrchestrationCompatibilityCaller: (proof?: OrchestrationCompatibilityEvidence) =>
+        proof?.paneKey
+          ? { paneKey: proof.paneKey, terminalHandle: proof.terminalHandle ?? 'term_old' }
+          : null,
+      getTerminalWorktreeIdForPaneKey: () => 'wt_1',
+      getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
+      notifyMessageArrived,
+      notifySessionBoardChanged: vi.fn()
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+    return {
+      caller: caller === 'owner' ? { kind: 'desktop' } : { kind: 'local-cli' },
+      orchestrationCompatibilityEvidence: evidence,
+      runtime
+    } as unknown as RpcContext
+  }
+
+  async function call(name: string, params: Record<string, unknown>, ctx: RpcContext) {
+    const method = SESSION_QUESTION_METHODS.find((entry) => entry.name === name)!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test names each method's own params.
+    return await (method.handler as (params: Record<string, unknown>, ctx: RpcContext) => unknown)(
+      params,
+      ctx
+    )
+  }
+
+  const asAgentIn = (paneKey: string) =>
+    context('agent', { paneKey, terminalHandle: 'term_old', launchToken: 'secret' })
+
+  const QuestionResult = z.object({
+    question: z.object({ id: z.string(), state: z.string(), answerText: z.string().nullable() })
+  })
+  const answer = async (id: string, text: string, ctx: RpcContext) =>
+    QuestionResult.parse(await call('questions.owner.answer', { id, text }, ctx)).question
+
+  async function ask(paneKey: string, title: string) {
+    return QuestionResult.parse(await call('questions.add', { title }, asAgentIn(paneKey))).question
+  }
+
+  const answerMails = () =>
+    db.db
+      .prepare(
+        "SELECT to_handle, subject, body, payload FROM messages WHERE from_handle = 'orca:questions'"
+      )
+      .all()
+
+  describe('who may do what', () => {
+    it('keeps the owner methods from an agent, and a question from any session but its asker', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+
+      for (const [name, params] of [
+        ['questions.owner.list', {}],
+        ['questions.owner.answer', { id: question.id, text: 'yes' }]
+      ] as const) {
+        await expect(
+          Promise.resolve().then(() => call(name, params, asAgentIn(PANE_A)))
+        ).rejects.toThrow('Only your owner answers questions, in Orca.')
+      }
+      await expect(
+        Promise.resolve().then(() =>
+          call('questions.remove', { id: question.id }, asAgentIn(PANE_B))
+        )
+      ).rejects.toMatchObject({ code: 'question_not_found' })
+
+      expect(db.getSessionBoardEntry(question.id)).toMatchObject({
+        state: 'open',
+        answerText: null
+      })
+      expect(answerMails()).toEqual([])
+    })
+
+    it('refuses a caller that is no verified agent session, and mail posing as the questions sender', async () => {
+      await expect(
+        Promise.resolve().then(() =>
+          call('questions.add', { title: 'Who am I?' }, context('agent'))
+        )
+      ).rejects.toThrow('Only an agent session asks questions')
+
+      expect(() =>
+        db.insertMessage({ from: 'orca:questions', to: 'term_live_a', subject: 'Answer: x' })
+      ).toThrowError(expect.objectContaining({ code: 'invalid_argument' }))
+    })
+  })
+
+  describe('delivering the owner answer', () => {
+    it('mails the terminal now in the pane once, however often the same answer is sent', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      const owner = context('owner')
+
+      const first = await answer(question.id, 'Wait', owner)
+      const again = await answer(question.id, 'Wait', owner)
+
+      expect(first).toMatchObject({ state: 'answered', answerText: 'Wait' })
+      expect(again).toEqual(first)
+      expect(answerMails()).toEqual([
+        {
+          to_handle: 'term_live_a',
+          subject: 'Answer: Merge now?',
+          body: `Wait\n\nOnce you have recorded this answer, run \`orca question remove ${question.id}\`.`,
+          payload: JSON.stringify({ questionId: question.id })
+        }
+      ])
+      expect(notifyMessageArrived).toHaveBeenCalledTimes(1)
+      expect(notifyMessageArrived).toHaveBeenCalledWith('term_live_a', 'status')
+      await expect(
+        Promise.resolve().then(() =>
+          call('questions.owner.answer', { id: question.id, text: 'Now' }, owner)
+        )
+      ).rejects.toMatchObject({ code: 'answer_conflict' })
+      expect(answerMails()).toHaveLength(1)
+    })
+
+    it('leaves the question open when no terminal is in its pane any more', async () => {
+      const question = await ask(PANE_B, 'Ship it?')
+      liveHandles = {}
+
+      await expect(
+        Promise.resolve().then(() =>
+          call('questions.owner.answer', { id: question.id, text: 'yes' }, context('owner'))
+        )
+      ).rejects.toMatchObject({ code: 'terminal_not_found' })
+
+      expect(db.getSessionBoardEntry(question.id)).toMatchObject({
+        state: 'open',
+        answerText: null
+      })
+      expect(answerMails()).toEqual([])
+      expect(notifyMessageArrived).not.toHaveBeenCalled()
+    })
+  })
+})

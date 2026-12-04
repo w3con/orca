@@ -118,6 +118,11 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     async () =>
       (await import('./paired-server-asks/paired-server-asks-methods')).PAIRED_SERVER_ASKS_METHODS
   ),
+  group(
+    ['questions.'],
+    async () =>
+      (await import('./session-questions/session-question-methods')).SESSION_QUESTION_METHODS
+  ),
   group(['reference.'], async () => (await import('./reference/reference')).REFERENCE_METHODS),
   group(
     [],

@@ -15,6 +15,7 @@ import type { WorkspaceMetadataSet } from '../../worktree/metadata/workspace-met
 import type { SidebarInputsChangedEvent } from '../../sidebar-list/feed/sidebar-inputs-feed-contract'
 import type { BrowserClientHostRequestEvent } from '../../browser/client-hosting/browser-client-host-request-protocol'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../workspace-cleanup/workspace-cleanup-run'
+import type { SessionBoardChange } from '../../session-board/session-board-entry'
 
 export type RuntimeClientEvent =
   | {
@@ -81,6 +82,8 @@ export type RuntimeClientEvent =
   | { type: 'orchestrationSessionWorkersChanged'; sessionId: string }
   /** Any Dispatch was written, by a chat or a terminal; desktops re-read this host's worker lineage. Old clients drop it. */
   | { type: 'agentOrchestrationChanged' }
+  /** A question an agent session keeps for its owner was added, removed or answered on this host; readers of that session re-read. Old clients drop it. */
+  | ({ type: 'sessionBoardChanged' } & SessionBoardChange)
   /** Activity's read / clear / unread marks changed on this host; clients read what changed since their revision. Old clients drop it. */
   /** `accountId`: a workspace teammate's own marks moved, delivered to that teammate alone. */
   | { type: 'activityMarksChanged'; accountId?: string }

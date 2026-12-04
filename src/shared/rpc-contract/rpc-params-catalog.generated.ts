@@ -894,6 +894,13 @@ import {
 } from './projects/repo-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
+import {
+  QuestionsAdd,
+  QuestionsList,
+  QuestionsOwnerAnswer,
+  QuestionsOwnerList,
+  QuestionsRemove
+} from './session-questions-params'
 import { OpenFileTab } from './session-tabs/session-tab-open-file-params'
 import {
   SessionTabsSubscribeAllParams,
@@ -2270,6 +2277,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.list': null,
   'projectHostSetup.setupExistingFolder': ProjectHostSetupExistingFolder,
   'projectHostSetup.update': ProjectHostSetupUpdate,
+  'questions.add': QuestionsAdd,
+  'questions.list': QuestionsList,
+  'questions.owner.answer': QuestionsOwnerAnswer,
+  'questions.owner.list': QuestionsOwnerList,
+  'questions.remove': QuestionsRemove,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,
   'repo.add': RepoPath,
