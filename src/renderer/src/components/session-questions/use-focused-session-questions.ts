@@ -96,7 +96,9 @@ export function useFocusedSessionQuestions(): FocusedSessionQuestions {
     (entry: SessionBoardEntry) =>
       setRead((previous) => ({
         ...previous,
-        questions: previous.questions.map((held) => (held.id === entry.id ? entry : held))
+        questions: previous.questions.flatMap((held) =>
+          held.id !== entry.id ? [held] : entry.state === 'open' ? [entry] : []
+        )
       })),
     []
   )

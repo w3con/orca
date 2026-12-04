@@ -25,6 +25,7 @@ import { installWorkerStatusNotice, type DispatchRowChange } from './worker-stat
 import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from './pane-key-match'
+import { installSessionBoardSchema } from './session-board/session-board-entry-store'
 import { installWorkerTerminalPriorOwnerIndex } from './worker-terminal/worker-terminal-prior-owner-index'
 import { installWorkerTerminalReleaseAttempts } from './worker-terminal/worker-terminal-release-attempt'
 import { STARTING_WORKER_TERMINAL_INDEX_SQL } from './worker-dispatch/worker-terminal-claim'
@@ -111,6 +112,7 @@ class OrchestrationDbCore {
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
+    installSessionBoardSchema(this)
     installWorkerTerminalReleaseAttempts(this)
     for (const [table, columns] of [
       // reply_to: the message a reply answers, when its sender named one.

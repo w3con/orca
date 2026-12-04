@@ -33,7 +33,6 @@ export function SessionQuestionCard({
   const [draft, setDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const answered = entry.state === 'answered'
 
   const answer = (text: string): void => {
     const words = text.trim()
@@ -59,20 +58,19 @@ export function SessionQuestionCard({
       className="rounded-lg border border-border bg-card px-3 py-2.5"
     >
       {entry.body.trim() ? <BotItemMarkdown text={entry.body} /> : null}
-      <fieldset disabled={sending || answered} className="min-w-0">
+      <fieldset disabled={sending} className="min-w-0">
         <BotItemQuestionLines
           shape={shape}
           askId={entry.id}
-          waiting={!answered}
+          waiting
           actions={{
             send: answer,
             edit: setDraft,
             type: (words) => setDraft(words ?? ''),
-            restore: () => false,
-            sent: new Map([[entry.id, [entry.answerText]]])
+            restore: () => false
           }}
         />
-        {draft !== null && !answered ? (
+        {draft !== null ? (
           <div className="mt-2 flex flex-col gap-2">
             <Textarea
               autoFocus
@@ -97,11 +95,6 @@ export function SessionQuestionCard({
           </div>
         ) : null}
       </fieldset>
-      {answered ? (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t('sessionQuestions.answered', 'Answered — waiting for the agent')}
-        </p>
-      ) : null}
       {error ? (
         <p role="alert" className="mt-2 text-xs text-destructive">
           {error}

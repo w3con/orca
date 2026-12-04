@@ -9,16 +9,19 @@ import type {
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
-import { isEquivalentPaneKey } from '../pane-key-match'
+import {
+  isEquivalentPaneKey,
+  paneKeyMatchSuffix,
+  REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
+} from '../pane-key-match'
 
-export const SESSION_BOARD_SCHEMA_SQL = `
+const SESSION_BOARD_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS session_board_entries (
   id               TEXT PRIMARY KEY,
   kind             TEXT NOT NULL CHECK(kind IN ('question', 'note')),
   worktree_id      TEXT,
   pane_key         TEXT,
   orca_session_id  TEXT,
-  terminal_handle  TEXT,
   title            TEXT NOT NULL,
   body             TEXT NOT NULL DEFAULT '',
   ask_json         TEXT,
@@ -31,9 +34,15 @@ CREATE TABLE IF NOT EXISTS session_board_entries (
 );
 CREATE INDEX IF NOT EXISTS idx_session_board_entries_worktree_state
   ON session_board_entries(worktree_id, state);
-CREATE INDEX IF NOT EXISTS idx_session_board_entries_pane ON session_board_entries(pane_key);
+CREATE INDEX IF NOT EXISTS idx_session_board_entries_pane_suffix
+  ON session_board_entries(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL});
 CREATE INDEX IF NOT EXISTS idx_session_board_entries_session ON session_board_entries(orca_session_id);
 `
+
+/** Creates only, so it needs no user_version change and older builds ignore the table. */
+export function installSessionBoardSchema({ db }: Pick<OrchestrationDb, 'db'>): void {
+  db.exec(SESSION_BOARD_SCHEMA_SQL)
+}
 
 type SessionBoardRow = {
   id: string
@@ -41,7 +50,6 @@ type SessionBoardRow = {
   worktree_id: string | null
   pane_key: string | null
   orca_session_id: string | null
-  terminal_handle: string | null
   title: string
   body: string
   ask_json: string | null
@@ -58,7 +66,6 @@ export type SessionBoardAsker = {
   worktreeId: string | null
   paneKey: string | null
   orcaSessionId: string | null
-  terminalHandle: string | null
 }
 
 export type SessionBoardFilter = {
@@ -86,7 +93,6 @@ function toEntry(row: SessionBoardRow): SessionBoardEntry {
     worktreeId: row.worktree_id,
     paneKey: row.pane_key,
     orcaSessionId: row.orca_session_id,
-    terminalHandle: row.terminal_handle,
     title: row.title,
     body: row.body,
     ask: parseAsk(row.ask_json),
@@ -99,29 +105,57 @@ function toEntry(row: SessionBoardRow): SessionBoardEntry {
   }
 }
 
-function ownedBy(row: SessionBoardRow, asker: SessionBoardAsker): boolean {
+type SessionRef = Pick<SessionBoardAsker, 'paneKey' | 'orcaSessionId'>
+
+function ownedBy(row: SessionBoardRow, session: SessionRef): boolean {
   return (
-    (asker.paneKey !== null &&
+    (session.paneKey !== null &&
       row.pane_key !== null &&
-      isEquivalentPaneKey(row.pane_key, asker.paneKey)) ||
-    (asker.orcaSessionId !== null && row.orca_session_id === asker.orcaSessionId)
+      isEquivalentPaneKey(row.pane_key, session.paneKey)) ||
+    (session.orcaSessionId !== null && row.orca_session_id === session.orcaSessionId)
   )
 }
 
-function selectEntries(
+function selectQuestions(
   db: OrchestrationDb,
-  states: readonly SessionBoardState[],
-  kind: SessionBoardKind
+  query: {
+    states: readonly SessionBoardState[]
+    worktreeId?: string
+    // Absent: any session. Present with neither key: no session.
+    session?: SessionRef
+  }
 ): SessionBoardRow[] {
+  const where = ["kind = 'question'", `state IN (${query.states.map(() => '?').join(', ')})`]
+  const args: string[] = [...query.states]
+  if (query.worktreeId !== undefined) {
+    where.push('worktree_id = ?')
+    args.push(query.worktreeId)
+  }
+  const { session } = query
+  if (session) {
+    const candidates: string[] = []
+    if (session.paneKey !== null) {
+      candidates.push(`${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL} = ?`)
+      args.push(paneKeyMatchSuffix(session.paneKey))
+    }
+    if (session.orcaSessionId !== null) {
+      candidates.push('orca_session_id = ?')
+      args.push(session.orcaSessionId)
+    }
+    if (candidates.length === 0) {
+      return []
+    }
+    where.push(`(${candidates.join(' OR ')})`)
+  }
   const rows = db.db
     .prepare(
-      `SELECT * FROM session_board_entries
-       WHERE kind = ? AND state IN (${states.map(() => '?').join(', ')})
-       ORDER BY created_at, rowid`
+      `SELECT * FROM session_board_entries WHERE ${where.join(' AND ')} ORDER BY created_at, rowid`
     )
-    .all(kind, ...states)
+    .all(...args)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow.
-  return rows as SessionBoardRow[]
+  const found = rows as SessionBoardRow[]
+  // The suffix only narrows; a pane key is the same pane when its leaf is.
+  return session ? found.filter((row) => ownedBy(row, session)) : found
 }
 
 export function addSessionBoardEntry(
@@ -140,9 +174,9 @@ export function addSessionBoardEntry(
   this.db
     .prepare(
       `INSERT INTO session_board_entries (
-         id, kind, worktree_id, pane_key, orca_session_id, terminal_handle,
+         id, kind, worktree_id, pane_key, orca_session_id,
          title, body, ask_json, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -150,7 +184,6 @@ export function addSessionBoardEntry(
       asker.worktreeId,
       asker.paneKey,
       asker.orcaSessionId,
-      asker.terminalHandle,
       entry.title,
       entry.body,
       entry.ask ? JSON.stringify(entry.ask) : null,
@@ -178,29 +211,22 @@ export function listSessionBoardQuestionsForAsker(
   const states: SessionBoardState[] = includeRemoved
     ? ['open', 'answered', 'removed']
     : ['open', 'answered']
-  return selectEntries(this, states, 'question')
-    .filter((row) => ownedBy(row, asker))
-    .map(toEntry)
+  return selectQuestions(this, { states, session: asker }).map(toEntry)
 }
 
-/** What the owner sees of a session or workspace: questions waiting and answered, not yet removed. */
+/** What the owner sees of a session or workspace: the questions still waiting for an answer. */
 export function listSessionBoardQuestionsForSession(
   this: OrchestrationDb,
   filter: SessionBoardFilter
 ): SessionBoardEntry[] {
   const bySession = filter.paneKey !== undefined || filter.orcaSessionId !== undefined
-  const inSession = (row: SessionBoardRow): boolean =>
-    (filter.paneKey !== undefined &&
-      row.pane_key !== null &&
-      isEquivalentPaneKey(row.pane_key, filter.paneKey)) ||
-    (filter.orcaSessionId !== undefined && row.orca_session_id === filter.orcaSessionId)
-  return selectEntries(this, ['open', 'answered'], 'question')
-    .filter(
-      (row) =>
-        (filter.worktreeId === undefined || row.worktree_id === filter.worktreeId) &&
-        (!bySession || inSession(row))
-    )
-    .map(toEntry)
+  return selectQuestions(this, {
+    states: ['open'],
+    worktreeId: filter.worktreeId,
+    session: bySession
+      ? { paneKey: filter.paneKey ?? null, orcaSessionId: filter.orcaSessionId ?? null }
+      : undefined
+  }).map(toEntry)
 }
 
 function questionNotFound(id: string): OrchestrationError {

@@ -10,7 +10,6 @@ const open: SessionBoardEntry = {
   worktreeId: 'repo::/work/app',
   paneKey: null,
   orcaSessionId: null,
-  terminalHandle: null,
   title: 'Which migration strategy should I use?',
   body: 'The `orders` table has **4M rows**. A single `ALTER TABLE` locks writes for a few minutes; the batched variant takes about an hour.\n\n- Lock window matters for checkout\n- Batched needs a backfill job',
   ask: {
@@ -34,16 +33,6 @@ const open: SessionBoardEntry = {
   closedAt: null
 }
 
-const answered: SessionBoardEntry = {
-  ...open,
-  id: 'question-2',
-  title: 'Keep the legacy export endpoint?',
-  body: '',
-  ask: null,
-  state: 'answered',
-  answerText: 'Keep it until the mobile app drops v3.'
-}
-
 const noReplies: SessionBoardEntry = {
   ...open,
   id: 'question-3',
@@ -57,13 +46,6 @@ const noop = (): void => {}
 export const openWithOptions = defineFixture({
   width: 360,
   render: () => <SessionQuestionsView target={LOCAL} questions={[open]} onAnswered={noop} />
-})
-
-export const answeredAndFreeText = defineFixture({
-  width: 360,
-  render: () => (
-    <SessionQuestionsView target={LOCAL} questions={[answered, noReplies]} onAnswered={noop} />
-  )
 })
 
 export const freeTextOpen = defineFixture({

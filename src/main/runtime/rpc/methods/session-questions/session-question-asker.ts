@@ -18,8 +18,7 @@ export function askerOf(
     return {
       worktreeId: session.workspaceId,
       paneKey: session.paneKey,
-      orcaSessionId: session.orcaSessionId,
-      terminalHandle: session.terminalHandle
+      orcaSessionId: session.orcaSessionId
     }
   }
   const { runtime } = context
@@ -33,7 +32,6 @@ export function askerOf(
   return {
     worktreeId: runtime.getTerminalWorktreeIdForPaneKey(terminal.paneKey),
     paneKey: terminal.paneKey,
-    orcaSessionId: null,
-    terminalHandle: terminal.terminalHandle
+    orcaSessionId: null
   }
 }

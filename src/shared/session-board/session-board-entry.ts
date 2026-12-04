@@ -31,7 +31,6 @@ export type SessionBoardEntry = {
   worktreeId: string | null
   paneKey: string | null
   orcaSessionId: string | null
-  terminalHandle: string | null
   title: string
   body: string
   ask: BotItemAsk | null

@@ -13,14 +13,12 @@ const OTHER_PANE = 'tab_a:22222222-2222-4222-8222-222222222222'
 const terminalAsker: SessionBoardAsker = {
   worktreeId: 'wt_1',
   paneKey: PANE,
-  orcaSessionId: null,
-  terminalHandle: 'term_1'
+  orcaSessionId: null
 }
 const chatAsker: SessionBoardAsker = {
   worktreeId: 'wt_1',
   paneKey: null,
-  orcaSessionId: 'chat_root',
-  terminalHandle: null
+  orcaSessionId: 'chat_root'
 }
 
 describe('session board entry store', () => {
@@ -45,7 +43,7 @@ describe('session board entry store', () => {
     return db
   }
 
-  it('creates the table when a version 53 database opens, and keeps its rows through a reset and a reopen', () => {
+  it('creates the table when an existing database opens, and keeps its rows through a reset and a reopen', () => {
     const path = databasePath()
     openDb(path)
     open.pop()!.close()
@@ -55,7 +53,7 @@ describe('session board entry store', () => {
     old.close()
 
     const upgraded = openDb(path)
-    expect(upgraded.db.pragma('user_version', { simple: true })).toBe(54)
+    expect(upgraded.db.pragma('user_version', { simple: true })).toBe(53)
     const question = upgraded.addSessionBoardEntry({
       kind: 'question',
       asker: terminalAsker,
@@ -75,7 +73,6 @@ describe('session board entry store', () => {
       worktreeId: 'wt_1',
       paneKey: PANE,
       orcaSessionId: null,
-      terminalHandle: 'term_1',
       title: 'Merge now?',
       body: 'The reviewer is out.',
       ask: { questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }, { label: 'No' }] }] },
@@ -134,27 +131,8 @@ describe('session board entry store', () => {
     expect(db.listSessionBoardQuestionsForSession({ worktreeId: 'wt_1' })).toHaveLength(2)
   })
 
-  it('keeps the first answer, replays it, and refuses a different one or one for a removed question', () => {
+  it('refuses an answer for a removed question and leaves it unanswered', () => {
     const db = openDb(':memory:')
-    const question = db.addSessionBoardEntry({
-      kind: 'question',
-      asker: terminalAsker,
-      title: 'Proceed?',
-      body: ''
-    })
-
-    expect(db.answerSessionBoardQuestion(question.id, 'yes')).toMatchObject({
-      first: true,
-      entry: { state: 'answered', answerText: 'yes' }
-    })
-    expect(db.answerSessionBoardQuestion(question.id, 'yes')).toMatchObject({
-      first: false,
-      entry: { state: 'answered', answerText: 'yes' }
-    })
-    expect(() => db.answerSessionBoardQuestion(question.id, 'no')).toThrowError(
-      expect.objectContaining({ code: 'answer_conflict' })
-    )
-
     const withdrawn = db.addSessionBoardEntry({
       kind: 'question',
       asker: terminalAsker,
@@ -162,6 +140,7 @@ describe('session board entry store', () => {
       body: ''
     })
     db.removeSessionBoardQuestion(withdrawn.id, terminalAsker, undefined)
+
     expect(() => db.answerSessionBoardQuestion(withdrawn.id, 'yes')).toThrowError(
       expect.objectContaining({ code: 'answer_conflict' })
     )
