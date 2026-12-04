@@ -7,12 +7,9 @@ import {
   QuestionsOwnerList,
   QuestionsRemove
 } from '../../../../../shared/rpc-contract/session-questions-params'
-import {
-  SESSION_BOARD_LIMITS,
-  type SessionBoardEntry
-} from '../../../../../shared/session-board/session-board-entry'
+import type { SessionBoardEntry } from '../../../../../shared/session-board/session-board-entry'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { defineMethod, type RpcContext } from '../../core'
 import { ownerOnly } from '../bots-caller-gates'
 import { askerOf } from './session-question-asker'
 import { answerQuestionAndMailAsker } from './session-question-answer-delivery'
@@ -35,17 +32,11 @@ export const SESSION_QUESTION_METHODS = [
     params: QuestionsAdd,
     handler: (params, context) => {
       const asker = askerOf(context)
-      const body = params.context ?? ''
-      if (body.length > SESSION_BOARD_LIMITS.body) {
-        throw new InvalidArgumentError(
-          `The context is over ${SESSION_BOARD_LIMITS.body} characters; put the detail in a file and name it.`
-        )
-      }
       const entry = context.runtime.getOrchestrationDb().addSessionBoardEntry({
         kind: 'question',
         asker,
         title: params.title,
-        body,
+        body: params.context ?? '',
         ask: params.ask
       })
       return { question: changed(context, entry) }
@@ -57,9 +48,6 @@ export const SESSION_QUESTION_METHODS = [
     params: QuestionsRemove,
     handler: (params, context) => {
       const asker = askerOf(context)
-      if ((params.note?.length ?? 0) > SESSION_BOARD_LIMITS.body) {
-        throw new InvalidArgumentError(`The note is over ${SESSION_BOARD_LIMITS.body} characters.`)
-      }
       const entry = context.runtime
         .getOrchestrationDb()
         .removeSessionBoardQuestion(params.id, asker, params.note)

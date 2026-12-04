@@ -16,12 +16,30 @@ export const QuestionsAdd = lazyZodSchema(() =>
           `The title is the question, up to ${SESSION_BOARD_LIMITS.title} characters; put the detail in --context.`
         )
     ),
-    context: OptionalString,
+    context: OptionalString.pipe(
+      z
+        .string()
+        .max(
+          SESSION_BOARD_LIMITS.body,
+          `The context is over ${SESSION_BOARD_LIMITS.body} characters; put the detail in a file and name it.`
+        )
+        .optional()
+    ),
     ask: BotItemAskSchema.optional()
   })
 )
 
-export const QuestionsRemove = lazyZodSchema(() => z.object({ id: EntryId, note: OptionalString }))
+export const QuestionsRemove = lazyZodSchema(() =>
+  z.object({
+    id: EntryId,
+    note: OptionalString.pipe(
+      z
+        .string()
+        .max(SESSION_BOARD_LIMITS.body, `The note is over ${SESSION_BOARD_LIMITS.body} characters.`)
+        .optional()
+    )
+  })
+)
 
 export const QuestionsList = lazyZodSchema(() => z.object({ all: OptionalBoolean }))
 

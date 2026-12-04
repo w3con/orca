@@ -65,8 +65,9 @@ export function answerQuestionAndMailAsker(
     // Before the claim: an asker that cannot hear leaves the question open.
     const to = recipientOf(runtime, existing)
     db.db.exec('SAVEPOINT answer_question')
+    let answered: ReturnType<typeof db.answerSessionBoardQuestion>
     try {
-      const answered = db.answerSessionBoardQuestion(existing.id, text)
+      answered = db.answerSessionBoardQuestion(existing.id, text)
       if (answered.first) {
         db.insertMessage({
           id: questionAnswerMailId(existing.id),
@@ -80,15 +81,15 @@ export function answerQuestionAndMailAsker(
         })
       }
       db.db.exec('RELEASE answer_question')
-      if (answered.first) {
-        runtime.notifyMessageArrived(to, 'status')
-      }
-      return answered
     } catch (error) {
       db.db.exec('ROLLBACK TO answer_question')
       db.db.exec('RELEASE answer_question')
       throw error
     }
+    if (answered.first) {
+      runtime.notifyMessageArrived(to, 'status')
+    }
+    return answered
   }
   return db.answerSessionBoardQuestion(existing.id, text)
 }

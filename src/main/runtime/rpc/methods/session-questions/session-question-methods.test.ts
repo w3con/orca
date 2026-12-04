@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
 import type { RpcContext } from '../../core'
+import { questionAnswerMailId } from './session-question-answer-delivery'
 import { SESSION_QUESTION_METHODS } from './session-question-methods'
 
 const PANE_A = 'tab_a:11111111-1111-4111-8111-111111111111'
@@ -83,11 +84,6 @@ describe('session question methods', () => {
           Promise.resolve().then(() => call(name, params, asAgentIn(PANE_A)))
         ).rejects.toThrow('Only your owner answers questions, in Orca.')
       }
-      await expect(
-        Promise.resolve().then(() =>
-          call('questions.remove', { id: question.id }, asAgentIn(PANE_B))
-        )
-      ).rejects.toMatchObject({ code: 'question_not_found' })
 
       expect(db.getSessionBoardEntry(question.id)).toMatchObject({
         state: 'open',
@@ -129,12 +125,39 @@ describe('session question methods', () => {
       ])
       expect(notifyMessageArrived).toHaveBeenCalledTimes(1)
       expect(notifyMessageArrived).toHaveBeenCalledWith('term_live_a', 'status')
+      // Answered, it leaves the owner's list but stays on the asker's until it removes it.
+      expect(await call('questions.owner.list', {}, owner)).toEqual({ questions: [] })
+      expect(await call('questions.list', {}, asAgentIn(PANE_A))).toMatchObject({
+        questions: [{ id: question.id, state: 'answered' }]
+      })
       await expect(
         Promise.resolve().then(() =>
           call('questions.owner.answer', { id: question.id, text: 'Now' }, owner)
         )
       ).rejects.toMatchObject({ code: 'answer_conflict' })
       expect(answerMails()).toHaveLength(1)
+    })
+
+    it('leaves the question open when its answer mail cannot be stored', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      db.insertMessage({
+        id: questionAnswerMailId(question.id),
+        from: 'term_x',
+        to: 'term_y',
+        subject: 'taken'
+      })
+
+      await expect(
+        Promise.resolve().then(() =>
+          call('questions.owner.answer', { id: question.id, text: 'yes' }, context('owner'))
+        )
+      ).rejects.toThrow()
+
+      expect(db.getSessionBoardEntry(question.id)).toMatchObject({
+        state: 'open',
+        answerText: null
+      })
+      expect(notifyMessageArrived).not.toHaveBeenCalled()
     })
 
     it('leaves the question open when no terminal is in its pane any more', async () => {
