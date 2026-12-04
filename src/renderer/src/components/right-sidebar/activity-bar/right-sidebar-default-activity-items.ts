@@ -4,6 +4,7 @@ import {
   GitBranch,
   House,
   ListChecks,
+  MessageCircleQuestion,
   MessagesSquare,
   Plug,
   Users,
@@ -64,6 +65,12 @@ export function getDefaultRightSidebarActivityItems({
             })
           }
         : {})
+    },
+    {
+      id: 'session-questions',
+      icon: MessageCircleQuestion,
+      title: t('sessionQuestions.tab', 'Questions'),
+      shortcut: ''
     },
     {
       id: 'bot-connectors',

@@ -33320,5 +33320,13 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "sessionQuestions": {
+    "tab": "Questions",
+    "answerLabel": "Your answer",
+    "send": "Send",
+    "answered": "Answered — waiting for the agent",
+    "empty": "This session has no questions for you.",
+    "noSession": "Focus an agent session to see its questions."
   }
 }
