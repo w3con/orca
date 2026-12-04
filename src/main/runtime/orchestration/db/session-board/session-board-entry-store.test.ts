@@ -112,6 +112,11 @@ describe('session board entry store', () => {
     expect(db.listSessionBoardQuestionsForAsker(chatAsker).map((entry) => entry.id)).toEqual([
       chat.id
     ])
+    expect(
+      db
+        .listSessionBoardQuestionsForSession({ paneKey: PANE_MOVED_TO_OTHER_TAB })
+        .map((entry) => entry.id)
+    ).toEqual([mine.id])
     expect(() => db.removeSessionBoardQuestion(mine.id, chatAsker, undefined)).toThrowError(
       expect.objectContaining({ code: 'question_not_found' })
     )
