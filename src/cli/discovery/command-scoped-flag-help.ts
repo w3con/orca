@@ -52,6 +52,19 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--extension-id <id>   Installed unpacked extension ID; also accepted positionally',
     path: '--path <folder>        Source folder of exactly one installed unpacked extension'
   },
+  'question add': {
+    title: '--title <text>         The question itself (up to 200 characters)',
+    context: '--context <markdown>   What your owner needs to decide (or --context-file <path>)',
+    option: '--option <label>[ | <detail>] A quick-reply button; repeat for several',
+    recommended: '--recommended <n>      The number of the option you suggest, counting from 1'
+  },
+  'question remove': {
+    id: '--id <id>             The question id `orca question add` printed; also accepted positionally',
+    note: '--note <text>         Why it is removed (or --note-file <path>)'
+  },
+  'question list': {
+    all: '--all                  Also list the questions you removed'
+  },
   'reference add': {
     url: '--url <url-or-jira-key> Full review/issue URL or Jira key; use positionals or repeated --url',
     'reference-site': '--reference-site <id> Jira site for bare keys; see orca jira connection'
