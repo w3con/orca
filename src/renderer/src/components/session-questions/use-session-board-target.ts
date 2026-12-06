@@ -32,8 +32,8 @@ export type SessionBoardTarget = {
 }
 
 /** The active workspace, the agent session in its focused tab, and the runtime the board is read from. */
-export function useSessionBoardTarget(enabled = true): SessionBoardTarget {
-  const worktreeId = useAppStore((state) => (enabled ? state.activeWorktreeId : null))
+export function useSessionBoardTarget(): SessionBoardTarget {
+  const worktreeId = useAppStore((state) => state.activeWorktreeId)
   const paneKey = useAppStore((state) => focusedSession(state).paneKey)
   const orcaSessionId = useAppStore((state) => focusedSession(state).orcaSessionId)
   const chatTab = useAppStore((state) => {

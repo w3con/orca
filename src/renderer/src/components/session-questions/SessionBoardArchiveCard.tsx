@@ -44,14 +44,11 @@ function QuestionOutcome({ entry }: { entry: SessionBoardEntry }): React.JSX.Ele
 /** A card of the archive: the question with how it ended, or the note as it was read or taken back. */
 export function SessionBoardArchiveCard({
   entry,
-  session,
-  showSession
+  session
 }: {
   entry: SessionBoardEntry
-  /** The session's name, or its stand-in once its tab is closed. */
+  /** The session's name, or its stand-in when no tab here holds it. */
   session: string
-  /** A note names its session beside its title only where that is not the focused one. */
-  showSession: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const at = entry.closedAt ?? entry.updatedAt
@@ -77,9 +74,7 @@ export function SessionBoardArchiveCard({
       aria-label={entry.title}
       avatar={<SessionBoardAvatar kind="note" />}
       name={entry.title}
-      heading={
-        <SessionBoardNoteHeading title={entry.title} session={showSession ? session : null} />
-      }
+      heading={<SessionBoardNoteHeading title={entry.title} session={session} />}
       at={at}
     >
       {entry.body.trim() ? <BotItemMarkdown text={entry.body} /> : null}

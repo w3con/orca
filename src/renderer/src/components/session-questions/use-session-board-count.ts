@@ -6,8 +6,8 @@ import type { SessionBoardCount } from '../../../../shared/session-board/session
 import { useSessionBoardTarget } from './use-session-board-target'
 
 /** Questions waiting and notes unread in the active workspace, for the tab's badge; 0 while it is not read. */
-export function useSessionBoardCount(enabled: boolean): number {
-  const { worktreeId, target } = useSessionBoardTarget(enabled)
+export function useSessionBoardCount(): number {
+  const { worktreeId, target } = useSessionBoardTarget()
   const [read, setRead] = useState({ key: '', total: 0 })
   const key = `${target ? getRuntimeTargetHostId(target) : ''}|${worktreeId}`
 

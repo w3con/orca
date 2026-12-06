@@ -5,7 +5,7 @@ import { BotFoldChevron } from '../bots/BotFoldChevron'
 import { SessionBoardArchiveCard } from './SessionBoardArchiveCard'
 import { SessionBoardList } from './SessionBoardList'
 
-/** What the focused session's owner dealt with, or the agent took back: folded until opened, newest first. */
+/** What the owner dealt with in the workspace, or an agent took back: folded until opened, newest first. */
 export function SessionBoardArchive({
   entries,
   truncated,
@@ -40,12 +40,7 @@ export function SessionBoardArchive({
         <div id={bodyId}>
           <SessionBoardList>
             {entries.map((entry) => (
-              <SessionBoardArchiveCard
-                key={entry.id}
-                entry={entry}
-                session={nameOf(entry)}
-                showSession={false}
-              />
+              <SessionBoardArchiveCard key={entry.id} entry={entry} session={nameOf(entry)} />
             ))}
           </SessionBoardList>
           {truncated ? (

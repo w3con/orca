@@ -33331,7 +33331,7 @@
     "empty": "Nothing from this session is waiting for you.",
     "noSession": "Focus an agent session to see what it asks and tells you.",
     "thisSession": "This session",
-    "closedSession": "Closed session",
+    "sessionNotOpen": "Session not open here",
     "otherSessions": "Other sessions in this workspace",
     "workspaceSessions": "Sessions in this workspace",
     "archive": "Archive",

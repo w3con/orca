@@ -11,9 +11,16 @@ import { useSessionBoardTarget, type FocusedSession } from './use-session-board-
 
 type Read = {
   key: string
-  /** Null while no session is focused. */
-  focused: SessionBoardOwnerList | null
-  workspace: readonly SessionBoardEntry[]
+  /** The focused session's open entries; null while no session is focused. */
+  focusedFeed: readonly SessionBoardEntry[] | null
+  workspace: SessionBoardOwnerList
+}
+
+const NO_WORKSPACE: SessionBoardOwnerList = {
+  feed: [],
+  archive: [],
+  archiveLimit: 0,
+  archiveTruncated: false
 }
 
 export type SessionBoard = {
@@ -22,19 +29,23 @@ export type SessionBoard = {
   focus: FocusedSession
   /** False until the first read of this workspace and session. */
   loaded: boolean
-  focused: SessionBoardOwnerList | null
+  /** The focused session's open entries; null when no agent session is focused. */
+  focusedFeed: readonly SessionBoardEntry[] | null
   /** Open entries of the workspace that belong to other sessions. */
   others: readonly SessionBoardEntry[]
+  /** What was dealt with or taken back in the whole workspace, newest first. */
+  archive: readonly SessionBoardEntry[]
+  archiveTruncated: boolean
   /** Moves an entry the owner just dealt with out of the lists, ahead of the next read. */
   settle: (entry: SessionBoardEntry) => void
 }
 
-/** The focused session's feed and archive, and the workspace's other open entries, read from the owning runtime. */
+/** The focused session's feed, the workspace's other open entries and its archive, read from the owning runtime. */
 export function useSessionBoard(): SessionBoard {
   const { worktreeId, target, focus } = useSessionBoardTarget()
   const { paneKey, orcaSessionId } = focus
   const hasFocus = paneKey !== null || orcaSessionId !== null
-  const [read, setRead] = useState<Read>({ key: '', focused: null, workspace: [] })
+  const [read, setRead] = useState<Read>({ key: '', focusedFeed: null, workspace: NO_WORKSPACE })
   const key = `${target ? getRuntimeTargetHostId(target) : ''}|${worktreeId}|${paneKey}|${orcaSessionId}`
 
   useEffect(() => {
@@ -50,7 +61,9 @@ export function useSessionBoard(): SessionBoard {
         {
           worktreeId,
           ...(session.paneKey ? { paneKey: session.paneKey } : {}),
-          ...(session.orcaSessionId ? { orcaSessionId: session.orcaSessionId } : {})
+          ...(session.orcaSessionId ? { orcaSessionId: session.orcaSessionId } : {}),
+          // The workspace's read carries the archive; the focused session's only splits the feed.
+          ...(session.paneKey || session.orcaSessionId ? { feedOnly: true } : {})
         },
         { background: true }
       )
@@ -59,7 +72,7 @@ export function useSessionBoard(): SessionBoard {
       void Promise.all([list({}), hasFocus ? list({ paneKey, orcaSessionId }) : null])
         .then(([workspace, focused]) => {
           if (live && mine === latest) {
-            setRead({ key, focused, workspace: workspace.feed })
+            setRead({ key, focusedFeed: focused?.feed ?? null, workspace })
           }
         })
         .catch((error) => console.warn('Failed to read the session board:', error))
@@ -83,33 +96,33 @@ export function useSessionBoard(): SessionBoard {
   const settle = useCallback(
     (entry: SessionBoardEntry) =>
       setRead((previous) => {
-        const own = previous.focused?.feed.some((held) => held.id === entry.id) ?? false
-        const focused = previous.focused && {
-          ...previous.focused,
-          feed: previous.focused.feed.filter((held) => held.id !== entry.id),
-          archive:
-            own && entry.state !== 'open'
-              ? [entry, ...previous.focused.archive]
-              : previous.focused.archive
-        }
+        const { workspace } = previous
+        const archive = entry.state === 'open' ? workspace.archive : [entry, ...workspace.archive]
         return {
           ...previous,
-          focused,
-          workspace: previous.workspace.filter((held) => held.id !== entry.id)
+          focusedFeed: previous.focusedFeed?.filter((held) => held.id !== entry.id) ?? null,
+          workspace: {
+            ...workspace,
+            feed: workspace.feed.filter((held) => held.id !== entry.id),
+            archive: archive.slice(0, workspace.archiveLimit)
+          }
         }
       }),
     []
   )
 
   const loaded = target !== null && read.key === key
-  const ownIds = new Set(loaded ? read.focused?.feed.map((entry) => entry.id) : [])
+  const ownIds = new Set(loaded ? read.focusedFeed?.map((entry) => entry.id) : [])
+  const workspace = loaded ? read.workspace : NO_WORKSPACE
   return {
     worktreeId,
     target,
     focus,
     loaded,
-    focused: loaded ? read.focused : null,
-    others: loaded ? read.workspace.filter((entry) => !ownIds.has(entry.id)) : [],
+    focusedFeed: loaded ? read.focusedFeed : null,
+    others: workspace.feed.filter((entry) => !ownIds.has(entry.id)),
+    archive: workspace.archive,
+    archiveTruncated: workspace.archiveTruncated,
     settle
   }
 }

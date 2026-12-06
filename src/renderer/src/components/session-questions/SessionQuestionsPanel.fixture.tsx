@@ -1,8 +1,7 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import {
   QUESTION_DISMISSED_NOTE,
-  type SessionBoardEntry,
-  type SessionBoardOwnerList
+  type SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
 import { SessionBoardView } from './SessionQuestionsPanel'
 
@@ -61,6 +60,9 @@ const note: SessionBoardEntry = {
   updatedAt: minutes(-12)
 }
 
+const FOCUS_PANE = 'tab_focus:22222222-2222-4222-8222-222222222222'
+const OTHER_PANE = 'tab_other:11111111-1111-4111-8111-111111111111'
+
 const closed = (entry: Partial<SessionBoardEntry>, at: number): SessionBoardEntry => ({
   ...base,
   ...entry,
@@ -73,6 +75,7 @@ const archive: SessionBoardEntry[] = [
   closed(
     {
       id: 'question-a1',
+      paneKey: FOCUS_PANE,
       state: 'answered',
       title: 'Merge the release branch now?',
       answerText: 'Wait until the smoke tests finish.'
@@ -82,6 +85,7 @@ const archive: SessionBoardEntry[] = [
   closed(
     {
       id: 'question-a2',
+      paneKey: OTHER_PANE,
       state: 'removed',
       title: 'Is the staging database safe to reset?',
       closeNote: 'The task changed; nothing to reset any more.'
@@ -92,6 +96,7 @@ const archive: SessionBoardEntry[] = [
   closed(
     {
       id: 'question-a4',
+      paneKey: FOCUS_PANE,
       state: 'removed',
       title: 'Which logging level should the worker use?',
       closeNote: QUESTION_DISMISSED_NOTE
@@ -101,6 +106,7 @@ const archive: SessionBoardEntry[] = [
   closed(
     {
       id: 'note-a5',
+      paneKey: OTHER_PANE,
       kind: 'note',
       state: 'read',
       title: 'Dependencies updated',
@@ -124,7 +130,7 @@ const otherOpen: SessionBoardEntry[] = [
   {
     ...base,
     id: 'question-o1',
-    paneKey: 'tab_other:11111111-1111-4111-8111-111111111111',
+    paneKey: OTHER_PANE,
     title: 'Can I delete the unused `legacy-export` folder?',
     createdAt: minutes(-30)
   },
@@ -138,33 +144,29 @@ const otherOpen: SessionBoardEntry[] = [
   }
 ]
 
-const list = (feed: SessionBoardEntry[], closedEntries: SessionBoardEntry[] = []) =>
-  ({
-    feed,
-    archive: closedEntries,
-    archiveLimit: 50,
-    archiveTruncated: false
-  }) satisfies SessionBoardOwnerList
-
-const NAMES: Record<string, string> = {
-  'tab_other:11111111-1111-4111-8111-111111111111': 'Docs agent'
-}
+const NAMES: Record<string, string> = { [FOCUS_PANE]: 'Release agent', [OTHER_PANE]: 'Docs agent' }
 const nameOf = (entry: SessionBoardEntry): string | null =>
   (entry.paneKey ? NAMES[entry.paneKey] : null) ?? null
 
 const noop = (): void => {}
 
 function view(
-  focused: SessionBoardOwnerList | null,
-  others: SessionBoardEntry[] = []
+  focusedFeed: SessionBoardEntry[] | null,
+  {
+    others = [],
+    archive = [],
+    truncated = false
+  }: { others?: SessionBoardEntry[]; archive?: SessionBoardEntry[]; truncated?: boolean } = {}
 ): React.JSX.Element {
   return (
     <div className="bg-sidebar">
       <SessionBoardView
         target={LOCAL}
-        focused={focused}
+        focusedFeed={focusedFeed}
         focusedName="Release agent"
         others={others}
+        archive={archive}
+        archiveTruncated={truncated}
         nameOf={nameOf}
         onSettled={noop}
       />
@@ -174,12 +176,12 @@ function view(
 
 export const feedWithNoteAndQuestion = defineFixture({
   width: 360,
-  render: () => view(list([note, options]))
+  render: () => view([note, options])
 })
 
 export const freeTextOpen = defineFixture({
   width: 360,
-  render: () => view(list([noReplies])),
+  render: () => view([noReplies]),
   interact: (frame) => {
     frame.querySelector<HTMLButtonElement>('[data-session-question] button')?.click()
   }
@@ -187,7 +189,7 @@ export const freeTextOpen = defineFixture({
 
 export const archiveExpanded = defineFixture({
   width: 360,
-  render: () => view(list([note], archive.slice(0, 4))),
+  render: () => view([note], { archive: archive.slice(0, 4) }),
   interact: (frame) => {
     frame.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
   }
@@ -195,7 +197,7 @@ export const archiveExpanded = defineFixture({
 
 export const archiveNotesTruncated = defineFixture({
   width: 360,
-  render: () => view({ ...list([], archive.slice(4)), archiveTruncated: true }),
+  render: () => view([], { archive: archive.slice(4), truncated: true }),
   interact: (frame) => {
     frame.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
   }
@@ -203,17 +205,17 @@ export const archiveNotesTruncated = defineFixture({
 
 export const otherSessions = defineFixture({
   width: 360,
-  render: () => view(list([options]), otherOpen)
+  render: () => view([options], { others: otherOpen, archive: archive.slice(0, 2) })
 })
 
 export const nothingWaiting = defineFixture({
   width: 360,
-  render: () => view(list([]))
+  render: () => view([])
 })
 
 export const noSessionFocusedWorkspaceList = defineFixture({
   width: 360,
-  render: () => view(null, otherOpen)
+  render: () => view(null, { others: otherOpen, archive: archive.slice(0, 2) })
 })
 
 export const noSessionFocused = defineFixture({
