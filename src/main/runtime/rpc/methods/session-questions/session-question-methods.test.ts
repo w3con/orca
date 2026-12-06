@@ -65,6 +65,13 @@ describe('session question methods', () => {
     return QuestionResult.parse(await call('questions.add', { title }, asAgentIn(paneKey))).question
   }
 
+  async function tell(paneKey: string, title: string) {
+    const result = z
+      .object({ note: z.object({ id: z.string() }) })
+      .parse(await call('notes.add', { title }, asAgentIn(paneKey)))
+    return result.note
+  }
+
   const answerMails = () =>
     db.db
       .prepare(
@@ -76,20 +83,45 @@ describe('session question methods', () => {
     it('keeps the owner methods from an agent, and a question from any session but its asker', async () => {
       const question = await ask(PANE_A, 'Merge now?')
 
+      const note = await tell(PANE_A, 'Branch is green')
+
       for (const [name, params] of [
-        ['questions.owner.list', {}],
+        ['board.owner.list', {}],
+        ['board.owner.count', { worktreeId: 'wt_1' }],
+        ['notes.owner.markRead', { id: note.id }],
         ['questions.owner.answer', { id: question.id, text: 'yes' }]
       ] as const) {
         await expect(
           Promise.resolve().then(() => call(name, params, asAgentIn(PANE_A)))
-        ).rejects.toThrow('Only your owner answers questions, in Orca.')
+        ).rejects.toThrow('Only your owner answers questions and reads notes, in Orca.')
       }
 
       expect(db.getSessionBoardEntry(question.id)).toMatchObject({
         state: 'open',
         answerText: null
       })
+      expect(db.getSessionBoardEntry(note.id)).toMatchObject({ state: 'open' })
       expect(answerMails()).toEqual([])
+    })
+
+    it('keeps a note from any session but its writer to change or take back', async () => {
+      const note = await tell(PANE_A, 'Branch is green')
+      const other = asAgentIn(PANE_B)
+
+      for (const [name, params] of [
+        ['notes.update', { id: note.id, title: 'Hijacked' }],
+        ['notes.remove', { id: note.id }]
+      ] as const) {
+        await expect(Promise.resolve().then(() => call(name, params, other))).rejects.toMatchObject(
+          { code: 'note_not_found' }
+        )
+      }
+
+      expect(db.getSessionBoardEntry(note.id)).toMatchObject({
+        title: 'Branch is green',
+        state: 'open'
+      })
+      expect(await call('notes.list', {}, other)).toEqual({ notes: [] })
     })
 
     it('refuses a caller that is no verified agent session, and mail posing as the questions sender', async () => {
@@ -125,8 +157,11 @@ describe('session question methods', () => {
       ])
       expect(notifyMessageArrived).toHaveBeenCalledTimes(1)
       expect(notifyMessageArrived).toHaveBeenCalledWith('term_live_a', 'status')
-      // Answered, it leaves the owner's list but stays on the asker's until it removes it.
-      expect(await call('questions.owner.list', {}, owner)).toEqual({ questions: [] })
+      // Answered, it leaves the owner's feed for the archive but stays on the asker's until it removes it.
+      expect(await call('board.owner.list', {}, owner)).toMatchObject({
+        feed: [],
+        archive: [{ id: question.id, state: 'answered' }]
+      })
       expect(await call('questions.list', {}, asAgentIn(PANE_A))).toMatchObject({
         questions: [{ id: question.id, state: 'answered' }]
       })

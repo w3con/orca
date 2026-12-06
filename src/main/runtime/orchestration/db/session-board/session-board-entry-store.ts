@@ -1,6 +1,6 @@
 // What the owner is asked, or told, from an agent session: one row per question or note, kept after the
 // agent removes it. Reset leaves these rows: they are the owner's, not orchestration work.
-import { BotItemAskSchema, type BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
 import type {
   SessionBoardEntry,
   SessionBoardKind,
@@ -9,11 +9,19 @@ import type {
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
+import { REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL } from '../pane-key-match'
 import {
-  isEquivalentPaneKey,
-  paneKeyMatchSuffix,
-  REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
-} from '../pane-key-match'
+  attachSessionBoardOwnerStore,
+  type SessionBoardOwnerStoreMethods
+} from './session-board-owner-store'
+import {
+  ownedBy,
+  parseAsk,
+  selectEntries,
+  toEntry,
+  type SessionBoardAsker,
+  type SessionBoardRow
+} from './session-board-entry-rows'
 
 const SESSION_BOARD_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS session_board_entries (
@@ -42,120 +50,6 @@ CREATE INDEX IF NOT EXISTS idx_session_board_entries_session ON session_board_en
 /** Creates only, so it needs no user_version change and older builds ignore the table. */
 export function installSessionBoardSchema({ db }: Pick<OrchestrationDb, 'db'>): void {
   db.exec(SESSION_BOARD_SCHEMA_SQL)
-}
-
-type SessionBoardRow = {
-  id: string
-  kind: SessionBoardKind
-  worktree_id: string | null
-  pane_key: string | null
-  orca_session_id: string | null
-  title: string
-  body: string
-  ask_json: string | null
-  state: SessionBoardState
-  answer_text: string | null
-  close_note: string | null
-  created_at: number
-  updated_at: number
-  closed_at: number | null
-}
-
-/** Who wrote an entry: the pane it runs in, or the chat session it is. */
-export type SessionBoardAsker = {
-  worktreeId: string | null
-  paneKey: string | null
-  orcaSessionId: string | null
-}
-
-export type SessionBoardFilter = {
-  paneKey?: string
-  orcaSessionId?: string
-  worktreeId?: string
-}
-
-function parseAsk(json: string | null): BotItemAsk | null {
-  if (!json) {
-    return null
-  }
-  try {
-    const parsed = BotItemAskSchema.safeParse(JSON.parse(json))
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
-  }
-}
-
-function toEntry(row: SessionBoardRow): SessionBoardEntry {
-  return {
-    id: row.id,
-    kind: row.kind,
-    worktreeId: row.worktree_id,
-    paneKey: row.pane_key,
-    orcaSessionId: row.orca_session_id,
-    title: row.title,
-    body: row.body,
-    ask: parseAsk(row.ask_json),
-    state: row.state,
-    answerText: row.answer_text,
-    closeNote: row.close_note,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    closedAt: row.closed_at
-  }
-}
-
-type SessionRef = Pick<SessionBoardAsker, 'paneKey' | 'orcaSessionId'>
-
-function ownedBy(row: SessionBoardRow, session: SessionRef): boolean {
-  return (
-    (session.paneKey !== null &&
-      row.pane_key !== null &&
-      isEquivalentPaneKey(row.pane_key, session.paneKey)) ||
-    (session.orcaSessionId !== null && row.orca_session_id === session.orcaSessionId)
-  )
-}
-
-function selectQuestions(
-  db: OrchestrationDb,
-  query: {
-    states: readonly SessionBoardState[]
-    worktreeId?: string
-    // Absent: any session. Present with neither key: no session.
-    session?: SessionRef
-  }
-): SessionBoardRow[] {
-  const where = ["kind = 'question'", `state IN (${query.states.map(() => '?').join(', ')})`]
-  const args: string[] = [...query.states]
-  if (query.worktreeId !== undefined) {
-    where.push('worktree_id = ?')
-    args.push(query.worktreeId)
-  }
-  const { session } = query
-  if (session) {
-    const candidates: string[] = []
-    if (session.paneKey !== null) {
-      candidates.push(`${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL} = ?`)
-      args.push(paneKeyMatchSuffix(session.paneKey))
-    }
-    if (session.orcaSessionId !== null) {
-      candidates.push('orca_session_id = ?')
-      args.push(session.orcaSessionId)
-    }
-    if (candidates.length === 0) {
-      return []
-    }
-    where.push(`(${candidates.join(' OR ')})`)
-  }
-  const rows = db.db
-    .prepare(
-      `SELECT * FROM session_board_entries WHERE ${where.join(' AND ')} ORDER BY created_at, rowid`
-    )
-    .all(...args)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow.
-  const found = rows as SessionBoardRow[]
-  // The suffix only narrows; a pane key is the same pane when its leaf is.
-  return session ? found.filter((row) => ownedBy(row, session)) : found
 }
 
 export function addSessionBoardEntry(
@@ -202,55 +96,61 @@ export function getSessionBoardEntry(
   return row ? toEntry(row as SessionBoardRow) : undefined
 }
 
-/** The asker's own questions: waiting and answered ones, and removed ones with `includeRemoved`. */
-export function listSessionBoardQuestionsForAsker(
+// What an asker still sees of its own entries: a question stays until it removes it, a note until the
+// owner reads it.
+const ASKER_STATES: Record<SessionBoardKind, readonly SessionBoardState[]> = {
+  question: ['open', 'answered'],
+  note: ['open']
+}
+const ASKER_STATES_WITH_CLOSED: Record<SessionBoardKind, readonly SessionBoardState[]> = {
+  question: ['open', 'answered', 'removed'],
+  note: ['open', 'read', 'removed']
+}
+
+/** The asker's own entries of a kind; `all` adds the ones that are closed: removed, and read notes. */
+export function listSessionBoardEntriesForAsker(
   this: OrchestrationDb,
+  kind: SessionBoardKind,
   asker: SessionBoardAsker,
-  { includeRemoved = false }: { includeRemoved?: boolean } = {}
+  { all = false }: { all?: boolean } = {}
 ): SessionBoardEntry[] {
-  const states: SessionBoardState[] = includeRemoved
-    ? ['open', 'answered', 'removed']
-    : ['open', 'answered']
-  return selectQuestions(this, { states, session: asker }).map(toEntry)
+  const states = (all ? ASKER_STATES_WITH_CLOSED : ASKER_STATES)[kind]
+  return selectEntries(this, { kind, states, session: asker }).map(toEntry)
 }
 
-/** What the owner sees of a session or workspace: the questions still waiting for an answer. */
-export function listSessionBoardQuestionsForSession(
-  this: OrchestrationDb,
-  filter: SessionBoardFilter
-): SessionBoardEntry[] {
-  const bySession = filter.paneKey !== undefined || filter.orcaSessionId !== undefined
-  return selectQuestions(this, {
-    states: ['open'],
-    worktreeId: filter.worktreeId,
-    session: bySession
-      ? { paneKey: filter.paneKey ?? null, orcaSessionId: filter.orcaSessionId ?? null }
-      : undefined
-  }).map(toEntry)
-}
-
-function questionNotFound(id: string): OrchestrationError {
-  return new OrchestrationError('question_not_found', `No question ${id} of yours was found.`, {
+function entryNotFound(kind: SessionBoardKind, id: string): OrchestrationError {
+  return new OrchestrationError(`${kind}_not_found`, `No ${kind} ${id} of yours was found.`, {
     effectsApplied: false
   })
 }
 
-/** The asker's own question, now removed; removing it again changes nothing. */
-export function removeSessionBoardQuestion(
+/** The asker's own entry of a kind. Another session's reads as absent, so ids leak nothing. */
+function ownEntryRow(
+  db: OrchestrationDb,
+  kind: SessionBoardKind,
+  id: string,
+  asker: SessionBoardAsker
+): SessionBoardRow {
+  const found = db.db
+    .prepare('SELECT * FROM session_board_entries WHERE id = ? AND kind = ?')
+    .get(id, kind)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow or nothing.
+  const row = found as SessionBoardRow | undefined
+  if (!row || !ownedBy(row, asker)) {
+    throw entryNotFound(kind, id)
+  }
+  return row
+}
+
+/** The asker's own entry, now removed; removing it again changes nothing. */
+export function removeSessionBoardEntry(
   this: OrchestrationDb,
+  kind: SessionBoardKind,
   id: string,
   asker: SessionBoardAsker,
   note: string | undefined
 ): SessionBoardEntry {
-  const found = this.db
-    .prepare("SELECT * FROM session_board_entries WHERE id = ? AND kind = 'question'")
-    .get(id)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow or nothing.
-  const row = found as SessionBoardRow | undefined
-  // A question of another session reads as absent, so ids leak nothing.
-  if (!row || !ownedBy(row, asker)) {
-    throw questionNotFound(id)
-  }
+  const row = ownEntryRow(this, kind, id, asker)
   if (row.state !== 'removed') {
     const now = Date.now()
     this.db
@@ -261,6 +161,39 @@ export function removeSessionBoardQuestion(
       )
       .run(note ?? null, now, now, id)
   }
+  return this.getSessionBoardEntry(id)!
+}
+
+/**
+ * New words for the asker's own entry while the owner has not dealt with it. Options replace the whole ask,
+ * and a question's one decision always carries its title, so a new title follows into an ask it has.
+ */
+export function updateSessionBoardEntry(
+  this: OrchestrationDb,
+  kind: SessionBoardKind,
+  id: string,
+  asker: SessionBoardAsker,
+  change: { title?: string; body?: string; ask?: BotItemAsk }
+): SessionBoardEntry {
+  const row = ownEntryRow(this, kind, id, asker)
+  if (row.state !== 'open') {
+    throw new OrchestrationError(
+      `${kind}_not_open`,
+      `The ${kind} ${id} is already ${row.state}, so it can no longer change; add a new one instead.`,
+      { effectsApplied: false }
+    )
+  }
+  const title = change.title ?? row.title
+  const ask = change.ask ?? (change.title === undefined ? null : parseAsk(row.ask_json))
+  const first = ask?.questions[0]
+  if (first && (change.ask || first.prompt === row.title)) {
+    first.prompt = title
+  }
+  this.db
+    .prepare(
+      `UPDATE session_board_entries SET title = ?, body = ?, ask_json = ?, updated_at = ? WHERE id = ?`
+    )
+    .run(title, change.body ?? row.body, ask ? JSON.stringify(ask) : row.ask_json, Date.now(), id)
   return this.getSessionBoardEntry(id)!
 }
 
@@ -295,22 +228,23 @@ export function answerSessionBoardQuestion(
   )
 }
 
-export type SessionBoardEntryStoreMethods = {
+export type SessionBoardEntryStoreMethods = SessionBoardOwnerStoreMethods & {
   addSessionBoardEntry: typeof addSessionBoardEntry
   getSessionBoardEntry: typeof getSessionBoardEntry
-  listSessionBoardQuestionsForAsker: typeof listSessionBoardQuestionsForAsker
-  listSessionBoardQuestionsForSession: typeof listSessionBoardQuestionsForSession
-  removeSessionBoardQuestion: typeof removeSessionBoardQuestion
+  listSessionBoardEntriesForAsker: typeof listSessionBoardEntriesForAsker
+  removeSessionBoardEntry: typeof removeSessionBoardEntry
+  updateSessionBoardEntry: typeof updateSessionBoardEntry
   answerSessionBoardQuestion: typeof answerSessionBoardQuestion
 }
 
 export function attachSessionBoardEntryStore(ctor: { prototype: object }): void {
+  attachSessionBoardOwnerStore(ctor)
   Object.assign(ctor.prototype, {
     addSessionBoardEntry,
     getSessionBoardEntry,
-    listSessionBoardQuestionsForAsker,
-    listSessionBoardQuestionsForSession,
-    removeSessionBoardQuestion,
+    listSessionBoardEntriesForAsker,
+    removeSessionBoardEntry,
+    updateSessionBoardEntry,
     answerSessionBoardQuestion
   })
 }

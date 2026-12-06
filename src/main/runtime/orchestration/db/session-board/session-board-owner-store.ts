@@ -1,0 +1,106 @@
+// What the owner's Orca reads of the session board: the feed and archive, the badge count, and reading a note.
+import type {
+  SessionBoardCount,
+  SessionBoardEntry,
+  SessionBoardKind,
+  SessionBoardOwnerList
+} from '../../../../../shared/session-board/session-board-entry'
+import { OrchestrationError } from '../../orchestration-error'
+import type { OrchestrationDb } from '../orchestration-db'
+import {
+  selectEntries,
+  toEntry,
+  type SessionBoardFilter,
+  type SessionRef
+} from './session-board-entry-rows'
+
+function sessionOf(filter: SessionBoardFilter): SessionRef | undefined {
+  return filter.paneKey !== undefined || filter.orcaSessionId !== undefined
+    ? { paneKey: filter.paneKey ?? null, orcaSessionId: filter.orcaSessionId ?? null }
+    : undefined
+}
+
+/**
+ * What the owner sees of a session or workspace. The feed is what still needs them: questions waiting for
+ * an answer and notes not yet read, oldest first. The archive is what they dealt with, or the agent took
+ * back, newest first and cut to `archiveLimit`.
+ */
+export function listSessionBoardForOwner(
+  this: OrchestrationDb,
+  filter: SessionBoardFilter,
+  archiveLimit: number
+): SessionBoardOwnerList {
+  const where = { worktreeId: filter.worktreeId, session: sessionOf(filter) }
+  const feed = selectEntries(this, { ...where, states: ['open'] }).map(toEntry)
+  // One more than the limit shows whether older entries were left out.
+  const closed = selectEntries(this, {
+    ...where,
+    states: ['answered', 'removed', 'read'],
+    newestFirst: true,
+    limit: archiveLimit + 1
+  }).map(toEntry)
+  return {
+    feed,
+    archive: closed.slice(0, archiveLimit),
+    archiveLimit,
+    archiveTruncated: closed.length > archiveLimit
+  }
+}
+
+/** Questions waiting and notes unread in a workspace, over all its sessions. */
+export function countSessionBoardOpenEntries(
+  this: OrchestrationDb,
+  worktreeId: string
+): SessionBoardCount {
+  const rows = this.db
+    .prepare(
+      `SELECT kind, COUNT(*) AS n FROM session_board_entries
+       WHERE worktree_id = ? AND state = 'open' GROUP BY kind`
+    )
+    .all(worktreeId)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query above selects exactly these two columns.
+  const counts = new Map(
+    (rows as { kind: SessionBoardKind; n: number }[]).map((r) => [r.kind, r.n])
+  )
+  return { openQuestions: counts.get('question') ?? 0, unreadNotes: counts.get('note') ?? 0 }
+}
+
+/** A note the owner reads is closed. Reading it again changes nothing; a question or a removed note is refused. */
+export function markSessionBoardNoteRead(
+  this: OrchestrationDb,
+  id: string
+): { entry: SessionBoardEntry; changed: boolean } {
+  const now = Date.now()
+  const marked = this.db
+    .prepare(
+      `UPDATE session_board_entries SET state = 'read', updated_at = ?, closed_at = ?
+       WHERE id = ? AND kind = 'note' AND state = 'open'`
+    )
+    .run(now, now, id)
+  const entry = this.getSessionBoardEntry(id)
+  if (!entry || entry.kind !== 'note') {
+    throw new OrchestrationError('note_not_found', `No note ${id} was found.`, {
+      effectsApplied: false
+    })
+  }
+  if (marked.changes === 1 || entry.state === 'read') {
+    return { entry, changed: marked.changes === 1 }
+  }
+  throw new OrchestrationError('note_removed', `The note ${id} was taken back by its agent.`, {
+    effectsApplied: false
+  })
+}
+
+export type SessionBoardOwnerStoreMethods = {
+  listSessionBoardForOwner: typeof listSessionBoardForOwner
+  countSessionBoardOpenEntries: typeof countSessionBoardOpenEntries
+  markSessionBoardNoteRead: typeof markSessionBoardNoteRead
+}
+
+export function attachSessionBoardOwnerStore(ctor: { prototype: object }): void {
+  Object.assign(ctor.prototype, {
+    listSessionBoardForOwner,
+    countSessionBoardOpenEntries,
+    markSessionBoardNoteRead
+  })
+}

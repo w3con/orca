@@ -1,20 +1,32 @@
-// `questions.*`: what an agent session asks its owner, and what the owner's Orca answers. The agent's
-// calls act on its own questions as the session the host verified; the owner's are buttons in Orca.
+// `questions.*`, `notes.*` and `board.*`: what an agent session asks or tells its owner, and what the owner's
+// Orca answers or reads. The agent's calls act on its own entries as the session the host verified; the
+// owner's are buttons in Orca.
 import {
+  BoardOwnerCount,
+  BoardOwnerList,
+  NotesAdd,
+  NotesList,
+  NotesOwnerMarkRead,
+  NotesRemove,
+  NotesUpdate,
   QuestionsAdd,
   QuestionsList,
   QuestionsOwnerAnswer,
-  QuestionsOwnerList,
-  QuestionsRemove
+  QuestionsRemove,
+  QuestionsUpdate
 } from '../../../../../shared/rpc-contract/session-questions-params'
-import type { SessionBoardEntry } from '../../../../../shared/session-board/session-board-entry'
+import type { BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
+import {
+  SESSION_BOARD_ARCHIVE_LIMIT,
+  type SessionBoardEntry
+} from '../../../../../shared/session-board/session-board-entry'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { defineMethod, type RpcContext } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { ownerOnly } from '../bots-caller-gates'
 import { askerOf } from './session-question-asker'
 import { answerQuestionAndMailAsker } from './session-question-answer-delivery'
 
-const OWNER_ONLY = 'Only your owner answers questions, in Orca.'
+const OWNER_ONLY = 'Only your owner answers questions and reads notes, in Orca.'
 
 function changed(context: RpcContext, entry: SessionBoardEntry): SessionBoardEntry {
   context.runtime.notifySessionBoardChanged({
@@ -23,6 +35,14 @@ function changed(context: RpcContext, entry: SessionBoardEntry): SessionBoardEnt
     orcaSessionId: entry.orcaSessionId
   })
   return entry
+}
+
+/** An update that names nothing is a mistake, not a quiet no-op. */
+function changeOf(change: { title?: string; body?: string; ask?: BotItemAsk }) {
+  if (change.title === undefined && change.body === undefined && change.ask === undefined) {
+    throw new InvalidArgumentError('Name what to change: the title, the text, or the options.')
+  }
+  return change
 }
 
 export const SESSION_QUESTION_METHODS = [
@@ -43,6 +63,23 @@ export const SESSION_QUESTION_METHODS = [
     }
   }),
   defineMethod({
+    name: 'questions.update',
+    permission: 'workspace',
+    params: QuestionsUpdate,
+    handler: (params, context) => {
+      const asker = askerOf(context)
+      const entry = context.runtime
+        .getOrchestrationDb()
+        .updateSessionBoardEntry(
+          'question',
+          params.id,
+          asker,
+          changeOf({ title: params.title, body: params.context, ask: params.ask })
+        )
+      return { question: changed(context, entry) }
+    }
+  }),
+  defineMethod({
     name: 'questions.remove',
     permission: 'workspace',
     params: QuestionsRemove,
@@ -50,7 +87,7 @@ export const SESSION_QUESTION_METHODS = [
       const asker = askerOf(context)
       const entry = context.runtime
         .getOrchestrationDb()
-        .removeSessionBoardQuestion(params.id, asker, params.note)
+        .removeSessionBoardEntry('question', params.id, asker, params.note)
       return { question: changed(context, entry) }
     }
   }),
@@ -61,21 +98,8 @@ export const SESSION_QUESTION_METHODS = [
     handler: (params, context) => ({
       questions: context.runtime
         .getOrchestrationDb()
-        .listSessionBoardQuestionsForAsker(askerOf(context), {
-          includeRemoved: params.all === true
-        })
+        .listSessionBoardEntriesForAsker('question', askerOf(context), { all: params.all === true })
     })
-  }),
-  defineMethod({
-    name: 'questions.owner.list',
-    permission: 'workspace',
-    params: QuestionsOwnerList,
-    handler: (params, context) => {
-      ownerOnly(context, OWNER_ONLY)
-      return {
-        questions: context.runtime.getOrchestrationDb().listSessionBoardQuestionsForSession(params)
-      }
-    }
   }),
   defineMethod({
     name: 'questions.owner.answer',
@@ -91,6 +115,91 @@ export const SESSION_QUESTION_METHODS = [
       }
       const { entry, first } = answerQuestionAndMailAsker(context.runtime, existing, params.text)
       return { question: first ? changed(context, entry) : entry }
+    }
+  }),
+  defineMethod({
+    name: 'notes.add',
+    permission: 'workspace',
+    params: NotesAdd,
+    handler: (params, context) => {
+      const entry = context.runtime.getOrchestrationDb().addSessionBoardEntry({
+        kind: 'note',
+        asker: askerOf(context),
+        title: params.title,
+        body: params.body ?? ''
+      })
+      return { note: changed(context, entry) }
+    }
+  }),
+  defineMethod({
+    name: 'notes.update',
+    permission: 'workspace',
+    params: NotesUpdate,
+    handler: (params, context) => {
+      const asker = askerOf(context)
+      const entry = context.runtime
+        .getOrchestrationDb()
+        .updateSessionBoardEntry(
+          'note',
+          params.id,
+          asker,
+          changeOf({ title: params.title, body: params.body })
+        )
+      return { note: changed(context, entry) }
+    }
+  }),
+  defineMethod({
+    name: 'notes.remove',
+    permission: 'workspace',
+    params: NotesRemove,
+    handler: (params, context) => {
+      const asker = askerOf(context)
+      const entry = context.runtime
+        .getOrchestrationDb()
+        .removeSessionBoardEntry('note', params.id, asker, undefined)
+      return { note: changed(context, entry) }
+    }
+  }),
+  defineMethod({
+    name: 'notes.list',
+    permission: 'workspace',
+    params: NotesList,
+    handler: (params, context) => ({
+      notes: context.runtime
+        .getOrchestrationDb()
+        .listSessionBoardEntriesForAsker('note', askerOf(context), { all: params.all === true })
+    })
+  }),
+  defineMethod({
+    name: 'notes.owner.markRead',
+    permission: 'workspace',
+    params: NotesOwnerMarkRead,
+    handler: (params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const { entry, changed: marked } = context.runtime
+        .getOrchestrationDb()
+        .markSessionBoardNoteRead(params.id)
+      return { note: marked ? changed(context, entry) : entry }
+    }
+  }),
+  defineMethod({
+    name: 'board.owner.list',
+    permission: 'workspace',
+    params: BoardOwnerList,
+    handler: (params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      return context.runtime
+        .getOrchestrationDb()
+        .listSessionBoardForOwner(params, SESSION_BOARD_ARCHIVE_LIMIT)
+    }
+  }),
+  defineMethod({
+    name: 'board.owner.count',
+    permission: 'workspace',
+    params: BoardOwnerCount,
+    handler: (params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      return context.runtime.getOrchestrationDb().countSessionBoardOpenEntries(params.worktreeId)
     }
   })
 ]

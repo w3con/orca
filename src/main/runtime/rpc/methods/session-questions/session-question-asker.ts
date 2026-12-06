@@ -1,5 +1,5 @@
 // Who is asking: the agent session the host verified, never a name the request carries.
-import type { SessionBoardAsker } from '../../../orchestration/db/session-board/session-board-entry-store'
+import type { SessionBoardAsker } from '../../../orchestration/db/session-board/session-board-entry-rows'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 

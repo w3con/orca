@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../orchestration-db'
-import type { SessionBoardAsker } from './session-board-entry-store'
+import type { SessionBoardAsker } from './session-board-entry-rows'
 
 const PANE = 'tab_a:11111111-1111-4111-8111-111111111111'
 const PANE_MOVED_TO_OTHER_TAB = 'tab_b:11111111-1111-4111-8111-111111111111'
@@ -108,32 +108,34 @@ describe('session board entry store', () => {
 
     // The same pane after it moved to another tab is still the asker.
     const moved = { ...terminalAsker, paneKey: PANE_MOVED_TO_OTHER_TAB }
-    expect(db.listSessionBoardQuestionsForAsker(moved).map((entry) => entry.id)).toEqual([mine.id])
-    expect(db.listSessionBoardQuestionsForAsker(chatAsker).map((entry) => entry.id)).toEqual([
-      chat.id
+    expect(db.listSessionBoardEntriesForAsker('question', moved).map((entry) => entry.id)).toEqual([
+      mine.id
     ])
     expect(
+      db.listSessionBoardEntriesForAsker('question', chatAsker).map((entry) => entry.id)
+    ).toEqual([chat.id])
+    expect(
       db
-        .listSessionBoardQuestionsForSession({ paneKey: PANE_MOVED_TO_OTHER_TAB })
-        .map((entry) => entry.id)
+        .listSessionBoardForOwner({ paneKey: PANE_MOVED_TO_OTHER_TAB }, 50)
+        .feed.map((entry) => entry.id)
     ).toEqual([mine.id])
-    expect(() => db.removeSessionBoardQuestion(mine.id, chatAsker, undefined)).toThrowError(
-      expect.objectContaining({ code: 'question_not_found' })
-    )
+    expect(() =>
+      db.removeSessionBoardEntry('question', mine.id, chatAsker, undefined)
+    ).toThrowError(expect.objectContaining({ code: 'question_not_found' }))
 
-    const removed = db.removeSessionBoardQuestion(mine.id, moved, 'recorded')
+    const removed = db.removeSessionBoardEntry('question', mine.id, moved, 'recorded')
     expect(removed).toMatchObject({ state: 'removed', closeNote: 'recorded' })
     expect(removed.closedAt).not.toBeNull()
-    expect(db.listSessionBoardQuestionsForAsker(terminalAsker)).toEqual([])
+    expect(db.listSessionBoardEntriesForAsker('question', terminalAsker)).toEqual([])
     expect(
       db
-        .listSessionBoardQuestionsForAsker(terminalAsker, { includeRemoved: true })
+        .listSessionBoardEntriesForAsker('question', terminalAsker, { all: true })
         .map((entry) => entry.id)
     ).toEqual([mine.id])
     expect(
-      db.listSessionBoardQuestionsForSession({ paneKey: PANE }).map((entry) => entry.id)
+      db.listSessionBoardForOwner({ paneKey: PANE }, 50).feed.map((entry) => entry.id)
     ).toEqual([])
-    expect(db.listSessionBoardQuestionsForSession({ worktreeId: 'wt_1' })).toHaveLength(2)
+    expect(db.listSessionBoardForOwner({ worktreeId: 'wt_1' }, 50).feed).toHaveLength(2)
   })
 
   it('refuses an answer for a removed question and leaves it unanswered', () => {
@@ -144,7 +146,7 @@ describe('session board entry store', () => {
       title: 'Withdrawn?',
       body: ''
     })
-    db.removeSessionBoardQuestion(withdrawn.id, terminalAsker, undefined)
+    db.removeSessionBoardEntry('question', withdrawn.id, terminalAsker, undefined)
 
     expect(() => db.answerSessionBoardQuestion(withdrawn.id, 'yes')).toThrowError(
       expect.objectContaining({ code: 'answer_conflict' })
@@ -153,5 +155,94 @@ describe('session board entry store', () => {
       state: 'removed',
       answerText: null
     })
+  })
+
+  it('moves only an open note to read, once, and shows it to the owner in the archive instead of the feed', () => {
+    const db = openDb(':memory:')
+    const note = db.addSessionBoardEntry({
+      kind: 'note',
+      asker: terminalAsker,
+      title: 'Branch is green',
+      body: ''
+    })
+    const question = db.addSessionBoardEntry({
+      kind: 'question',
+      asker: terminalAsker,
+      title: 'Merge?',
+      body: ''
+    })
+    const withdrawn = db.addSessionBoardEntry({
+      kind: 'note',
+      asker: terminalAsker,
+      title: 'Never mind',
+      body: ''
+    })
+    db.removeSessionBoardEntry('note', withdrawn.id, terminalAsker, undefined)
+    expect(db.countSessionBoardOpenEntries('wt_1')).toEqual({ openQuestions: 1, unreadNotes: 1 })
+
+    const first = db.markSessionBoardNoteRead(note.id)
+    const again = db.markSessionBoardNoteRead(note.id)
+
+    expect(first).toMatchObject({ changed: true, entry: { state: 'read' } })
+    expect(first.entry.closedAt).not.toBeNull()
+    expect(again).toEqual({ changed: false, entry: first.entry })
+    expect(() => db.markSessionBoardNoteRead(question.id)).toThrowError(
+      expect.objectContaining({ code: 'note_not_found' })
+    )
+    expect(() => db.markSessionBoardNoteRead(withdrawn.id)).toThrowError(
+      expect.objectContaining({ code: 'note_removed' })
+    )
+    expect(db.getSessionBoardEntry(question.id)).toMatchObject({ state: 'open' })
+    expect(db.getSessionBoardEntry(withdrawn.id)).toMatchObject({ state: 'removed' })
+
+    const board = db.listSessionBoardForOwner({ paneKey: PANE }, 50)
+    expect(board.feed.map((entry) => entry.id)).toEqual([question.id])
+    expect(board.archive.map((entry) => entry.id).toSorted()).toEqual(
+      [note.id, withdrawn.id].toSorted()
+    )
+    expect(db.countSessionBoardOpenEntries('wt_1')).toEqual({ openQuestions: 1, unreadNotes: 0 })
+  })
+
+  it('cuts the archive to its limit, newest first, and says it left older entries out', () => {
+    const db = openDb(':memory:')
+    const ids = ['a', 'b', 'c'].map((title) => {
+      const note = db.addSessionBoardEntry({ kind: 'note', asker: terminalAsker, title, body: '' })
+      db.markSessionBoardNoteRead(note.id)
+      return note.id
+    })
+
+    const board = db.listSessionBoardForOwner({ worktreeId: 'wt_1' }, 2)
+
+    expect(board.archive.map((entry) => entry.id)).toEqual([ids[2], ids[1]])
+    expect(board).toMatchObject({ archiveLimit: 2, archiveTruncated: true })
+  })
+
+  it('changes a question only while it is waiting, and replaces its whole ask', () => {
+    const db = openDb(':memory:')
+    const question = db.addSessionBoardEntry({
+      kind: 'question',
+      asker: terminalAsker,
+      title: 'Merge now?',
+      body: '',
+      ask: { questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
+    })
+
+    const retitled = db.updateSessionBoardEntry('question', question.id, terminalAsker, {
+      title: 'Merge today?'
+    })
+    expect(retitled.ask?.questions[0]?.prompt).toBe('Merge today?')
+
+    const reasked = db.updateSessionBoardEntry('question', question.id, terminalAsker, {
+      ask: { questions: [{ prompt: 'placeholder', options: [{ label: 'Wait' }] }] }
+    })
+    expect(reasked.ask).toEqual({
+      questions: [{ prompt: 'Merge today?', options: [{ label: 'Wait' }] }]
+    })
+
+    db.answerSessionBoardQuestion(question.id, 'Wait')
+    expect(() =>
+      db.updateSessionBoardEntry('question', question.id, terminalAsker, { title: 'Too late' })
+    ).toThrowError(expect.objectContaining({ code: 'question_not_open' }))
+    expect(db.getSessionBoardEntry(question.id)).toMatchObject({ title: 'Merge today?' })
   })
 })

@@ -1,5 +1,6 @@
-// What an agent session keeps for its owner on the session board: questions it waits on, and later
-// notes. The owner's answer comes back to the session as mail from QUESTION_MAIL_SENDER.
+// What an agent session keeps for its owner on the session board: questions it waits on, and notes it wants
+// them to see. The owner's answer to a question comes back to the session as mail from QUESTION_MAIL_SENDER;
+// a note mails nobody, the owner reads it in Orca.
 import { BOT_ITEM_LIMITS } from '../bots/bot-items'
 import type { BotItemAsk } from '../bots/bot-item-ask'
 
@@ -15,11 +16,19 @@ export const SESSION_BOARD_LIMITS = {
   answer: BOT_ITEM_LIMITS.description
 } as const
 
+/** The oldest closed entries the owner's archive leaves out beyond this many. */
+export const SESSION_BOARD_ARCHIVE_LIMIT = 50
+
 /** An agent's own calls act as the session that makes them, so the host verifies that session. */
-export const SESSION_QUESTION_AGENT_METHOD_NAMES = [
+export const SESSION_BOARD_AGENT_METHOD_NAMES = [
   'questions.add',
+  'questions.update',
   'questions.remove',
-  'questions.list'
+  'questions.list',
+  'notes.add',
+  'notes.update',
+  'notes.remove',
+  'notes.list'
 ] as const
 
 /** The sender an owner's answer is mailed from. Only Orca writes it. */
@@ -45,5 +54,17 @@ export type SessionBoardEntry = {
 /** Where the board changed, so a reader of one session or workspace knows whether to read again. */
 export type SessionBoardChange = Pick<SessionBoardEntry, 'worktreeId' | 'paneKey' | 'orcaSessionId'>
 
-/** What `questions.owner.list` answers with. */
-export type SessionQuestionOwnerList = { questions: SessionBoardEntry[] }
+/**
+ * What `board.owner.list` answers with. `feed` is the questions waiting and the notes unread, oldest first.
+ * `archive` is the answered and removed questions and the read and removed notes, newest first, at most
+ * `archiveLimit`; `archiveTruncated` says older ones were left out.
+ */
+export type SessionBoardOwnerList = {
+  feed: SessionBoardEntry[]
+  archive: SessionBoardEntry[]
+  archiveLimit: number
+  archiveTruncated: boolean
+}
+
+/** What `board.owner.count` answers with: the tab badge of a workspace. */
+export type SessionBoardCount = { openQuestions: number; unreadNotes: number }

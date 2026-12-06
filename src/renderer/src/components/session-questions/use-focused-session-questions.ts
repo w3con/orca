@@ -11,7 +11,7 @@ import { isStructuredTab } from '../../../../shared/agent-session/view/structure
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   SessionBoardEntry,
-  SessionQuestionOwnerList
+  SessionBoardOwnerList
 } from '../../../../shared/session-board/session-board-entry'
 
 type FocusedSession = { paneKey: string | null; orcaSessionId: string | null }
@@ -63,9 +63,9 @@ export function useFocusedSessionQuestions(): FocusedSessionQuestions {
     }
     let live = true
     const load = (): void => {
-      void callRuntimeRpc<SessionQuestionOwnerList>(
+      void callRuntimeRpc<SessionBoardOwnerList>(
         target,
-        'questions.owner.list',
+        'board.owner.list',
         {
           worktreeId,
           ...(paneKey ? { paneKey } : {}),
@@ -73,7 +73,11 @@ export function useFocusedSessionQuestions(): FocusedSessionQuestions {
         },
         { background: true }
       )
-        .then((result) => live && setRead({ key, questions: result.questions }))
+        .then(
+          (result) =>
+            live &&
+            setRead({ key, questions: result.feed.filter((entry) => entry.kind === 'question') })
+        )
         .catch((error) => console.warn('Failed to read session questions:', error))
     }
     load()
