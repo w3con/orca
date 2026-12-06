@@ -52,16 +52,15 @@ export function countSessionBoardOpenEntries(
   this: OrchestrationDb,
   worktreeId: string
 ): SessionBoardCount {
-  const rows = this.db
+  const found = this.db
     .prepare(
       `SELECT kind, COUNT(*) AS n FROM session_board_entries
        WHERE worktree_id = ? AND state = 'open' GROUP BY kind`
     )
     .all(worktreeId)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query above selects exactly these two columns.
-  const counts = new Map(
-    (rows as { kind: SessionBoardKind; n: number }[]).map((r) => [r.kind, r.n])
-  )
+  const rows = found as { kind: SessionBoardKind; n: number }[]
+  const counts = new Map(rows.map((row) => [row.kind, row.n]))
   return { openQuestions: counts.get('question') ?? 0, unreadNotes: counts.get('note') ?? 0 }
 }
 
