@@ -2,13 +2,17 @@ import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
+import { BotItemActivityCard } from '../bots/items/BotItemActivityCard'
 import { BotItemMarkdown } from '../bots/items/BotItemMarkdown'
+import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
+import { SessionBoardAvatar } from './SessionBoardAvatar'
+import { SessionBoardCheck } from './SessionBoardCheck'
+import { answerQuestion, dismissQuestion, useOwnerAction } from './session-board-owner-calls'
 
 function useQuestionShape(entry: SessionBoardEntry) {
   return useMemo(() => {
@@ -19,46 +23,49 @@ function useQuestionShape(entry: SessionBoardEntry) {
   }, [entry.ask, entry.body, entry.title])
 }
 
+/** An open question: its context, quick replies and free text, and a checkbox that archives it unanswered. */
 export function SessionQuestionCard({
   entry,
   target,
-  onAnswered
+  session,
+  onSettled
 }: {
   entry: SessionBoardEntry
   target: RuntimeClientTarget
-  onAnswered: (entry: SessionBoardEntry) => void
+  /** The asking session's name, as the card's author. */
+  session: string
+  onSettled: (entry: SessionBoardEntry) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const shape = useQuestionShape(entry)
   const [draft, setDraft] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { doing, error, run } = useOwnerAction<'answer' | 'archive'>(onSettled)
 
   const answer = (text: string): void => {
     const words = text.trim()
-    if (!words || sending) {
-      return
+    if (words && doing === null) {
+      run('answer', () => answerQuestion(target, entry.id, words))
     }
-    setSending(true)
-    setError(null)
-    callRuntimeRpc<{ question: SessionBoardEntry }>(target, 'questions.owner.answer', {
-      id: entry.id,
-      text: words
-    })
-      .then((result) => onAnswered(result.question))
-      .catch((failure: unknown) =>
-        setError(failure instanceof Error ? failure.message : String(failure))
-      )
-      .finally(() => setSending(false))
   }
 
   return (
-    <article
+    <BotItemActivityCard
+      role="article"
+      aria-label={entry.title}
       data-session-question={entry.id}
-      className="rounded-lg border border-border bg-card px-3 py-2.5"
+      avatar={<SessionBoardAvatar kind="question" />}
+      name={session}
+      tag={<BotItemNeedsYouTag />}
+      at={entry.createdAt}
     >
-      {entry.body.trim() ? <BotItemMarkdown text={entry.body} /> : null}
-      <fieldset disabled={sending} className="min-w-0">
+      {entry.body.trim() ? (
+        <BotItemMarkdown
+          text={entry.body}
+          // The context reads muted over the bold question, as in an item's Activity.
+          className="text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4"
+        />
+      ) : null}
+      <fieldset disabled={doing !== null} className="min-w-0">
         <BotItemQuestionLines
           shape={shape}
           askId={entry.id}
@@ -95,11 +102,17 @@ export function SessionQuestionCard({
           </div>
         ) : null}
       </fieldset>
+      <SessionBoardCheck
+        label={t('sessionQuestions.archiveUnanswered', 'Archive without answering')}
+        checked={doing === 'archive'}
+        disabled={doing !== null}
+        onCheck={() => run('archive', () => dismissQuestion(target, entry.id))}
+      />
       {error ? (
         <p role="alert" className="mt-2 text-xs text-destructive">
           {error}
         </p>
       ) : null}
-    </article>
+    </BotItemActivityCard>
   )
 }

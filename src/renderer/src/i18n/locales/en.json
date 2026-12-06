@@ -33322,10 +33322,24 @@
     }
   },
   "sessionQuestions": {
-    "tab": "Questions",
+    "tab": "Questions and messages",
+    "countLabel": "{{count}} waiting for you",
     "answerLabel": "Your answer",
     "send": "Send",
-    "empty": "This session has no questions for you.",
-    "noSession": "Focus an agent session to see its questions."
+    "markRead": "Mark read",
+    "archiveUnanswered": "Archive without answering",
+    "empty": "Nothing from this session is waiting for you.",
+    "noSession": "Focus an agent session to see what it asks and tells you.",
+    "thisSession": "This session",
+    "closedSession": "Closed session",
+    "otherSessions": "Other sessions in this workspace",
+    "workspaceSessions": "Sessions in this workspace",
+    "archive": "Archive",
+    "archiveTruncated": "Older entries are not shown.",
+    "archiveAnswer": "Answer:",
+    "archiveDismissed": "Archived without an answer.",
+    "archiveClosedWith": "Closed by the agent:",
+    "archiveClosed": "Closed by the agent.",
+    "archiveNoteTakenBack": "The agent took this note back."
   }
 }
