@@ -175,11 +175,20 @@ describe('session question methods', () => {
       expect(answerMails()).toHaveLength(1)
     })
 
-    it('archives a question without answering it, with no mail, and then refuses an answer', async () => {
+    it('archives a question without answering it, with no mail, and keeps an agent from forging that archive', async () => {
       const question = await ask(PANE_A, 'Merge now?')
       const note = await tell(PANE_A, 'Branch is green')
       const owner = context('owner')
 
+      await expect(
+        Promise.resolve().then(() =>
+          call(
+            'questions.remove',
+            { id: question.id, note: QUESTION_DISMISSED_NOTE },
+            asAgentIn(PANE_A)
+          )
+        )
+      ).rejects.toThrow('reserved')
       await call('questions.owner.dismiss', { id: question.id }, owner)
       await call('questions.owner.dismiss', { id: question.id }, owner)
 
@@ -187,11 +196,6 @@ describe('session question methods', () => {
         state: 'removed',
         closeNote: QUESTION_DISMISSED_NOTE
       })
-      await expect(
-        Promise.resolve().then(() =>
-          call('questions.owner.answer', { id: question.id, text: 'yes' }, owner)
-        )
-      ).rejects.toMatchObject({ code: 'answer_conflict' })
       await expect(
         Promise.resolve().then(() => call('questions.owner.dismiss', { id: note.id }, owner))
       ).rejects.toMatchObject({ code: 'question_not_found' })

@@ -18,6 +18,7 @@ import {
 } from '../../../../../shared/rpc-contract/session-questions-params'
 import type { BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
 import {
+  QUESTION_DISMISSED_NOTE,
   SESSION_BOARD_ARCHIVE_LIMIT,
   type SessionBoardEntry
 } from '../../../../../shared/session-board/session-board-entry'
@@ -86,6 +87,10 @@ export const SESSION_QUESTION_METHODS = [
     params: QuestionsRemove,
     handler: (params, context) => {
       const asker = askerOf(context)
+      // That text marks a question the owner archived, so an agent cannot pass its removal off as one.
+      if (params.note?.trim() === QUESTION_DISMISSED_NOTE) {
+        throw new InvalidArgumentError('That note is reserved for questions your owner archives.')
+      }
       const entry = context.runtime
         .getOrchestrationDb()
         .removeSessionBoardEntry('question', params.id, asker, params.note)

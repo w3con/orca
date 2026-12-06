@@ -37,6 +37,7 @@ export const QUESTION_MAIL_SENDER = 'orca:questions'
 /**
  * The close note of a question its owner archived without answering. It tells that apart from one the agent
  * removed with no schema change, and reads plainly where an agent lists its removed questions.
+ * The text must never change: stored rows are recognized by it.
  */
 export const QUESTION_DISMISSED_NOTE = 'Your owner archived this question without answering.'
 

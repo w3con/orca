@@ -33,6 +33,9 @@ export function listSessionBoardForOwner(
 ): SessionBoardOwnerList {
   const where = { worktreeId: filter.worktreeId, session: sessionOf(filter) }
   const feed = selectEntries(this, { ...where, states: ['open'] }).map(toEntry)
+  if (filter.feedOnly) {
+    return { feed, archive: [], archiveLimit, archiveTruncated: false }
+  }
   // One more than the limit shows whether older entries were left out.
   const closed = selectEntries(this, {
     ...where,
