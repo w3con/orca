@@ -108,20 +108,26 @@ ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> [--t
 - Mail comes from you, not the user. An agent waiting for its user's answer may still ask the user before acting on it; when it does, tell the user to answer that agent themselves.
 - If mail is refused, follow the refusal or tell the user. Never fall back to `terminal send`.
 
-## Questions for your owner
+## Questions and notes for your owner
 
-When you need your owner's decision on something that can wait, record it with `ORCA question add` and keep working on what does not depend on it. Do not stop and wait for the answer, and do not use `question` for anything that blocks all your work: finish your turn and say what you need instead. Run it from your own Orca terminal pane or chat.
+Your owner reads both in the Questions tab in Orca. Use a **question** when you need their decision on something that can wait: record it with `ORCA question add` and keep working on what does not depend on it. Use a **note** for news they should see but need not answer (a result, a surprise, a deadline you moved): `ORCA note add`. Do not stop and wait for either, and do not use them for anything that blocks all your work: finish your turn and say what you need instead. Run them from your own Orca terminal pane or chat.
 
 ```text
 ORCA question add --title "<the question>" [--context "<what your owner needs to decide>" | --context-file <path>] [--option "<label> | <detail>"]... [--recommended <n>]
+ORCA question update <id> [--title "<the question>"] [--context "<text>" | --context-file <path>] [--option "<label> | <detail>"]... [--recommended <n>]
 ORCA question list [--all] [--json]
 ORCA question remove <id> [--note "<text>"]
+ORCA note add --title "<the news>" [--body "<detail>" | --body-file <path>]
+ORCA note update <id> [--title "<the news>"] [--body "<detail>" | --body-file <path>]
+ORCA note list [--all] [--json]
+ORCA note remove <id>
 ```
 
-- `question add` prints the question's id. Put the question in `--title` (up to 200 characters) and the detail in `--context`; each `--option` is a quick reply, and `--recommended` is the number of the one you suggest, counting from 1.
-- Your owner answers in Orca. The answer arrives as mail from `orca:questions`, with the subject `Answer: <title>`; read it with `ORCA orchestration check`, as any mail.
+- `question add` and `note add` print the id. Put the question or news in `--title` (up to 200 characters) and the detail in `--context` or `--body`; each `--option` is a quick reply, and `--recommended` is the number of the one you suggest, counting from 1.
+- Your owner answers a question in Orca. The answer arrives as mail from `orca:questions`, with the subject `Answer: <title>`; read it with `ORCA orchestration check`, as any mail. A note sends you nothing.
 - Once you recorded the answer where it matters (in your plan, your notes or the code), run `ORCA question remove <id>`. A question you leave stays on your owner's list as unresolved. A removed question stays in `question list --all` as history.
-- You see and remove only your own questions. Ask again, with a new `question add`, if the answer did not settle it.
+- `question update` and `note update` fix a wrong or stale entry while it is still open (a question not yet answered, a note not yet read); giving any `--option` replaces all the options. After that, add a new one.
+- Use `note remove` to take back a note that no longer holds. You see and change only your own questions and notes.
 
 ## Worktrees
 
