@@ -18,7 +18,8 @@ export function useSessionBoardCount(): number {
     let live = true
     let latest = 0
     const load = (): void => {
-      const mine = ++latest
+      latest += 1
+      const mine = latest
       void callRuntimeRpc<SessionBoardCount>(
         target,
         'board.owner.count',

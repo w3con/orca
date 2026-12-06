@@ -68,7 +68,8 @@ export function useSessionBoard(): SessionBoard {
         { background: true }
       )
     const load = (): void => {
-      const mine = ++latest
+      latest += 1
+      const mine = latest
       void Promise.all([list({}), hasFocus ? list({ paneKey, orcaSessionId }) : null])
         .then(([workspace, focused]) => {
           if (live && mine === latest) {
