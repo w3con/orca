@@ -45,15 +45,14 @@ describe('session board entry store', () => {
 
   it('creates the table when an existing database opens, and keeps its rows through a reset and a reopen', () => {
     const path = databasePath()
-    openDb(path)
+    const current = openDb(path).db.pragma('user_version', { simple: true })
     open.pop()!.close()
     const old = new Database(path)
     old.exec('DROP TABLE session_board_entries')
-    old.pragma('user_version = 53')
     old.close()
 
     const upgraded = openDb(path)
-    expect(upgraded.db.pragma('user_version', { simple: true })).toBe(53)
+    expect(upgraded.db.pragma('user_version', { simple: true })).toBe(current)
     const question = upgraded.addSessionBoardEntry({
       kind: 'question',
       asker: terminalAsker,

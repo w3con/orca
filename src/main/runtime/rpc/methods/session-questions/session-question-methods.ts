@@ -23,7 +23,7 @@ import {
   type SessionBoardEntry
 } from '../../../../../shared/session-board/session-board-entry'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../core'
 import { ownerOnly } from '../bots-caller-gates'
 import { askerOf } from './session-question-asker'
 import { answerQuestionAndMailAsker } from './session-question-answer-delivery'
@@ -50,7 +50,7 @@ function changeOf(change: { title?: string; body?: string; ask?: BotItemAsk }) {
 export const SESSION_QUESTION_METHODS = [
   defineMethod({
     name: 'questions.add',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: QuestionsAdd,
     handler: (params, context) => {
       const asker = askerOf(context)
@@ -66,7 +66,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'questions.update',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: QuestionsUpdate,
     handler: (params, context) => {
       const asker = askerOf(context)
@@ -83,7 +83,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'questions.remove',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: QuestionsRemove,
     handler: (params, context) => {
       const asker = askerOf(context)
@@ -99,7 +99,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'questions.list',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: QuestionsList,
     handler: (params, context) => ({
       questions: context.runtime
@@ -109,7 +109,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'questions.owner.answer',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: QuestionsOwnerAnswer,
     handler: (params, context) => {
       ownerOnly(context, OWNER_ONLY)
@@ -125,7 +125,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'questions.owner.dismiss',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: QuestionsOwnerDismiss,
     handler: (params, context) => {
       ownerOnly(context, OWNER_ONLY)
@@ -137,7 +137,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'notes.add',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: NotesAdd,
     handler: (params, context) => {
       const entry = context.runtime.getOrchestrationDb().addSessionBoardEntry({
@@ -151,7 +151,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'notes.update',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: NotesUpdate,
     handler: (params, context) => {
       const asker = askerOf(context)
@@ -168,7 +168,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'notes.remove',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: NotesRemove,
     handler: (params, context) => {
       const asker = askerOf(context)
@@ -180,7 +180,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'notes.list',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: NotesList,
     handler: (params, context) => ({
       notes: context.runtime
@@ -190,7 +190,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'notes.owner.markRead',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: NotesOwnerMarkRead,
     handler: (params, context) => {
       ownerOnly(context, OWNER_ONLY)
@@ -202,7 +202,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'board.owner.list',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BoardOwnerList,
     handler: (params, context) => {
       ownerOnly(context, OWNER_ONLY)
@@ -213,7 +213,7 @@ export const SESSION_QUESTION_METHODS = [
   }),
   defineMethod({
     name: 'board.owner.count',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BoardOwnerCount,
     handler: (params, context) => {
       ownerOnly(context, OWNER_ONLY)
