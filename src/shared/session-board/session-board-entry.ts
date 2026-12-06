@@ -34,6 +34,12 @@ export const SESSION_BOARD_AGENT_METHOD_NAMES = [
 /** The sender an owner's answer is mailed from. Only Orca writes it. */
 export const QUESTION_MAIL_SENDER = 'orca:questions'
 
+/**
+ * The close note of a question its owner archived without answering. It tells that apart from one the agent
+ * removed with no schema change, and reads plainly where an agent lists its removed questions.
+ */
+export const QUESTION_DISMISSED_NOTE = 'Your owner archived this question without answering.'
+
 export type SessionBoardEntry = {
   id: string
   kind: SessionBoardKind

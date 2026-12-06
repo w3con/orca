@@ -1,9 +1,10 @@
 // What the owner's Orca reads of the session board: the feed and archive, the badge count, and reading a note.
-import type {
-  SessionBoardCount,
-  SessionBoardEntry,
-  SessionBoardKind,
-  SessionBoardOwnerList
+import {
+  QUESTION_DISMISSED_NOTE,
+  type SessionBoardCount,
+  type SessionBoardEntry,
+  type SessionBoardKind,
+  type SessionBoardOwnerList
 } from '../../../../../shared/session-board/session-board-entry'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -90,16 +91,43 @@ export function markSessionBoardNoteRead(
   })
 }
 
+/**
+ * A question the owner archives without answering is removed with a fixed close note, so it never mails the
+ * agent. Dismissing it again changes nothing; a note is refused.
+ */
+export function dismissSessionBoardQuestion(
+  this: OrchestrationDb,
+  id: string
+): { entry: SessionBoardEntry; changed: boolean } {
+  const now = Date.now()
+  const dismissed = this.db
+    .prepare(
+      `UPDATE session_board_entries
+       SET state = 'removed', close_note = ?, updated_at = ?, closed_at = ?
+       WHERE id = ? AND kind = 'question' AND state IN ('open', 'answered')`
+    )
+    .run(QUESTION_DISMISSED_NOTE, now, now, id)
+  const entry = this.getSessionBoardEntry(id)
+  if (!entry || entry.kind !== 'question') {
+    throw new OrchestrationError('question_not_found', `No question ${id} was found.`, {
+      effectsApplied: false
+    })
+  }
+  return { entry, changed: dismissed.changes === 1 }
+}
+
 export type SessionBoardOwnerStoreMethods = {
   listSessionBoardForOwner: typeof listSessionBoardForOwner
   countSessionBoardOpenEntries: typeof countSessionBoardOpenEntries
   markSessionBoardNoteRead: typeof markSessionBoardNoteRead
+  dismissSessionBoardQuestion: typeof dismissSessionBoardQuestion
 }
 
 export function attachSessionBoardOwnerStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     listSessionBoardForOwner,
     countSessionBoardOpenEntries,
-    markSessionBoardNoteRead
+    markSessionBoardNoteRead,
+    dismissSessionBoardQuestion
   })
 }

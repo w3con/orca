@@ -125,7 +125,7 @@ ORCA note remove <id>
 
 - `question add` and `note add` print the id. Put the question or news in `--title` (up to 200 characters) and the detail in `--context` or `--body`; each `--option` is a quick reply, and `--recommended` is the number of the one you suggest, counting from 1.
 - Your owner answers a question in Orca. The answer arrives as mail from `orca:questions`, with the subject `Answer: <title>`; read it with `ORCA orchestration check`, as any mail. A note sends you nothing.
-- Once you recorded the answer where it matters (in your plan, your notes or the code), run `ORCA question remove <id>`. A question you leave stays on your owner's list as unresolved. A removed question stays in `question list --all` as history.
+- Once you recorded the answer where it matters (in your plan, your notes or the code), run `ORCA question remove <id>`. Your owner sees an answered question in the archive, and may archive one without answering: no answer arrives, and it reads as removed. A removed question stays in `question list --all` as history.
 - `question update` and `note update` fix a wrong or stale entry while it is still open (a question not yet answered, a note not yet read); giving any `--option` replaces all the options. After that, add a new one.
 - Use `note remove` to take back a note that no longer holds. You see and change only your own questions and notes.
 

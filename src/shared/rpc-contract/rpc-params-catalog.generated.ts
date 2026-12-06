@@ -905,6 +905,7 @@ import {
   QuestionsAdd,
   QuestionsList,
   QuestionsOwnerAnswer,
+  QuestionsOwnerDismiss,
   QuestionsRemove,
   QuestionsUpdate
 } from './session-questions-params'
@@ -2294,6 +2295,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'questions.add': QuestionsAdd,
   'questions.list': QuestionsList,
   'questions.owner.answer': QuestionsOwnerAnswer,
+  'questions.owner.dismiss': QuestionsOwnerDismiss,
   'questions.remove': QuestionsRemove,
   'questions.update': QuestionsUpdate,
   'reference.find': ReferenceFind,

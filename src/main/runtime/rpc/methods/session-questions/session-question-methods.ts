@@ -12,6 +12,7 @@ import {
   QuestionsAdd,
   QuestionsList,
   QuestionsOwnerAnswer,
+  QuestionsOwnerDismiss,
   QuestionsRemove,
   QuestionsUpdate
 } from '../../../../../shared/rpc-contract/session-questions-params'
@@ -115,6 +116,18 @@ export const SESSION_QUESTION_METHODS = [
       }
       const { entry, first } = answerQuestionAndMailAsker(context.runtime, existing, params.text)
       return { question: first ? changed(context, entry) : entry }
+    }
+  }),
+  defineMethod({
+    name: 'questions.owner.dismiss',
+    permission: 'workspace',
+    params: QuestionsOwnerDismiss,
+    handler: (params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const { entry, changed: dismissed } = context.runtime
+        .getOrchestrationDb()
+        .dismissSessionBoardQuestion(params.id)
+      return { question: dismissed ? changed(context, entry) : entry }
     }
   }),
   defineMethod({

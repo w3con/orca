@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
 import type { RpcContext } from '../../core'
+import { QUESTION_DISMISSED_NOTE } from '../../../../../shared/session-board/session-board-entry'
 import { questionAnswerMailId } from './session-question-answer-delivery'
 import { SESSION_QUESTION_METHODS } from './session-question-methods'
 
@@ -89,7 +90,8 @@ describe('session question methods', () => {
         ['board.owner.list', {}],
         ['board.owner.count', { worktreeId: 'wt_1' }],
         ['notes.owner.markRead', { id: note.id }],
-        ['questions.owner.answer', { id: question.id, text: 'yes' }]
+        ['questions.owner.answer', { id: question.id, text: 'yes' }],
+        ['questions.owner.dismiss', { id: question.id }]
       ] as const) {
         await expect(
           Promise.resolve().then(() => call(name, params, asAgentIn(PANE_A)))
@@ -171,6 +173,31 @@ describe('session question methods', () => {
         )
       ).rejects.toMatchObject({ code: 'answer_conflict' })
       expect(answerMails()).toHaveLength(1)
+    })
+
+    it('archives a question without answering it, with no mail, and then refuses an answer', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      const note = await tell(PANE_A, 'Branch is green')
+      const owner = context('owner')
+
+      await call('questions.owner.dismiss', { id: question.id }, owner)
+      await call('questions.owner.dismiss', { id: question.id }, owner)
+
+      expect(db.getSessionBoardEntry(question.id)).toMatchObject({
+        state: 'removed',
+        closeNote: QUESTION_DISMISSED_NOTE
+      })
+      await expect(
+        Promise.resolve().then(() =>
+          call('questions.owner.answer', { id: question.id, text: 'yes' }, owner)
+        )
+      ).rejects.toMatchObject({ code: 'answer_conflict' })
+      await expect(
+        Promise.resolve().then(() => call('questions.owner.dismiss', { id: note.id }, owner))
+      ).rejects.toMatchObject({ code: 'question_not_found' })
+      expect(db.getSessionBoardEntry(note.id)).toMatchObject({ state: 'open' })
+      expect(answerMails()).toEqual([])
+      expect(notifyMessageArrived).not.toHaveBeenCalled()
     })
 
     it('leaves the question open when its answer mail cannot be stored', async () => {

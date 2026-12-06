@@ -71,6 +71,8 @@ export const QuestionsOwnerAnswer = lazyZodSchema(() =>
   })
 )
 
+export const QuestionsOwnerDismiss = lazyZodSchema(() => z.object({ id: entryId('question') }))
+
 export const NotesAdd = lazyZodSchema(() =>
   z.object({
     title: requiredString('Missing --title').pipe(TitleLength('the news', '--body')),
