@@ -24,7 +24,8 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab = isBot,
   needsYou = 0,
   connectorsNeedingOwner = 0,
-  showsPeopleTab = false
+  showsPeopleTab = false,
+  sessionBoardOpen = 0
 }: {
   t: Translate
   explorerShortcut: string
@@ -37,6 +38,8 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
+  /** Questions waiting and notes unread in the active workspace. */
+  sessionBoardOpen?: number
 }): ActivityBarItem[] {
   return [
     {
@@ -69,8 +72,16 @@ export function getDefaultRightSidebarActivityItems({
     {
       id: 'session-questions',
       icon: MessageCircleQuestion,
-      title: t('sessionQuestions.tab', 'Questions'),
-      shortcut: ''
+      title: t('sessionQuestions.tab', 'Questions and messages'),
+      shortcut: '',
+      ...(sessionBoardOpen > 0
+        ? {
+            count: sessionBoardOpen,
+            countLabel: t('sessionQuestions.countLabel', '{{count}} waiting for you', {
+              count: sessionBoardOpen
+            })
+          }
+        : {})
     },
     {
       id: 'bot-connectors',
