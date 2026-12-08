@@ -74,6 +74,9 @@ export function getDefaultRightSidebarActivityItems({
       icon: MessageCircleQuestion,
       title: t('sessionQuestions.tab', 'Questions and messages'),
       shortcut: '',
+      // The owner's feed across workspaces and bots belongs on a bot's page too.
+      onBotPage: true,
+      labeledTab: isBot,
       ...(sessionBoardOpen > 0
         ? {
             count: sessionBoardOpen,
