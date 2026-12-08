@@ -11,7 +11,7 @@ import { BotItemMarkdown } from '../bots/items/BotItemMarkdown'
 import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
 import { SessionBoardAvatar } from './SessionBoardAvatar'
-import { SessionBoardCheck } from './SessionBoardCheck'
+import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 import { answerQuestion, dismissQuestion, useOwnerAction } from './session-board-owner-calls'
 
 function useQuestionShape(entry: SessionBoardEntry) {
@@ -23,7 +23,7 @@ function useQuestionShape(entry: SessionBoardEntry) {
   }, [entry.ask, entry.body, entry.title])
 }
 
-/** An open question: its context, quick replies and free text, and a checkbox that archives it unanswered. */
+/** An open question: its context, quick replies and free text, and a cross that archives it unanswered. */
 export function SessionQuestionCard({
   entry,
   target,
@@ -57,6 +57,13 @@ export function SessionQuestionCard({
       name={session}
       tag={<BotItemNeedsYouTag />}
       at={entry.createdAt}
+      action={
+        <SessionBoardCloseButton
+          label={t('sessionQuestions.archiveUnanswered', 'Archive without answering')}
+          disabled={doing !== null}
+          onClose={() => run('archive', () => dismissQuestion(target, entry.id))}
+        />
+      }
     >
       {entry.body.trim() ? (
         <BotItemMarkdown
@@ -102,12 +109,6 @@ export function SessionQuestionCard({
           </div>
         ) : null}
       </fieldset>
-      <SessionBoardCheck
-        label={t('sessionQuestions.archiveUnanswered', 'Archive without answering')}
-        checked={doing === 'archive'}
-        disabled={doing !== null}
-        onCheck={() => run('archive', () => dismissQuestion(target, entry.id))}
-      />
       {error ? (
         <p role="alert" className="mt-2 text-xs text-destructive">
           {error}

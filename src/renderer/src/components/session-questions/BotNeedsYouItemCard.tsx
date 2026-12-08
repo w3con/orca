@@ -17,7 +17,7 @@ import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
 import { setBotItemsStatus } from '../bots/items/bot-item-bulk-writes'
 import { openBotItem } from '../bots/items/bot-item-open'
 import { commentOnBotItem } from '../bots/items/use-bot-items'
-import { SessionBoardCheck } from './SessionBoardCheck'
+import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 
 type LocalBot = Bot & { hostId: typeof LOCAL_EXECUTION_HOST_ID }
 
@@ -117,6 +117,13 @@ export function BotNeedsYouItemCard({
       name={bot.name}
       tag={<BotItemNeedsYouTag />}
       at={item.lastActivityAt}
+      action={
+        <SessionBoardCloseButton
+          label={t('sessionQuestions.botItem.cancelUnanswered', 'Cancel without answering')}
+          disabled={canceling || sending}
+          onClose={cancel}
+        />
+      }
     >
       {replaced ? (
         <p className="text-xs text-muted-foreground">
@@ -194,12 +201,6 @@ export function BotNeedsYouItemCard({
           </Button>
         </>
       )}
-      <SessionBoardCheck
-        label={t('sessionQuestions.botItem.cancelUnanswered', 'Cancel without answering')}
-        checked={canceling}
-        disabled={canceling || sending}
-        onCheck={cancel}
-      />
       {error ? (
         <p role="alert" className="mt-2 text-xs text-destructive">
           {error}
