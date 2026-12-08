@@ -1,9 +1,12 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
+import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import {
   QUESTION_DISMISSED_NOTE,
   type SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
-import { SessionBoardView } from './SessionQuestionsPanel'
+import { AllFeedView, SessionBoardView } from './SessionQuestionsPanel'
+import type { FeedItem } from './all-owner-feed-items'
 
 const LOCAL = { kind: 'local' } as const
 const AT = new Date(2026, 10, 20, 15, 56).getTime()
@@ -221,4 +224,72 @@ export const noSessionFocusedWorkspaceList = defineFixture({
 export const noSessionFocused = defineFixture({
   width: 360,
   render: () => view(null)
+})
+
+// "All" mode: two workspaces + a bot needs-you item
+const WS_A = 'wt-a:/work/app'
+const WS_B = 'wt-b:/work/api'
+const srcA = { kind: 'board' as const, worktreeId: WS_A, label: 'App' }
+const srcB = { kind: 'board' as const, worktreeId: WS_B, label: 'API' }
+const srcBot = { kind: 'bot' as const, botId: fixtureCos.id, label: fixtureCos.name }
+
+const allFeedItems: FeedItem[] = [
+  {
+    kind: 'board',
+    key: 'board:q-all-1',
+    source: srcA,
+    entry: {
+      ...base,
+      id: 'q-all-1',
+      worktreeId: WS_A,
+      title: 'Which migration strategy?',
+      createdAt: minutes(0)
+    },
+    sortAt: minutes(0)
+  },
+  {
+    kind: 'bot',
+    key: `bot:${fixtureCos.hostId}:${fixtureCos.id}:uid-77`,
+    source: srcBot,
+    bot: fixtureCos,
+    item: makeTestBotItem(77, {
+      status: 'needs_you',
+      question: {
+        eventId: 'ev-77',
+        text: 'The tests are flaky on CI. Should I open a PR with the fix now?',
+        decisions: [
+          {
+            question: 'Open a PR?',
+            replies: [
+              { label: 'Yes', recommended: true },
+              { label: 'No', recommended: false }
+            ]
+          }
+        ]
+      }
+    }),
+    sortAt: minutes(-5)
+  },
+  {
+    kind: 'board',
+    key: 'board:q-all-2',
+    source: srcB,
+    entry: {
+      ...base,
+      id: 'q-all-2',
+      worktreeId: WS_B,
+      title: 'Can I delete the legacy-export folder?',
+      createdAt: minutes(-15)
+    },
+    sortAt: minutes(-15)
+  }
+]
+
+export const allFeed = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="bg-sidebar">
+      <AllFeedView items={allFeedItems} onSettleBoard={noop} />
+    </div>
+  )
 })

@@ -33340,6 +33340,15 @@
     "archiveDismissed": "Archived without an answer.",
     "archiveClosedWith": "Closed by the agent:",
     "archiveClosed": "Closed by the agent.",
-    "archiveNoteTakenBack": "The agent took this note back."
+    "archiveNoteTakenBack": "The agent took this note back.",
+    "thisWorkspace": "This workspace",
+    "allWorkspaces": "All",
+    "allSources": "All",
+    "allEmpty": "Nothing is waiting for you across your workspaces.",
+    "archiveInWorkspaceMode": "Archive is in This workspace mode.",
+    "botItem": {
+      "answerSent": "Answer sent",
+      "openInBot": "Open in bot"
+    }
   }
 }

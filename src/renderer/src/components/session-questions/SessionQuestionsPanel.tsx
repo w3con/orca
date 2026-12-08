@@ -1,11 +1,31 @@
+import { useCallback, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Badge } from '@/components/ui/badge'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import { ActivitySection } from '../bots/ActivitySection'
 import { SessionBoardArchive } from './SessionBoardArchive'
 import { SessionBoardEntries } from './SessionBoardEntries'
+import { SessionBoardList } from './SessionBoardList'
+import { SessionNoteCard } from './SessionNoteCard'
+import { SessionQuestionCard } from './SessionQuestionCard'
+import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
 import { useSessionBoard } from './use-session-board'
+import { useAllWorkspacesBoard } from './use-all-workspaces-board'
+import { useBotNeedsYouItems } from './use-bot-needs-you-items'
 import { useSessionNames } from './session-board-session-names'
+import {
+  buildAllFeedItems,
+  feedSources,
+  sourceKey,
+  type FeedItem,
+  type FeedSource
+} from './all-owner-feed-items'
+
+const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 export function SessionBoardView({
   target,
@@ -45,7 +65,6 @@ export function SessionBoardView({
   }
   const ownName = (entry: SessionBoardEntry): string =>
     nameOf(entry) ?? focusedName ?? t('sessionQuestions.thisSession', 'This session')
-  // The session may be live without a tab in this window, so this does not say it is closed.
   const otherName = (entry: SessionBoardEntry): string =>
     nameOf(entry) ?? t('sessionQuestions.sessionNotOpen', 'Session not open here')
   return (
@@ -86,8 +105,90 @@ export function SessionBoardView({
   )
 }
 
-/** The right sidebar's Questions and messages panel: what the workspace's agent sessions ask and tell their owner. */
-export default function SessionQuestionsPanel(): React.JSX.Element | null {
+/** Pure "All" feed layout: source filter chips and the merged list. For fixtures, pass synthetic items. */
+export function AllFeedView({
+  items,
+  onSettleBoard
+}: {
+  items: readonly FeedItem[]
+  onSettleBoard: (entry: SessionBoardEntry) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const sources = feedSources(items)
+  const [filterKey, setFilterKey] = useState<string | null>(null)
+  const effectiveKey =
+    filterKey && sources.some((s) => sourceKey(s) === filterKey) ? filterKey : null
+
+  const filtered = effectiveKey
+    ? items.filter((item) => sourceKey(item.source) === effectiveKey)
+    : items
+
+  const countOf = (src: FeedSource): number =>
+    items.filter((item) => sourceKey(item.source) === sourceKey(src)).length
+
+  const renderItem = (item: FeedItem): React.JSX.Element => {
+    if (item.kind === 'bot') {
+      return <BotNeedsYouItemCard key={item.key} bot={item.bot} item={item.item} />
+    }
+    return item.entry.kind === 'question' ? (
+      <SessionQuestionCard
+        key={item.key}
+        entry={item.entry}
+        target={LOCAL_TARGET}
+        session={item.source.label}
+        onSettled={onSettleBoard}
+      />
+    ) : (
+      <SessionNoteCard
+        key={item.key}
+        entry={item.entry}
+        target={LOCAL_TARGET}
+        session={item.source.label}
+        onSettled={onSettleBoard}
+      />
+    )
+  }
+
+  return (
+    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-3">
+      {sources.length > 1 ? (
+        <ToggleGroup
+          type="single"
+          value={effectiveKey ?? ''}
+          onValueChange={(v) => setFilterKey(v || null)}
+          variant="filter-pill"
+        >
+          <ToggleGroupItem value="">
+            {t('sessionQuestions.allSources', 'All')}
+            <Badge variant="compactMuted" className="ml-1">
+              {items.length}
+            </Badge>
+          </ToggleGroupItem>
+          {sources.map((src) => (
+            <ToggleGroupItem key={sourceKey(src)} value={sourceKey(src)}>
+              {src.label}
+              <Badge variant="compactMuted" className="ml-1">
+                {countOf(src)}
+              </Badge>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      ) : null}
+      {filtered.length > 0 ? (
+        <SessionBoardList>{filtered.map(renderItem)}</SessionBoardList>
+      ) : (
+        <p className="px-2 py-3 text-center text-xs text-muted-foreground">
+          {t('sessionQuestions.allEmpty', 'Nothing is waiting for you across your workspaces.')}
+        </p>
+      )}
+      <p className="px-2 pb-1 text-center text-2xs text-muted-foreground">
+        {t('sessionQuestions.archiveInWorkspaceMode', 'Archive is in This workspace mode.')}
+      </p>
+    </div>
+  )
+}
+
+function WorkspaceFeedPanel(): React.JSX.Element | null {
   const board = useSessionBoard()
   const nameOf = useSessionNames(board.worktreeId)
   if (!board.loaded && board.target) {
@@ -104,5 +205,61 @@ export default function SessionQuestionsPanel(): React.JSX.Element | null {
       nameOf={nameOf}
       onSettled={board.settle}
     />
+  )
+}
+
+function AllFeedPanel(): React.JSX.Element {
+  const allBoard = useAllWorkspacesBoard()
+  const botEntries = useBotNeedsYouItems()
+  const workspaceLabel = useAppStore(
+    useCallback(
+      (state) => (worktreeId: string) => selectOrchestrationWorkerWorkspaceLabel(state, worktreeId),
+      []
+    )
+  )
+  const nameOf = useSessionNames(null)
+  const t = useTranslate()
+  const sessionNotOpenLabel = t('sessionQuestions.sessionNotOpen', 'Session not open here')
+
+  const allItems = buildAllFeedItems(
+    allBoard.entries,
+    botEntries,
+    workspaceLabel,
+    nameOf,
+    sessionNotOpenLabel
+  )
+
+  return <AllFeedView items={allItems} onSettleBoard={allBoard.settle} />
+}
+
+/** The right sidebar's Questions and messages panel: what the workspace's agent sessions ask and tell their owner. */
+export default function SessionQuestionsPanel(): React.JSX.Element | null {
+  const t = useTranslate()
+  const scope = useAppStore((state) => state.sessionBoardScope)
+  const setScope = useAppStore((state) => state.setSessionBoardScope)
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="px-2 pt-2 pb-1">
+        <ToggleGroup
+          type="single"
+          value={scope}
+          onValueChange={(v) => {
+            if (v === 'workspace' || v === 'all') {
+              setScope(v)
+            }
+          }}
+          variant="segmented-card"
+        >
+          <ToggleGroupItem value="workspace" onPointerDownCapture={() => setScope('workspace')}>
+            {t('sessionQuestions.thisWorkspace', 'This workspace')}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="all" onPointerDownCapture={() => setScope('all')}>
+            {t('sessionQuestions.allWorkspaces', 'All')}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      {scope === 'all' ? <AllFeedPanel /> : <WorkspaceFeedPanel />}
+    </div>
   )
 }
