@@ -14,7 +14,11 @@ export function callerMailProvenance(msg: {
   orcaAuthored?: OrcaAuthoredMail
 }): string | undefined {
   const { from, payload, orcaAuthored } = msg
-  if (orcaAuthored === 'item-mail' || orcaAuthored === 'side-chat-notice' || orcaAuthored === 'question-answer') {
+  if (
+    orcaAuthored === 'item-mail' ||
+    orcaAuthored === 'side-chat-notice' ||
+    orcaAuthored === 'question-answer'
+  ) {
     return payload
   }
   if (from === QUESTION_MAIL_SENDER) {
