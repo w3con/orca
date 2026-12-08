@@ -244,7 +244,7 @@ function AllFeedPanel(): React.JSX.Element {
   return <AllFeedView items={allItems} onSettleBoard={allBoard.settle} />
 }
 
-/** The right sidebar's Questions and messages panel: what the workspace's agent sessions ask and tell their owner. */
+/** The right sidebar's Inbox panel: what the workspace's agent sessions ask and tell their owner. */
 export default function SessionQuestionsPanel(): React.JSX.Element | null {
   const t = useTranslate()
   const scope = useAppStore((state) => state.sessionBoardScope)

@@ -72,7 +72,7 @@ export function getDefaultRightSidebarActivityItems({
     {
       id: 'session-questions',
       icon: MessageCircleQuestion,
-      title: t('sessionQuestions.tab', 'Questions and messages'),
+      title: t('sessionQuestions.tab', 'Inbox'),
       shortcut: '',
       // The owner's feed across workspaces and bots belongs on a bot's page too.
       onBotPage: true,

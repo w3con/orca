@@ -340,7 +340,7 @@ const ORCA_CLI_MARKDOWN = [
   "",
   "## Questions and notes for your owner",
   "",
-  "Your owner reads both in the Questions tab in Orca. Use a **question** when you need their decision on something that can wait: record it with `ORCA question add` and keep working on what does not depend on it. Use a **note** for news they should see but need not answer (a result, a surprise, a deadline you moved): `ORCA note add`. Do not stop and wait for either, and do not use them for anything that blocks all your work: finish your turn and say what you need instead. Run them from your own Orca terminal pane or chat.",
+  "Your owner reads both in the Inbox tab in Orca. Use a **question** when you need their decision on something that can wait: record it with `ORCA question add` and keep working on what does not depend on it. Use a **note** for news they should see but need not answer (a result, a surprise, a deadline you moved): `ORCA note add`. Do not stop and wait for either, and do not use them for anything that blocks all your work: finish your turn and say what you need instead. Run them from your own Orca terminal pane or chat.",
   "",
   "```text",
   "ORCA question add --title \"<the question>\" [--context \"<what your owner needs to decide>\" | --context-file <path>] [--option \"<label> | <detail>\"]... [--recommended <n>]",

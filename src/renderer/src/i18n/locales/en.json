@@ -33322,7 +33322,7 @@
     }
   },
   "sessionQuestions": {
-    "tab": "Questions and messages",
+    "tab": "Inbox",
     "countLabel": "{{count}} waiting for you",
     "answerLabel": "Your answer",
     "send": "Send",
