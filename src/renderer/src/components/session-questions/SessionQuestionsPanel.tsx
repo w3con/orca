@@ -211,12 +211,24 @@ function WorkspaceFeedPanel(): React.JSX.Element | null {
 function AllFeedPanel(): React.JSX.Element {
   const allBoard = useAllWorkspacesBoard()
   const botEntries = useBotNeedsYouItems()
-  const workspaceLabel = useAppStore(
+  const worktreeIds = [
+    ...new Set(allBoard.entries.flatMap((entry) => (entry.worktreeId ? [entry.worktreeId] : [])))
+  ]
+  const idsKey = worktreeIds.join('\n')
+  // A string selector: a fresh function or object would re-render forever.
+  const labelsKey = useAppStore(
     useCallback(
-      (state) => (worktreeId: string) => selectOrchestrationWorkerWorkspaceLabel(state, worktreeId),
-      []
+      (state) =>
+        idsKey
+          .split('\n')
+          .map((id) => (id ? (selectOrchestrationWorkerWorkspaceLabel(state, id) ?? '') : ''))
+          .join('\n'),
+      [idsKey]
     )
   )
+  const labels = labelsKey.split('\n')
+  const workspaceLabel = (worktreeId: string): string | null =>
+    labels[worktreeIds.indexOf(worktreeId)] || null
   const nameOf = useSessionNames(null)
   const t = useTranslate()
   const sessionNotOpenLabel = t('sessionQuestions.sessionNotOpen', 'Session not open here')

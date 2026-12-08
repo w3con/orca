@@ -2,6 +2,7 @@
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import type { BotNeedsYouEntry } from './use-bot-needs-you-items'
 
@@ -66,6 +67,7 @@ export function buildAllFeedItems(
     const worktreeId = entry.worktreeId ?? ''
     const label =
       (entry.worktreeId ? workspaceLabel(entry.worktreeId) : null) ??
+      (entry.worktreeId ? getWorktreePathBasenameFromId(entry.worktreeId) : null) ??
       sessionName(entry) ??
       sessionNotOpenLabel
     const source: FeedSource = { kind: 'board', worktreeId, label }

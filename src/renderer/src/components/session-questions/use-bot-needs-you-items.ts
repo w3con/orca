@@ -17,11 +17,21 @@ export type BotNeedsYouEntry = {
   items: readonly BotItem[]
 }
 
+let cachedKey = ''
+let cachedBots: readonly LocalBot[] = []
+
+// useSyncExternalStore needs the same array back until the bots or their counts change.
 function readLocalBotsWithNeedsYou(): readonly LocalBot[] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readHostBots('local') returns local bots.
-  return readHostBots(LOCAL_EXECUTION_HOST_ID).filter(
+  const bots = readHostBots(LOCAL_EXECUTION_HOST_ID).filter(
     (bot) => (readBotItemsNeedingOwner(bot) ?? 0) > 0
   ) as LocalBot[]
+  const key = bots.map((bot) => `${bot.id}:${bot.name}:${readBotItemsNeedingOwner(bot)}`).join('|')
+  if (key !== cachedKey) {
+    cachedKey = key
+    cachedBots = bots
+  }
+  return cachedBots
 }
 
 const NO_BOTS: readonly LocalBot[] = []
