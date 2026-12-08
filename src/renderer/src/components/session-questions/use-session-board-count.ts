@@ -64,9 +64,18 @@ function useWorkspaceCount(): number {
   return target && read.key === key ? read.total : 0
 }
 
+const noopSubscribe =
+  (_cb: () => void): (() => void) =>
+  () => {}
+const zeroSnapshot = (): number => 0
+
 function useAllCount(enabled: boolean): number {
   const [boardTotal, setBoardTotal] = useState(0)
-  const botTotal = useSyncExternalStore(subscribeToBotChanges, readLocalBotNeedsYouTotal, () => 0)
+  const botTotal = useSyncExternalStore(
+    enabled ? subscribeToBotChanges : noopSubscribe,
+    enabled ? readLocalBotNeedsYouTotal : zeroSnapshot,
+    zeroSnapshot
+  )
 
   useEffect(() => {
     if (!enabled) {

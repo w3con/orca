@@ -1,10 +1,10 @@
-// A bot's needs-you item in the owner's "All" feed: answer inline when the question has one decision,
-// or open in the bot's panel when it has several.
+// A bot needs-you card for the "All" feed: 0-or-1-decision questions answer inline; more decisions open in the bot's panel.
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { Bot } from '../../../../shared/bot-types'
 import type { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { BotItem } from '../../../../shared/bots/bot-items'
@@ -29,13 +29,21 @@ function useBotItemShape(item: BotItem): BotItemQuestionShape | null {
   }, [item.question])
 }
 
-/** Tracks whether this card's current question was answered, keyed by question eventId. */
-function useSentState(item: BotItem): { sent: boolean; markSent: () => void } {
+/** Tracks whether this card's current question was answered or replaced, keyed by question eventId. */
+function useSentState(item: BotItem): {
+  sent: boolean
+  replaced: boolean
+  markSent: () => void
+  markReplaced: () => void
+} {
   const questionId = item.question?.eventId ?? null
   const [sentFor, setSentFor] = useState<string | null>(null)
+  const [replacedFor, setReplacedFor] = useState<string | null>(null)
   return {
     sent: sentFor !== null && sentFor === questionId,
-    markSent: () => setSentFor(questionId)
+    replaced: replacedFor !== null && replacedFor === questionId,
+    markSent: () => setSentFor(questionId),
+    markReplaced: () => setReplacedFor(questionId)
   }
 }
 
@@ -49,12 +57,12 @@ export function BotNeedsYouItemCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const shape = useBotItemShape(item)
-  const { sent, markSent } = useSentState(item)
+  const { sent, replaced, markSent, markReplaced } = useSentState(item)
   const [draft, setDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const isSingle = shape !== null && shape.decisions.length === 1 && !sent
+  const isSingle = shape !== null && shape.decisions.length <= 1 && !sent && !replaced
   const questionId = item.waitingAsk ?? item.question?.eventId
 
   const send = (text: string): void => {
@@ -68,8 +76,18 @@ export function BotNeedsYouItemCard({
       .then(() => {
         markSent()
         setDraft(null)
+        // The bot may ask again on the same item without changing its status.
+        emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['items'] })
       })
       .catch((err: unknown) => {
+        const isReplaced =
+          typeof err === 'object' && err !== null && 'code' in err && err.code === 'item_changed'
+        if (isReplaced) {
+          markReplaced()
+          // A newer question replaced this one: fetch it.
+          emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['items'] })
+          return
+        }
         const msg = err instanceof Error ? err.message : String(err)
         setError(msg)
       })
@@ -85,7 +103,11 @@ export function BotNeedsYouItemCard({
       tag={<BotItemNeedsYouTag />}
       at={item.lastActivityAt}
     >
-      {sent ? (
+      {replaced ? (
+        <p className="text-xs text-muted-foreground">
+          {t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')}
+        </p>
+      ) : sent ? (
         <p className="text-xs text-muted-foreground">
           {t('sessionQuestions.botItem.answerSent', 'Answer sent')}
         </p>

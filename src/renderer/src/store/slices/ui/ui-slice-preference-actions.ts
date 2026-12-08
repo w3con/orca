@@ -321,6 +321,9 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     },
 
     sessionBoardScope: 'workspace',
-    setSessionBoardScope: (scope) => set({ sessionBoardScope: scope })
+    setSessionBoardScope: (scope) => {
+      set({ sessionBoardScope: scope })
+      window.api.ui.set({ sessionBoardScope: scope }).catch(console.error)
+    }
   }
 }

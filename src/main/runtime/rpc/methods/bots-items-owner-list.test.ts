@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'
@@ -158,6 +158,8 @@ it('counts old Needs you for each person and keeps snooze deadlines within their
 
 it("lists only the owner's unsnoozed Needs you items for the cross-bot feed", async () => {
   const store = seeded()
+  const now = 1_800_000_000_000
+  const day = 86_400_000
   const ask = (title: string, accounts: string[] | null) => {
     const { uid } = store.add(
       {
@@ -177,8 +179,14 @@ it("lists only the owner's unsnoozed Needs you items for the cross-bot feed", as
   ask('Mine to answer', null)
   const later = ask('Mine later', null)
   ask('Alice to answer', ['acct-a'])
-  store.ownerSnooze({ items: [later], until: Date.now() + 86_400_000 }, { kind: 'owner' })
-  expect(rows(await list(store, null, true))).toEqual(['Mine to answer'])
+  store.ownerSnooze({ items: [later], until: now + day }, { kind: 'owner' }, now)
+  // The handler reads the clock for snooze expiry.
+  vi.useFakeTimers({ now })
+  try {
+    expect(rows(await list(store, null, true))).toEqual(['Mine to answer'])
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it("writes the owner's own panel actions as the owner, naming no teammate", () => {

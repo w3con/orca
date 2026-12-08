@@ -6,6 +6,7 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 
@@ -24,8 +25,16 @@ function readLocalBotsWithNeedsYou(): readonly LocalBot[] {
 }
 
 const NO_BOTS: readonly LocalBot[] = []
+const ITEMS_KINDS = ['items', 'workers'] as const
 
-/** Local bots that have unsnoozed needs-you items, for the "All" feed. Re-fetches when the bot catalog changes. */
+function fetchBotItems(bot: LocalBot): Promise<readonly [string, readonly BotItem[]]> {
+  return callBotRpc<{ items: readonly BotItem[] }>(bot, 'bots.items.owner.list', {
+    botId: bot.id,
+    needsYouOnly: true
+  }).then((r) => [bot.id, r.items] as const)
+}
+
+/** Local bots that have unsnoozed needs-you items, for the "All" feed. Re-fetches when the bot catalog changes or items/workers events fire. */
 export function useBotNeedsYouItems(): readonly BotNeedsYouEntry[] {
   const botsWithNeedsYou = useSyncExternalStore(
     subscribeToBotChanges,
@@ -42,14 +51,7 @@ export function useBotNeedsYouItems(): readonly BotNeedsYouEntry[] {
       return
     }
     let live = true
-    void Promise.all(
-      botsWithNeedsYou.map((bot) =>
-        callBotRpc<{ items: readonly BotItem[] }>(bot, 'bots.items.owner.list', {
-          botId: bot.id,
-          needsYouOnly: true
-        }).then((r) => [bot.id, r.items] as const)
-      )
-    )
+    void Promise.all(botsWithNeedsYou.map(fetchBotItems))
       .then((entries) => {
         if (live) {
           setItemsByBotId(new Map(entries))
@@ -59,6 +61,31 @@ export function useBotNeedsYouItems(): readonly BotNeedsYouEntry[] {
     return () => {
       live = false
     }
+  }, [botsWithNeedsYou])
+
+  // A follow-up question keeps the status and the count, so the catalog alone never reports it.
+  useEffect(() => {
+    if (botsWithNeedsYou.length === 0) {
+      return
+    }
+    const stop = onBotsChanged(
+      (_host, change) => {
+        const affected = botsWithNeedsYou.filter(
+          (bot) => !change?.botIds || change.botIds.includes(bot.id)
+        )
+        if (affected.length === 0) {
+          return
+        }
+        void Promise.all(affected.map(fetchBotItems))
+          .then((entries) => {
+            setItemsByBotId((prev) => new Map([...prev, ...entries]))
+          })
+          .catch((error) => console.warn('Failed to re-fetch bot items on change:', error))
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      { kinds: ITEMS_KINDS }
+    )
+    return stop
   }, [botsWithNeedsYou])
 
   return botsWithNeedsYou.map((bot) => ({
