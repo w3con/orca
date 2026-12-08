@@ -88,7 +88,7 @@ describe('session question methods', () => {
 
       for (const [name, params] of [
         ['board.owner.list', {}],
-        ['board.owner.count', { worktreeId: 'wt_1' }],
+        ['board.owner.count', {}],
         ['notes.owner.markRead', { id: note.id }],
         ['questions.owner.answer', { id: question.id, text: 'yes' }],
         ['questions.owner.dismiss', { id: question.id }]

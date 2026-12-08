@@ -196,6 +196,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       sidebarBotsHeight: z.number().finite().nullable().optional(),
       sidebarProjectsFirst: z.boolean().optional(),
       syncTaskStatusFromWorkspaceBoard: z.boolean().optional(),
+      sessionBoardScope: z.enum(['workspace', 'all']).optional(),
       _workspaceStatusesDefaultOrderMigrated: z.boolean().optional(),
       _workspaceStatusesReorderedDefaultRepaired: z.boolean().optional(),
       _workspaceStatusesDefaultWorkflowMigrated: z.boolean().optional(),

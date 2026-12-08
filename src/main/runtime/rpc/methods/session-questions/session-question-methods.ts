@@ -222,7 +222,9 @@ export const SESSION_QUESTION_METHODS = [
     params: BoardOwnerCount,
     handler: (params, context) => {
       ownerOnly(context, OWNER_ONLY)
-      return context.runtime.getOrchestrationDb().countSessionBoardOpenEntries(params.worktreeId)
+      return context.runtime
+        .getOrchestrationDb()
+        .countSessionBoardOpenEntries(params.worktreeId ?? undefined)
     }
   })
 ]

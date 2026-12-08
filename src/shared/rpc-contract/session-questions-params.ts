@@ -105,6 +105,4 @@ export const BoardOwnerList = lazyZodSchema(() =>
   })
 )
 
-export const BoardOwnerCount = lazyZodSchema(() =>
-  z.object({ worktreeId: requiredString('Name the workspace by its worktreeId.') })
-)
+export const BoardOwnerCount = lazyZodSchema(() => z.object({ worktreeId: OptionalString }))

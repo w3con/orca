@@ -51,17 +51,18 @@ export function listSessionBoardForOwner(
   }
 }
 
-/** Questions waiting and notes unread in a workspace, over all its sessions. */
+/** Questions waiting and notes unread across all sessions; scoped to one workspace when worktreeId is given. */
 export function countSessionBoardOpenEntries(
   this: OrchestrationDb,
-  worktreeId: string
+  worktreeId?: string
 ): SessionBoardCount {
   const found = this.db
     .prepare(
-      `SELECT kind, COUNT(*) AS n FROM session_board_entries
-       WHERE worktree_id = ? AND state = 'open' GROUP BY kind`
+      worktreeId
+        ? `SELECT kind, COUNT(*) AS n FROM session_board_entries WHERE worktree_id = ? AND state = 'open' GROUP BY kind`
+        : `SELECT kind, COUNT(*) AS n FROM session_board_entries WHERE state = 'open' GROUP BY kind`
     )
-    .all(worktreeId)
+    .all(...(worktreeId ? [worktreeId] : []))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query above selects exactly these two columns.
   const rows = found as { kind: SessionBoardKind; n: number }[]
   const counts = new Map(rows.map((row) => [row.kind, row.n]))

@@ -73,6 +73,24 @@ const LIST = defineMethod({
           context.runtime.bots.list().find((bot) => bot.id === params.botId)
         )
       )
+    if (params.needsYouOnly) {
+      // Unsnoozed needs_you items only: matches the scope botItemNeedsYouCounts counts.
+      const needsYou = await store.list({
+        botId: params.botId,
+        ...chat,
+        statuses: ['needs_you'],
+        activeAtMost: Date.now(),
+        limit: BOT_ITEM_LIMITS.listPageMax
+      })
+      return {
+        items: botItemsForClient(
+          await ownerViews(context, params.botId, needsYou.items, params.summary),
+          context
+        ),
+        counts: botItemCountsForClient(needsYou.counts, context),
+        seenEventId: seenEventId()
+      }
+    }
     if (params.uids) {
       // What a notice named: those items (an absent one is deleted or out of scope), with the counts.
       const named = await store.list({
