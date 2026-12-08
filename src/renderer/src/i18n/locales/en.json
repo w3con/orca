@@ -33348,6 +33348,7 @@
     "archiveInWorkspaceMode": "Archive is in This workspace mode.",
     "botItem": {
       "answerSent": "Answer sent",
+      "cancelUnanswered": "Cancel without answering",
       "openInBot": "Open in bot"
     }
   }

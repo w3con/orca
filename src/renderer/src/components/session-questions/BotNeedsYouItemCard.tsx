@@ -14,8 +14,10 @@ import { BotItemActivityCard } from '../bots/items/BotItemActivityCard'
 import { BotItemMarkdown } from '../bots/items/BotItemMarkdown'
 import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
+import { setBotItemsStatus } from '../bots/items/bot-item-bulk-writes'
 import { openBotItem } from '../bots/items/bot-item-open'
 import { commentOnBotItem } from '../bots/items/use-bot-items'
+import { SessionBoardCheck } from './SessionBoardCheck'
 
 type LocalBot = Bot & { hostId: typeof LOCAL_EXECUTION_HOST_ID }
 
@@ -61,6 +63,7 @@ export function BotNeedsYouItemCard({
   const [draft, setDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [canceling, setCanceling] = useState(false)
 
   const isSingle = shape !== null && shape.decisions.length <= 1 && !sent && !replaced
   const questionId = item.waitingAsk ?? item.question?.eventId
@@ -92,6 +95,18 @@ export function BotNeedsYouItemCard({
         setError(msg)
       })
       .finally(() => setSending(false))
+  }
+
+  // The bot's own Cancel: the item closes and the bot is told; the card leaves with the next read.
+  const cancel = (): void => {
+    setCanceling(true)
+    setError(null)
+    setBotItemsStatus(bot, [item.uid], 'canceled')
+      .then(() => emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['items'] }))
+      .catch((err: unknown) => {
+        setCanceling(false)
+        setError(err instanceof Error ? err.message : String(err))
+      })
   }
 
   return (
@@ -160,11 +175,6 @@ export function BotNeedsYouItemCard({
               </div>
             ) : null}
           </fieldset>
-          {error ? (
-            <p role="alert" className="mt-2 text-xs text-destructive">
-              {error}
-            </p>
-          ) : null}
         </>
       ) : (
         <>
@@ -184,6 +194,17 @@ export function BotNeedsYouItemCard({
           </Button>
         </>
       )}
+      <SessionBoardCheck
+        label={t('sessionQuestions.botItem.cancelUnanswered', 'Cancel without answering')}
+        checked={canceling}
+        disabled={canceling || sending}
+        onCheck={cancel}
+      />
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
     </BotItemActivityCard>
   )
 }
