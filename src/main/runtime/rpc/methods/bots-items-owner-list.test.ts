@@ -48,7 +48,8 @@ function seeded(): BotItemsStore {
 
 async function list(
   store: BotItemsStore,
-  person?: string | null
+  person?: string | null,
+  needsYouOnly?: boolean
 ): Promise<{ items: BotItem[]; counts: Record<string, number> }> {
   const method = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.list')!
   const context = {
@@ -63,7 +64,8 @@ async function list(
   }
   const params = method.params.parse({
     botId: 'bot-1',
-    ...(person !== undefined ? { person } : {})
+    ...(person !== undefined ? { person } : {}),
+    ...(needsYouOnly ? { needsYouOnly } : {})
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context parts
   const rpcContext = context as unknown as RpcContext
@@ -152,6 +154,31 @@ it('counts old Needs you for each person and keeps snooze deadlines within their
     staleInMs: day,
     at: now
   })
+})
+
+it("lists only the owner's unsnoozed Needs you items for the cross-bot feed", async () => {
+  const store = seeded()
+  const ask = (title: string, accounts: string[] | null) => {
+    const { uid } = store.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: null },
+        actsForAccounts: accounts,
+        title,
+        status: 'working',
+        links: []
+      },
+      AGENT
+    )
+    const { eventId } = store.set(uid, { status: 'needs_you', comment: 'Which one?' }, AGENT)
+    return { uid, othersLastEventId: eventId! }
+  }
+  ask('Mine to answer', null)
+  const later = ask('Mine later', null)
+  ask('Alice to answer', ['acct-a'])
+  store.ownerSnooze({ items: [later], until: Date.now() + 86_400_000 }, { kind: 'owner' })
+  expect(rows(await list(store, null, true))).toEqual(['Mine to answer'])
 })
 
 it("writes the owner's own panel actions as the owner, naming no teammate", () => {
