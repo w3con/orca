@@ -60,6 +60,7 @@ async function handTypedTerminalAskerOf(
   ) {
     return null
   }
+  // Secondary heuristic only: rows can be posted by any shell with the runtime-wide hook token and they outlive the agent.
   if (runtime.getAgentStatusRowsForPane(paneKey).length === 0) {
     return null
   }

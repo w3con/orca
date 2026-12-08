@@ -143,7 +143,14 @@ describe('session question methods', () => {
     const TERM = 'term_hand'
     const INCARNATION = 'pty_h:inc_h'
 
-    function handTypedContext(foregroundAgent: string | null) {
+    function handTypedContext({
+      foreground,
+      claimedPaneKey = PANE_A
+    }: {
+      foreground: string | null
+      claimedPaneKey?: string
+    }) {
+      // Terminal is always in PANE_A; the caller may claim a different pane to test the mismatch check.
       const authority = {
         ptyId: 'pty_h',
         processIncarnation: INCARNATION,
@@ -158,7 +165,7 @@ describe('session question methods', () => {
         getOrchestrationDb: () => db,
         verifyOrchestrationCompatibilityCaller: () => null,
         getOrchestrationDispatchAuthority: () => authority,
-        identifyLiveTerminalAgent: () => Promise.resolve(foregroundAgent),
+        identifyLiveTerminalAgent: () => Promise.resolve(foreground),
         getAgentStatusRowsForPane: () => [{ paneKey: PANE_A }],
         getTerminalWorktreeIdForPaneKey: () => 'wt_1',
         getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
@@ -168,20 +175,38 @@ describe('session question methods', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double with only the fields the code under test reads.
       return {
         caller: { kind: 'local-cli' },
-        orchestrationCompatibilityEvidence: { terminalHandle: TERM, paneKey: PANE_A },
+        orchestrationCompatibilityEvidence: { terminalHandle: TERM, paneKey: claimedPaneKey },
         runtime
       } as unknown as RpcContext
     }
 
-    it('refuses when the foreground is not a known agent (plain shell running orca)', async () => {
-      await expect(
-        call('questions.add', { title: 'Ship?' }, handTypedContext(null))
-      ).rejects.toThrow('Questions and notes come only from an agent')
-    })
-
-    it('accepts and attributes the question to the pane when claude is the foreground', async () => {
-      const result = await call('questions.add', { title: 'Ship?' }, handTypedContext('claude'))
-      expect(result).toMatchObject({ question: { state: 'open', paneKey: PANE_A } })
+    it.each([
+      ['foreground is null (plain shell running orca)', null, PANE_A, false],
+      ['claude is the foreground in its own pane', 'claude', PANE_A, true],
+      [
+        'claude is the foreground but claimed paneKey differs from the terminal',
+        'claude',
+        PANE_B,
+        false
+      ]
+    ] as const)('%s', async (_, foreground, claimedPaneKey, accepted) => {
+      if (accepted) {
+        const result = await call(
+          'questions.add',
+          { title: 'Ship?' },
+          handTypedContext({ foreground, claimedPaneKey })
+        )
+        expect(result).toMatchObject({ question: { state: 'open', paneKey: claimedPaneKey } })
+      } else {
+        await expect(
+          call(
+            'questions.add',
+            { title: 'Ship?' },
+            handTypedContext({ foreground, claimedPaneKey })
+          )
+        ).rejects.toThrow('Questions and notes come only from an agent')
+        expect(db.db.prepare('SELECT id FROM session_board_entries').all()).toHaveLength(0)
+      }
     })
   })
 
