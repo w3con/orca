@@ -52,8 +52,8 @@ export const SESSION_QUESTION_METHODS = [
     name: 'questions.add',
     ...notShared('workspace'),
     params: QuestionsAdd,
-    handler: (params, context) => {
-      const asker = askerOf(context)
+    handler: async (params, context) => {
+      const asker = await askerOf(context)
       const entry = context.runtime.getOrchestrationDb().addSessionBoardEntry({
         kind: 'question',
         asker,
@@ -68,8 +68,8 @@ export const SESSION_QUESTION_METHODS = [
     name: 'questions.update',
     ...notShared('workspace'),
     params: QuestionsUpdate,
-    handler: (params, context) => {
-      const asker = askerOf(context)
+    handler: async (params, context) => {
+      const asker = await askerOf(context)
       const entry = context.runtime
         .getOrchestrationDb()
         .updateSessionBoardEntry(
@@ -85,8 +85,8 @@ export const SESSION_QUESTION_METHODS = [
     name: 'questions.remove',
     ...notShared('workspace'),
     params: QuestionsRemove,
-    handler: (params, context) => {
-      const asker = askerOf(context)
+    handler: async (params, context) => {
+      const asker = await askerOf(context)
       // That text marks a question the owner archived, so an agent cannot pass its removal off as one.
       if (params.note?.trim() === QUESTION_DISMISSED_NOTE) {
         throw new InvalidArgumentError('That note is reserved for questions your owner archives.')
@@ -101,10 +101,12 @@ export const SESSION_QUESTION_METHODS = [
     name: 'questions.list',
     ...notShared('workspace'),
     params: QuestionsList,
-    handler: (params, context) => ({
+    handler: async (params, context) => ({
       questions: context.runtime
         .getOrchestrationDb()
-        .listSessionBoardEntriesForAsker('question', askerOf(context), { all: params.all === true })
+        .listSessionBoardEntriesForAsker('question', await askerOf(context), {
+          all: params.all === true
+        })
     })
   }),
   defineMethod({
@@ -139,10 +141,11 @@ export const SESSION_QUESTION_METHODS = [
     name: 'notes.add',
     ...notShared('workspace'),
     params: NotesAdd,
-    handler: (params, context) => {
+    handler: async (params, context) => {
+      const asker = await askerOf(context)
       const entry = context.runtime.getOrchestrationDb().addSessionBoardEntry({
         kind: 'note',
-        asker: askerOf(context),
+        asker,
         title: params.title,
         body: params.body ?? ''
       })
@@ -153,8 +156,8 @@ export const SESSION_QUESTION_METHODS = [
     name: 'notes.update',
     ...notShared('workspace'),
     params: NotesUpdate,
-    handler: (params, context) => {
-      const asker = askerOf(context)
+    handler: async (params, context) => {
+      const asker = await askerOf(context)
       const entry = context.runtime
         .getOrchestrationDb()
         .updateSessionBoardEntry(
@@ -170,8 +173,8 @@ export const SESSION_QUESTION_METHODS = [
     name: 'notes.remove',
     ...notShared('workspace'),
     params: NotesRemove,
-    handler: (params, context) => {
-      const asker = askerOf(context)
+    handler: async (params, context) => {
+      const asker = await askerOf(context)
       const entry = context.runtime
         .getOrchestrationDb()
         .removeSessionBoardEntry('note', params.id, asker, undefined)
@@ -182,10 +185,12 @@ export const SESSION_QUESTION_METHODS = [
     name: 'notes.list',
     ...notShared('workspace'),
     params: NotesList,
-    handler: (params, context) => ({
+    handler: async (params, context) => ({
       notes: context.runtime
         .getOrchestrationDb()
-        .listSessionBoardEntriesForAsker('note', askerOf(context), { all: params.all === true })
+        .listSessionBoardEntriesForAsker('note', await askerOf(context), {
+          all: params.all === true
+        })
     })
   }),
   defineMethod({

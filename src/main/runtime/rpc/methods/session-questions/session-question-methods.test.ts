@@ -131,11 +131,57 @@ describe('session question methods', () => {
         Promise.resolve().then(() =>
           call('questions.add', { title: 'Who am I?' }, context('agent'))
         )
-      ).rejects.toThrow('Only an agent session asks questions')
+      ).rejects.toThrow('Questions and notes come only from an agent')
 
       expect(() =>
         db.insertMessage({ from: 'orca:questions', to: 'term_live_a', subject: 'Answer: x' })
       ).toThrowError(expect.objectContaining({ code: 'invalid_argument' }))
+    })
+  })
+
+  describe('hand-typed agent in a terminal pane (no launch token)', () => {
+    const TERM = 'term_hand'
+    const INCARNATION = 'pty_h:inc_h'
+
+    function handTypedContext(foregroundAgent: string | null) {
+      const authority = {
+        ptyId: 'pty_h',
+        processIncarnation: INCARNATION,
+        paneKey: PANE_A,
+        hostScope: { kind: 'local', hostId: 'local' },
+        terminalHandle: TERM,
+        runtimeId: 'rt',
+        worktreeId: 'wt_1',
+        launchTokenHash: null
+      }
+      const runtime = {
+        getOrchestrationDb: () => db,
+        verifyOrchestrationCompatibilityCaller: () => null,
+        getOrchestrationDispatchAuthority: () => authority,
+        identifyLiveTerminalAgent: () => Promise.resolve(foregroundAgent),
+        getAgentStatusRowsForPane: () => [{ paneKey: PANE_A }],
+        getTerminalWorktreeIdForPaneKey: () => 'wt_1',
+        getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
+        notifyMessageArrived,
+        notifySessionBoardChanged: vi.fn()
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double with only the fields the code under test reads.
+      return {
+        caller: { kind: 'local-cli' },
+        orchestrationCompatibilityEvidence: { terminalHandle: TERM, paneKey: PANE_A },
+        runtime
+      } as unknown as RpcContext
+    }
+
+    it('refuses when the foreground is not a known agent (plain shell running orca)', async () => {
+      await expect(
+        call('questions.add', { title: 'Ship?' }, handTypedContext(null))
+      ).rejects.toThrow('Questions and notes come only from an agent')
+    })
+
+    it('accepts and attributes the question to the pane when claude is the foreground', async () => {
+      const result = await call('questions.add', { title: 'Ship?' }, handTypedContext('claude'))
+      expect(result).toMatchObject({ question: { state: 'open', paneKey: PANE_A } })
     })
   })
 

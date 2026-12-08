@@ -4,15 +4,15 @@ import { sessionCallerOf } from '../../../orchestration/addressing/orchestration
 import { InvalidArgumentError, type RpcContext } from '../../core'
 
 const AGENT_SESSIONS_ONLY =
-  'Only an agent session asks questions, from its own Orca terminal pane or chat. Run this where the agent runs; your owner answers in Orca.'
+  'Questions and notes come only from an agent running in an Orca terminal pane or chat on this computer. Run this command from inside the agent (for example, Claude started in an Orca terminal), not from a plain shell. SSH and WSL terminals are not supported yet.'
 
 /** A chat session by its canonical session, a terminal agent by its verified pane. */
-export function askerOf(
+export async function askerOf(
   context: Pick<
     RpcContext,
     'runtime' | 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'
   >
-): SessionBoardAsker {
+): Promise<SessionBoardAsker> {
   const session = sessionCallerOf(context.orchestrationCaller)
   if (session) {
     return {
@@ -26,12 +26,59 @@ export function askerOf(
     context.orchestrationCompatibilityEvidence,
     { currentRuntimeLaunchSufficient: true }
   )
-  if (!terminal) {
+  if (terminal) {
+    return {
+      worktreeId: runtime.getTerminalWorktreeIdForPaneKey(terminal.paneKey),
+      paneKey: terminal.paneKey,
+      orcaSessionId: null
+    }
+  }
+  // Fallback for agents started by hand in an Orca terminal (no launch token).
+  const result = await handTypedTerminalAskerOf(runtime, context.orchestrationCompatibilityEvidence)
+  if (!result) {
     throw new InvalidArgumentError(AGENT_SESSIONS_ONLY)
   }
+  return result
+}
+
+async function handTypedTerminalAskerOf(
+  runtime: RpcContext['runtime'],
+  evidence: RpcContext['orchestrationCompatibilityEvidence']
+): Promise<SessionBoardAsker | null> {
+  const terminalHandle =
+    typeof evidence?.terminalHandle === 'string' ? evidence.terminalHandle.trim() : ''
+  const paneKey = typeof evidence?.paneKey === 'string' ? evidence.paneKey.trim() : ''
+  if (!terminalHandle || !paneKey || evidence?.host !== undefined) {
+    return null
+  }
+  const authority = runtime.getOrchestrationDispatchAuthority(terminalHandle)
+  if (
+    !authority?.ptyId ||
+    !authority.processIncarnation ||
+    authority.paneKey !== paneKey ||
+    authority.hostScope.kind !== 'local'
+  ) {
+    return null
+  }
+  if (runtime.getAgentStatusRowsForPane(paneKey).length === 0) {
+    return null
+  }
+  // Main proof: the PTY foreground is a recognized agent; the orca CLI itself is filtered out.
+  const agent = await runtime.identifyLiveTerminalAgent(terminalHandle)
+  if (!agent) {
+    return null
+  }
+  // The PTY may have been replaced during the await.
+  const current = runtime.getOrchestrationDispatchAuthority(terminalHandle)
+  if (
+    current?.processIncarnation !== authority.processIncarnation ||
+    current?.paneKey !== paneKey
+  ) {
+    return null
+  }
   return {
-    worktreeId: runtime.getTerminalWorktreeIdForPaneKey(terminal.paneKey),
-    paneKey: terminal.paneKey,
+    worktreeId: runtime.getTerminalWorktreeIdForPaneKey(paneKey),
+    paneKey,
     orcaSessionId: null
   }
 }
