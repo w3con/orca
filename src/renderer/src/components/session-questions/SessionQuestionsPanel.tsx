@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
+import { selectInboxSourceLabel } from './inbox-source-label'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Badge } from '@/components/ui/badge'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -221,7 +221,7 @@ function AllFeedPanel(): React.JSX.Element {
       (state) =>
         idsKey
           .split('\n')
-          .map((id) => (id ? (selectOrchestrationWorkerWorkspaceLabel(state, id) ?? '') : ''))
+          .map((id) => (id ? (selectInboxSourceLabel(state, id) ?? '') : ''))
           .join('\n'),
       [idsKey]
     )
