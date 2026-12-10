@@ -3,8 +3,8 @@ import {
   Files,
   GitBranch,
   House,
+  Inbox,
   ListChecks,
-  MessageCircleQuestion,
   MessagesSquare,
   Plug,
   Users,
@@ -71,7 +71,7 @@ export function getDefaultRightSidebarActivityItems({
     },
     {
       id: 'session-questions',
-      icon: MessageCircleQuestion,
+      icon: Inbox,
       title: t('sessionQuestions.tab', 'Inbox'),
       shortcut: '',
       // The owner's feed across workspaces and bots belongs on a bot's page too.
