@@ -35,7 +35,9 @@ const DEV_BUILD_ENV_KEYS = [
   'NODE_ENV',
   'ELECTRON_EXEC_PATH',
   'ELECTRON_CLI_ARGS',
-  'ELECTRON_MAJOR_VER'
+  'ELECTRON_MAJOR_VER',
+  'ELECTRON_RENDERER_URL',
+  'NODE_ENV_ELECTRON_VITE'
 ].filter((key) => process.env[key] !== undefined)
 
 /** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
