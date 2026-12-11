@@ -3,6 +3,7 @@ import {
   Files,
   GitBranch,
   House,
+  Inbox,
   ListChecks,
   MessagesSquare,
   Plug,
@@ -23,7 +24,8 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab = isBot,
   needsYou = 0,
   connectorsNeedingOwner = 0,
-  showsPeopleTab = false
+  showsPeopleTab = false,
+  sessionBoardOpen = 0
 }: {
   t: Translate
   explorerShortcut: string
@@ -36,6 +38,8 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
+  /** Questions waiting and notes unread in the active workspace. */
+  sessionBoardOpen?: number
 }): ActivityBarItem[] {
   return [
     {
@@ -61,6 +65,23 @@ export function getDefaultRightSidebarActivityItems({
             countLabel: t('bots.connectors.needYou', '{{count}} need you', {
               count: needsYou,
               defaultValue_one: '{{count}} needs you'
+            })
+          }
+        : {})
+    },
+    {
+      id: 'session-questions',
+      icon: Inbox,
+      title: t('sessionQuestions.tab', 'Inbox'),
+      shortcut: '',
+      // The owner's feed across workspaces and bots belongs on a bot's page too.
+      onBotPage: true,
+      labeledTab: isBot,
+      ...(sessionBoardOpen > 0
+        ? {
+            count: sessionBoardOpen,
+            countLabel: t('sessionQuestions.countLabel', '{{count}} waiting for you', {
+              count: sessionBoardOpen
             })
           }
         : {})

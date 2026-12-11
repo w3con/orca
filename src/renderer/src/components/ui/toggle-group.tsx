@@ -13,6 +13,8 @@ type ToggleGroupVariantProps = Omit<VariantProps<typeof toggleVariants>, 'varian
     | 'segmented-card'
     | 'segmented-pill'
     | 'underline'
+    // Wrapping pill row for single-select source filters: each item is a compact pill with a Badge count.
+    | 'filter-pill'
 }
 
 const ToggleGroupContext = React.createContext<
@@ -57,6 +59,8 @@ function ToggleGroup({
         variant === 'segmented-pill' && 'shrink-0 bg-foreground/7 p-0.5',
         // A rail page's view row: flush tabs sharing the toolbar's bottom hairline.
         variant === 'underline' && 'h-full shrink-0 items-stretch gap-4.5 rounded-none',
+        // Wrapping row of single-select filter pills, each carrying a Badge count.
+        variant === 'filter-pill' && 'h-auto flex-wrap gap-1',
         className
       )}
       {...props}
@@ -87,7 +91,8 @@ function ToggleGroupItem({
           variant:
             selectedVariant === 'segmented-card' ||
             selectedVariant === 'segmented-pill' ||
-            selectedVariant === 'underline'
+            selectedVariant === 'underline' ||
+            selectedVariant === 'filter-pill'
               ? 'default'
               : selectedVariant,
           size: context.size || size
@@ -102,6 +107,9 @@ function ToggleGroupItem({
         selectedVariant === 'segmented-pill' &&
           'h-5 rounded-sm border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12',
         selectedVariant === 'underline' && RAIL_UNDERLINE_ITEM_CLASS,
+        // Filter pill: compact pill shape, muted until selected.
+        selectedVariant === 'filter-pill' &&
+          'h-auto rounded-full border-transparent bg-secondary/60 px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:bg-foreground/10 data-[state=on]:text-foreground data-[state=on]:font-medium',
         className
       )}
       {...props}

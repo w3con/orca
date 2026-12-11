@@ -1,0 +1,77 @@
+// What an agent session keeps for its owner on the session board: questions it waits on, and notes it wants
+// them to see. The owner's answer to a question comes back to the session as mail from QUESTION_MAIL_SENDER;
+// a note mails nobody, the owner reads it in Orca.
+import { BOT_ITEM_LIMITS } from '../bots/bot-items'
+import type { BotItemAsk } from '../bots/bot-item-ask'
+
+export const SESSION_BOARD_KINDS = ['question', 'note'] as const
+export type SessionBoardKind = (typeof SESSION_BOARD_KINDS)[number]
+
+export const SESSION_BOARD_STATES = ['open', 'answered', 'removed', 'read'] as const
+export type SessionBoardState = (typeof SESSION_BOARD_STATES)[number]
+
+export const SESSION_BOARD_LIMITS = {
+  title: BOT_ITEM_LIMITS.title,
+  body: BOT_ITEM_LIMITS.description,
+  answer: BOT_ITEM_LIMITS.description
+} as const
+
+/** The oldest closed entries the owner's archive leaves out beyond this many. */
+export const SESSION_BOARD_ARCHIVE_LIMIT = 50
+
+/** An agent's own calls act as the session that makes them, so the host verifies that session. */
+export const SESSION_BOARD_AGENT_METHOD_NAMES = [
+  'questions.add',
+  'questions.update',
+  'questions.remove',
+  'questions.list',
+  'notes.add',
+  'notes.update',
+  'notes.remove',
+  'notes.list'
+] as const
+
+/** The sender an owner's answer is mailed from. Only Orca writes it. */
+export const QUESTION_MAIL_SENDER = 'orca:questions'
+
+/**
+ * The close note of a question its owner archived without answering. It tells that apart from one the agent
+ * removed with no schema change, and reads plainly where an agent lists its removed questions.
+ * The text must never change: stored rows are recognized by it.
+ */
+export const QUESTION_DISMISSED_NOTE = 'Your owner archived this question without answering.'
+
+export type SessionBoardEntry = {
+  id: string
+  kind: SessionBoardKind
+  worktreeId: string | null
+  paneKey: string | null
+  orcaSessionId: string | null
+  title: string
+  body: string
+  ask: BotItemAsk | null
+  state: SessionBoardState
+  answerText: string | null
+  closeNote: string | null
+  createdAt: number
+  updatedAt: number
+  closedAt: number | null
+}
+
+/** Where the board changed, so a reader of one session or workspace knows whether to read again. */
+export type SessionBoardChange = Pick<SessionBoardEntry, 'worktreeId' | 'paneKey' | 'orcaSessionId'>
+
+/**
+ * What `board.owner.list` answers with. `feed` is the questions waiting and the notes unread, oldest first.
+ * `archive` is the answered and removed questions and the read and removed notes, newest first, at most
+ * `archiveLimit`; `archiveTruncated` says older ones were left out.
+ */
+export type SessionBoardOwnerList = {
+  feed: SessionBoardEntry[]
+  archive: SessionBoardEntry[]
+  archiveLimit: number
+  archiveTruncated: boolean
+}
+
+/** What `board.owner.count` answers with: the tab badge of a workspace. */
+export type SessionBoardCount = { openQuestions: number; unreadNotes: number }

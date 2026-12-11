@@ -277,4 +277,7 @@ export type UISlicePersistence = {
   setBrowserDevToolsDock: (layout: BrowserDevToolsDockLayout) => void
   browserExtensionSidePanelWidth: number
   setBrowserExtensionSidePanelWidth: (width: number) => void
+  /** Questions-and-messages panel: focused workspace or all local workspaces + bots. */
+  sessionBoardScope: 'workspace' | 'all'
+  setSessionBoardScope: (scope: 'workspace' | 'all') => void
 }

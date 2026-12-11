@@ -33989,5 +33989,36 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "sessionQuestions": {
+    "tab": "Inbox",
+    "countLabel": "{{count}} waiting for you",
+    "answerLabel": "Your answer",
+    "send": "Send",
+    "markRead": "Mark read",
+    "archiveUnanswered": "Archive without answering",
+    "empty": "Nothing from this session is waiting for you.",
+    "noSession": "Focus an agent session to see what it asks and tells you.",
+    "thisSession": "This session",
+    "sessionNotOpen": "Session not open here",
+    "otherSessions": "Other sessions in this workspace",
+    "workspaceSessions": "Sessions in this workspace",
+    "archive": "Archive",
+    "archiveTruncated": "Older entries are not shown.",
+    "archiveAnswer": "Answer:",
+    "archiveDismissed": "Archived without an answer.",
+    "archiveClosedWith": "Closed by the agent:",
+    "archiveClosed": "Closed by the agent.",
+    "archiveNoteTakenBack": "The agent took this note back.",
+    "thisWorkspace": "This workspace",
+    "allWorkspaces": "All",
+    "allSources": "All",
+    "allEmpty": "Nothing is waiting for you across your workspaces.",
+    "archiveInWorkspaceMode": "Archive is in This workspace mode.",
+    "botItem": {
+      "answerSent": "Answer sent",
+      "cancelUnanswered": "Cancel without answering",
+      "openInBot": "Open in bot"
+    }
   }
 }

@@ -911,6 +911,21 @@ import {
 } from './projects/repo-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
+import {
+  BoardOwnerCount,
+  BoardOwnerList,
+  NotesAdd,
+  NotesList,
+  NotesOwnerMarkRead,
+  NotesRemove,
+  NotesUpdate,
+  QuestionsAdd,
+  QuestionsList,
+  QuestionsOwnerAnswer,
+  QuestionsOwnerDismiss,
+  QuestionsRemove,
+  QuestionsUpdate
+} from './session-questions-params'
 import { OpenFileTab } from './session-tabs/session-tab-open-file-params'
 import {
   SessionTabsSubscribeAllParams,
@@ -1412,6 +1427,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,
+  'board.owner.count': BoardOwnerCount,
+  'board.owner.list': BoardOwnerList,
   'botShare.provisionPhone': BotShareProvisionPhoneParams,
   'botShare.revokePhone': BotShareRevokePhoneParams,
   'bots.access.decide': BotAccessDecide,
@@ -2154,6 +2171,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'nativeChat.unsubscribe': NativeChatUnsubscribe,
   'network.browserTunnel': BrowserNetworkTunnelAttachParams,
   'network.portForward': NetworkPortForwardAttachParams,
+  'notes.add': NotesAdd,
+  'notes.list': NotesList,
+  'notes.owner.markRead': NotesOwnerMarkRead,
+  'notes.remove': NotesRemove,
+  'notes.update': NotesUpdate,
   'notifications.getMissedSince': NotificationGetMissedSinceParams,
   'notifications.pushCoverage': NotificationPushCoverageParams,
   'notifications.registerPush': NotificationRegisterPushParams,
@@ -2315,6 +2337,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.list': null,
   'projectHostSetup.setupExistingFolder': ProjectHostSetupExistingFolder,
   'projectHostSetup.update': ProjectHostSetupUpdate,
+  'questions.add': QuestionsAdd,
+  'questions.list': QuestionsList,
+  'questions.owner.answer': QuestionsOwnerAnswer,
+  'questions.owner.dismiss': QuestionsOwnerDismiss,
+  'questions.remove': QuestionsRemove,
+  'questions.update': QuestionsUpdate,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,
   'repo.add': RepoPath,

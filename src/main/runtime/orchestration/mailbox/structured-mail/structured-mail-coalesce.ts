@@ -1,5 +1,6 @@
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { isOrcaSender } from '../../../../../shared/orchestration/mailbox/orca-sender'
 
 /** How long FYI-only mail waits before it starts an idle chat, so a burst lands in one turn. */
 export const STRUCTURED_MAIL_COALESCE_MS = 2_000
@@ -15,7 +16,7 @@ export function isFyi(message: CoalesceFields): boolean {
     message.priority === 'normal' &&
     !message.thread_id &&
     !message.reply_to &&
-    !message.from_handle.startsWith('orca:')
+    !isOrcaSender(message.from_handle)
   )
 }
 

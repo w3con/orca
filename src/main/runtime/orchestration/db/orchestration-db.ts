@@ -25,6 +25,7 @@ import { installWorkerStatusNotice, type DispatchRowChange } from './worker-stat
 import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from './pane-key-match'
+import { installSessionBoardSchema } from './session-board/session-board-entry-store'
 import { installWorkerTerminalPriorOwnerIndex } from './worker-terminal/worker-terminal-prior-owner-index'
 import { installWorkerTerminalReleaseAttempts } from './worker-terminal/worker-terminal-release-attempt'
 import { STARTING_WORKER_TERMINAL_INDEX_SQL } from './worker-dispatch/worker-terminal-claim'
@@ -111,6 +112,7 @@ class OrchestrationDbCore {
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
+    installSessionBoardSchema(this)
     installWorkerTerminalReleaseAttempts(this)
     for (const [table, columns] of [
       // reply_to: the message a reply answers, when its sender named one.
@@ -151,9 +153,7 @@ class OrchestrationDbCore {
     this.db.exec(`
       DROP INDEX IF EXISTS idx_dispatch_creator_account_work; DROP INDEX IF EXISTS idx_worker_terminal_resources_unreleased_minted;
       CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
-      CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation
-        ON dispatch_contexts(process_incarnation, status)
-        WHERE process_incarnation IS NOT NULL AND status IN ('pending', 'dispatched');
+      CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation ON dispatch_contexts(process_incarnation, status) WHERE process_incarnation IS NOT NULL AND status IN ('pending', 'dispatched');
       CREATE INDEX IF NOT EXISTS idx_question_threads_run ON question_threads(run_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_origin
         ON worker_terminal_resources(origin_dispatch_id);

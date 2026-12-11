@@ -76,12 +76,14 @@ type CardProps = {
   tag?: React.ReactNode
   /** A row that needs nothing: an answered ask or an event. */
   quiet?: boolean
+  /** After the time, e.g. a close button. */
+  action?: React.ReactNode
   children?: React.ReactNode
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children'>
 
 export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
   function BotItemActivityCard(
-    { avatar, name, heading, at, tag, quiet = false, children, className, ...surface },
+    { avatar, name, heading, at, tag, quiet = false, action, children, className, ...surface },
     ref
   ) {
     return (
@@ -133,10 +135,21 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
                 </div>
               )}
             </div>
-            <NativeChatMessageTimestamp
-              timestamp={at}
-              className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground"
-            />
+            {action ? (
+              // The time and its action wrap as one, so the action stays top right.
+              <div className="ml-auto flex shrink-0 items-start gap-1">
+                <NativeChatMessageTimestamp
+                  timestamp={at}
+                  className="shrink-0 text-2xs leading-5 text-muted-foreground"
+                />
+                {action}
+              </div>
+            ) : (
+              <NativeChatMessageTimestamp
+                timestamp={at}
+                className="ml-auto shrink-0 text-2xs leading-5 text-muted-foreground"
+              />
+            )}
           </div>
           {children}
         </div>

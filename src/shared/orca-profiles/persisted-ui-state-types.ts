@@ -153,6 +153,8 @@ export type PersistedUIState = {
   sidebarBotsHeight?: number | null
   sidebarProjectsFirst?: boolean
   syncTaskStatusFromWorkspaceBoard?: boolean
+  /** Questions-and-messages panel mode: 'workspace' (default) or 'all' (every local workspace + local bots). */
+  sessionBoardScope?: 'workspace' | 'all'
   /** Migrate reversed defaults once; never infer later user order from IDs/labels. */
   _workspaceStatusesDefaultOrderMigrated?: boolean
   /** One-shot repair flag for the exact default payload a short-lived build persisted in reverse workflow order. */

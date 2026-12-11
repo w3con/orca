@@ -74,6 +74,10 @@ const NOTICES: Record<string, Census> = {
   clientHostedBrowserRowsChanged: {
     fields: ['worktree'],
     args: (n) => [{ worktreeId: n.worktree, rows: [] }]
+  },
+  sessionBoardChanged: {
+    fields: ['worktree'],
+    args: (n) => [{ worktreeId: n.worktree, paneKey: null, orcaSessionId: null }]
   }
 }
 const ACTS: Record<string, Census> = {
