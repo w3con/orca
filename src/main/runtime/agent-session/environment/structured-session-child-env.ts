@@ -30,6 +30,16 @@ import { LAYOUT_OWNER_ENV_KEYS } from '../../../../shared/workspace-layout/layou
 /** Substituted by the dark builds (config/dark-build-switches.cjs); undeclared elsewhere. */
 declare const ORCA_LAYOUT_OWNER: 'window' | 'main' | undefined
 
+// A development build's own mode must not reach agents' builds; terminals drop it too (build-mode-env.ts).
+const DEV_BUILD_ENV_KEYS = [
+  'NODE_ENV',
+  'ELECTRON_EXEC_PATH',
+  'ELECTRON_CLI_ARGS',
+  'ELECTRON_MAJOR_VER',
+  'ELECTRON_RENDERER_URL',
+  'NODE_ENV_ELECTRON_VITE'
+].filter((key) => process.env[key] !== undefined)
+
 /** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
 export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   'ORCA_PANE_KEY',
@@ -41,6 +51,7 @@ export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   ORCA_SCRUB_SAFE_PANE_ENV,
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ...AGENT_HOOK_RUNTIME_ENV_KEYS,
+  ...DEV_BUILD_ENV_KEYS,
   // Orca's own layout path, as in terminals (build-mode-env.ts).
   // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside dark builds; a bare read throws.
   ...(typeof ORCA_LAYOUT_OWNER !== 'undefined' && ORCA_LAYOUT_OWNER === 'main'
