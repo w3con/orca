@@ -40,7 +40,6 @@ export type SessionBoardFilter = {
   paneKey?: string
   orcaSessionId?: string
   worktreeId?: string
-  feedOnly?: boolean
 }
 
 export function parseAsk(json: string | null): BotItemAsk | null {

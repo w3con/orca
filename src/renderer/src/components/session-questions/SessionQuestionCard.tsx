@@ -32,7 +32,7 @@ export function SessionQuestionCard({
 }: {
   entry: SessionBoardEntry
   target: RuntimeClientTarget
-  /** The asking session's name, as the card's author. */
+  /** Where the question came from, as the Inbox labels its source; shown as the card's author. */
   session: string
   onSettled: (entry: SessionBoardEntry) => void
 }): React.JSX.Element {

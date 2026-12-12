@@ -73,5 +73,5 @@ export type SessionBoardOwnerList = {
   archiveTruncated: boolean
 }
 
-/** What `board.owner.count` answers with: the tab badge of a workspace. */
+/** What `board.owner.count` answers with: what waits for the owner, in one workspace or all. */
 export type SessionBoardCount = { openQuestions: number; unreadNotes: number }
