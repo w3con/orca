@@ -30,13 +30,14 @@ export type InboxArchiveSettings = {
   inboxArchiveRetentionDays?: number | null
 }
 
-/** Days archived entries are kept, or null to keep them; an unset or unknown value keeps the default. */
+/** Days archived entries are kept, or null to keep them; anything but a positive whole number keeps the default. */
 export function sessionBoardRetentionDays(value: number | null | undefined): number | null {
-  return value === null
-    ? null
-    : typeof value === 'number' && Number.isFinite(value) && value > 0
-      ? value
-      : DEFAULT_SESSION_BOARD_RETENTION_DAYS
+  if (value === null) {
+    return null
+  }
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
+    ? value
+    : DEFAULT_SESSION_BOARD_RETENTION_DAYS
 }
 
 /** An agent's own calls act as the session that makes them, so the host verifies that session. */

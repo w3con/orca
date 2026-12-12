@@ -306,7 +306,7 @@ function Inbox({
           canShowOlder
           onShowOlder={noop}
           onBack={() => setPage('feed')}
-          onDelete={() => Promise.resolve()}
+          onDelete={() => Promise.resolve(false)}
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
         />

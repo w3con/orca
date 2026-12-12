@@ -125,32 +125,48 @@ function entryNotFound(kind: SessionBoardKind, id: string): OrchestrationError {
 }
 
 /** The asker's own entry of a kind. Another session's reads as absent, so ids leak nothing. */
+function findOwnEntryRow(
+  db: OrchestrationDb,
+  kind: SessionBoardKind,
+  id: string,
+  asker: SessionBoardAsker
+): SessionBoardRow | undefined {
+  const found = db.db
+    .prepare('SELECT * FROM session_board_entries WHERE id = ? AND kind = ?')
+    .get(id, kind)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow or nothing.
+  const row = found as SessionBoardRow | undefined
+  return row && ownedBy(row, asker) ? row : undefined
+}
+
 function ownEntryRow(
   db: OrchestrationDb,
   kind: SessionBoardKind,
   id: string,
   asker: SessionBoardAsker
 ): SessionBoardRow {
-  const found = db.db
-    .prepare('SELECT * FROM session_board_entries WHERE id = ? AND kind = ?')
-    .get(id, kind)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow or nothing.
-  const row = found as SessionBoardRow | undefined
-  if (!row || !ownedBy(row, asker)) {
+  const row = findOwnEntryRow(db, kind, id, asker)
+  if (!row) {
     throw entryNotFound(kind, id)
   }
   return row
 }
 
-/** The asker's own entry, now removed; removing it again changes nothing. */
+/**
+ * The asker's own entry, now removed; removing it again changes nothing. Null when the asker has no such
+ * entry, as after the owner deleted it from the archive: the asker's end state holds either way.
+ */
 export function removeSessionBoardEntry(
   this: OrchestrationDb,
   kind: SessionBoardKind,
   id: string,
   asker: SessionBoardAsker,
   note: string | undefined
-): SessionBoardEntry {
-  const row = ownEntryRow(this, kind, id, asker)
+): SessionBoardEntry | null {
+  const row = findOwnEntryRow(this, kind, id, asker)
+  if (!row) {
+    return null
+  }
   if (row.state !== 'removed') {
     const now = Date.now()
     this.db

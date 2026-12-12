@@ -8,8 +8,11 @@ import { printResult } from '../output/command-result-output'
 import { singleAskFromFlags } from '../bots/bot-item-ask-flags'
 
 type QuestionView = { question: SessionBoardEntry }
+// Null: none of the caller's entries has that id, e.g. the owner deleted it from the archive.
+type RemovedQuestionView = { question: SessionBoardEntry | null }
 type QuestionListView = { questions: SessionBoardEntry[] }
 type NoteView = { note: SessionBoardEntry }
+type RemovedNoteView = { note: SessionBoardEntry | null }
 type NoteListView = { notes: SessionBoardEntry[] }
 
 // New options need a prompt the schema accepts; the host sets it to the question's own title.
@@ -64,11 +67,14 @@ export const QUESTION_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatQuestion)
   },
   'question remove': async ({ client, flags, cwd, json }) => {
-    const response = await client.call<QuestionView>('questions.remove', {
-      id: getRequiredStringFlag(flags, 'id'),
+    const id = getRequiredStringFlag(flags, 'id')
+    const response = await client.call<RemovedQuestionView>('questions.remove', {
+      id,
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false))
     })
-    printResult(response, json, formatQuestion)
+    printResult(response, json, ({ question }) =>
+      question ? formatQuestion({ question }) : `${id}  already gone`
+    )
   },
   'question list': async ({ client, flags, json }) => {
     const response = await client.call<QuestionListView>(
@@ -96,10 +102,9 @@ export const NOTE_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatNote)
   },
   'note remove': async ({ client, flags, json }) => {
-    const response = await client.call<NoteView>('notes.remove', {
-      id: getRequiredStringFlag(flags, 'id')
-    })
-    printResult(response, json, formatNote)
+    const id = getRequiredStringFlag(flags, 'id')
+    const response = await client.call<RemovedNoteView>('notes.remove', { id })
+    printResult(response, json, ({ note }) => (note ? formatNote({ note }) : `${id}  already gone`))
   },
   'note list': async ({ client, flags, json }) => {
     const response = await client.call<NoteListView>(

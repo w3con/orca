@@ -47,25 +47,34 @@ export function InboxArchiveView({
   canShowOlder: boolean
   onShowOlder: () => void
   onBack: () => void
-  /** Deletes the Inbox entries only; resolves once they are gone. */
-  onDelete: (ids: readonly string[]) => Promise<void>
+  /** Deletes the Inbox entries only; resolves true once they are gone. */
+  onDelete: (ids: readonly string[]) => Promise<boolean>
   onLevelChange: (level: InboxSourceLevel) => void
   onSourceShownChange: (sourceKey: string, shown: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const chips = inboxSourceCounts(archive)
-  const [selected, setSelected] = useSelectedSource(chips)
-  const shown = selected ? archive.filter((item) => item.source.key === selected) : archive
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set())
-  const [confirming, setConfirming] = useState(false)
+  // Deleted ids stay hidden until the re-read without them lands.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  const kept = gone.size > 0 ? archive.filter((item) => !gone.has(item.entry.id)) : archive
+  const chips = inboxSourceCounts(kept)
+  const [selected, setSelected] = useSelectedSource(chips)
+  const shown = selected ? kept.filter((item) => item.source.key === selected) : kept
+  // The ids "Delete shown" offered; a chip that empties meanwhile must not widen them to All.
+  const [offered, setOffered] = useState<readonly string[] | null>(null)
+  const keptIds = new Set(kept.map((item) => item.entry.id))
+  const confirming = offered?.filter((id) => keptIds.has(id)) ?? []
   const remove = (ids: readonly string[]): Promise<void> => {
     setDeleting((held) => new Set([...held, ...ids]))
-    return onDelete(ids).finally(() =>
+    return onDelete(ids).then((deleted) => {
+      if (deleted) {
+        setGone((held) => new Set([...held, ...ids]))
+      }
       setDeleting((held) => new Set([...held].filter((id) => !ids.includes(id))))
-    )
+    })
   }
-  const deleteShown = (): void => {
-    void remove(shown.map((item) => item.entry.id)).finally(() => setConfirming(false))
+  const deleteOffered = (): void => {
+    void remove(confirming).finally(() => setOffered(null))
   }
 
   return (
@@ -83,7 +92,7 @@ export function InboxArchiveView({
             variant="ghost-muted-destructive"
             size="sm"
             disabled={deleting.size > 0}
-            onClick={() => setConfirming(true)}
+            onClick={() => setOffered(shown.map((item) => item.entry.id))}
           >
             {t('sessionQuestions.archiveDeleteShown', 'Delete shown')}
           </Button>
@@ -99,7 +108,7 @@ export function InboxArchiveView({
       </div>
       <InboxSourceChips
         chips={chips}
-        total={archive.length}
+        total={kept.length}
         selected={selected}
         onSelect={setSelected}
       />
@@ -132,12 +141,19 @@ export function InboxArchiveView({
           ) : null}
         </div>
       ) : null}
-      <Dialog open={confirming} onOpenChange={setConfirming}>
+      <Dialog
+        open={confirming.length > 0}
+        onOpenChange={(open) => {
+          if (!open) {
+            setOffered(null)
+          }
+        }}
+      >
         <DialogContent size="compact">
           <DialogHeader>
             <DialogTitle>
               {t('sessionQuestions.archiveDeleteTitle', 'Delete {{count}} archived entries?', {
-                count: shown.length,
+                count: confirming.length,
                 defaultValue_one: 'Delete {{count}} archived entry?'
               })}
             </DialogTitle>
@@ -149,14 +165,14 @@ export function InboxArchiveView({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+            <Button variant="ghost" size="sm" onClick={() => setOffered(null)}>
               {t('sessionQuestions.archiveDeleteCancel', 'Cancel')}
             </Button>
             <Button
               variant="destructive"
               size="sm"
               disabled={deleting.size > 0}
-              onClick={deleteShown}
+              onClick={deleteOffered}
             >
               {t('sessionQuestions.archiveDeleteConfirm', 'Delete')}
             </Button>

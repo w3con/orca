@@ -178,16 +178,23 @@ export default function SessionQuestionsPanel(): React.JSX.Element | null {
               Math.min(limit + ARCHIVE_PAGE, SESSION_BOARD_ARCHIVE_LIMIT_MAX)
             )
           }
-          onBack={() => setPage('feed')}
+          onBack={() => {
+            setPage('feed')
+            setArchiveLimit(ARCHIVE_PAGE)
+          }}
           onDelete={(ids) =>
-            deleteArchivedEntries(LOCAL_TARGET, ids).catch((error: unknown) => {
-              toast.error(
-                t('sessionQuestions.archiveDeleteFailed', 'Could not delete from the Inbox.'),
-                {
-                  description: error instanceof Error ? error.message : String(error)
-                }
-              )
-            })
+            deleteArchivedEntries(LOCAL_TARGET, ids).then(
+              () => true,
+              (error: unknown) => {
+                toast.error(
+                  t('sessionQuestions.archiveDeleteFailed', 'Could not delete from the Inbox.'),
+                  {
+                    description: error instanceof Error ? error.message : String(error)
+                  }
+                )
+                return false
+              }
+            )
           }
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}

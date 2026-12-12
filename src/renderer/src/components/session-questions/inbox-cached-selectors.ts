@@ -27,7 +27,10 @@ export function keepAnswer(key: string, inputs: readonly unknown[], value: strin
   return value
 }
 
+// The active worktree's host picks between same-id worktrees in findWorktreeById.
 export const placeInputs = (state: AppState): readonly unknown[] => [
+  state.activeWorktreeId,
+  state.activeWorkspaceExecutionHostId,
   state.repos,
   state.projectGroups,
   selectFolderWorkspaces(state),
