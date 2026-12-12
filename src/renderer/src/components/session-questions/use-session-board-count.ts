@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onSessionBoardChanged } from '@/lib/session-board-changed-window-event'
 import {
@@ -11,7 +12,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SessionBoardCount } from '../../../../shared/session-board/session-board-entry'
 import { hiddenInboxSources } from '../../../../shared/session-board/inbox-source-filter'
-import { useInboxFeed } from './use-inbox-feed'
+import { selectInboxHidesKnownSource } from './inbox-source-label'
+import { cachedAnswer, keepAnswer, placeInputs } from './inbox-cached-selectors'
+import { useInboxFeed, useLocalBots } from './use-inbox-feed'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
@@ -62,10 +65,30 @@ function useUnfilteredInboxCount(enabled: boolean): number {
   return boardTotal + botTotal
 }
 
-/** What the Inbox shows as waiting; while a source is hidden, read in full to leave it out. */
+/** What the Inbox shows as waiting. While a known source is hidden it reads the feed (not the archive) to
+ *  leave it out, keeping the last count until that read lands. */
 export function useSessionBoardCount(): number {
-  const filtering = useAppStore((state) => hiddenInboxSources(state.inboxSourceFilter).size > 0)
+  const filter = useAppStore((state) => state.inboxSourceFilter)
+  const bots = useLocalBots()
+  const filtering =
+    useAppStore(
+      useCallback(
+        (state: AppState) => {
+          const inputs = [...placeInputs(state), state.workspaceSessionReady, bots, filter]
+          const held = cachedAnswer('badge', inputs)
+          if (held !== undefined) {
+            return held
+          }
+          // Before the store knows its projects, any hidden key may match one.
+          const hides =
+            hiddenInboxSources(filter).size > 0 &&
+            (!state.workspaceSessionReady || selectInboxHidesKnownSource(state, bots, filter))
+          return keepAnswer('badge', inputs, String(hides))
+        },
+        [bots, filter]
+      )
+    ) === 'true'
   const total = useUnfilteredInboxCount(!filtering)
-  const feed = useInboxFeed(filtering)
-  return filtering ? feed.items.length : total
+  const feed = useInboxFeed({ enabled: filtering, archiveLimit: 0 })
+  return filtering && feed.loaded ? feed.items.length : total
 }

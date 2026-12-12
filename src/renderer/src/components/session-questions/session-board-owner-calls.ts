@@ -26,6 +26,15 @@ export const dismissQuestion = (
     (result) => result.question
   )
 
+/** Deletes archived entries from the Inbox; the host refuses to delete an open one. */
+export const deleteArchivedEntries = (
+  target: RuntimeClientTarget,
+  ids: readonly string[]
+): Promise<void> =>
+  callRuntimeRpc<{ deleted: number }>(target, 'board.owner.delete', { ids: [...ids] }).then(
+    () => undefined
+  )
+
 /** One owner action at a time on a card: `doing` names the one running, its refusal kept to show inline. */
 export function useOwnerAction<Name extends string>(
   onSettled: (entry: SessionBoardEntry) => void

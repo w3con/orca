@@ -16,7 +16,7 @@ import {
   INBOX_SOURCE_LEVELS,
   type InboxSourceLevel
 } from '../../../../shared/session-board/inbox-source-filter'
-import type { InboxSourceCount } from './all-owner-feed-items'
+import type { FeedSource, InboxSourceCount } from './all-owner-feed-items'
 
 const keepOpen = (event: Event): void => event.preventDefault()
 
@@ -25,12 +25,15 @@ export function InboxSourceFilterMenu({
   level,
   sources,
   hidden,
+  absent,
   onLevelChange,
   onSourceShownChange
 }: {
   level: InboxSourceLevel
   sources: readonly InboxSourceCount[]
   hidden: ReadonlySet<string>
+  /** Hidden sources with nothing in the Inbox now, so they can be shown again. */
+  absent: readonly FeedSource[]
   onLevelChange: (level: InboxSourceLevel) => void
   onSourceShownChange: (sourceKey: string, shown: boolean) => void
 }): React.JSX.Element {
@@ -41,7 +44,7 @@ export function InboxSourceFilterMenu({
     workspace: t('sessionQuestions.filter.workspace', 'Workspace'),
     agent: t('sessionQuestions.filter.agent', 'Agent')
   }
-  const hiding = sources.some(({ source }) => hidden.has(source.key))
+  const hiding = hidden.size > 0
   const label = hiding
     ? t('sessionQuestions.filter.labelHiding', 'Filter sources, some hidden')
     : t('sessionQuestions.filter.label', 'Filter sources')
@@ -86,9 +89,9 @@ export function InboxSourceFilterMenu({
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>{t('sessionQuestions.filter.show', 'Show')}</DropdownMenuLabel>
-        {rows.length > 0 ? (
+        {rows.length === 0 && absent.length > 0 ? null : rows.length > 0 ? (
           <div className="scrollbar-sleek max-h-60 overflow-y-auto">
-            {rows.map(({ source, waiting }) => (
+            {rows.map(({ source, count }) => (
               <DropdownMenuCheckboxItem
                 key={source.key}
                 checked={!hidden.has(source.key)}
@@ -96,8 +99,8 @@ export function InboxSourceFilterMenu({
                 onCheckedChange={(checked) => onSourceShownChange(source.key, checked === true)}
               >
                 <span className="min-w-0 flex-1 truncate">{source.label}</span>
-                {waiting > 0 ? (
-                  <span className="text-2xs tabular-nums text-muted-foreground">{waiting}</span>
+                {count > 0 ? (
+                  <span className="text-2xs tabular-nums text-muted-foreground">{count}</span>
                 ) : null}
               </DropdownMenuCheckboxItem>
             ))}
@@ -107,6 +110,24 @@ export function InboxSourceFilterMenu({
             {t('sessionQuestions.filter.noSources', 'Nothing to filter yet.')}
           </p>
         )}
+        {absent.length > 0 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>
+              {t('sessionQuestions.filter.absent', 'Hidden, not in the Inbox now')}
+            </DropdownMenuLabel>
+            {absent.map((source) => (
+              <DropdownMenuCheckboxItem
+                key={source.key}
+                checked={false}
+                onSelect={keepOpen}
+                onCheckedChange={() => onSourceShownChange(source.key, true)}
+              >
+                <span className="min-w-0 flex-1 truncate">{source.label}</span>
+              </DropdownMenuCheckboxItem>
+            ))}
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

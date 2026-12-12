@@ -3423,6 +3423,13 @@
       }
     },
     "settings": {
+      "orchestration": {
+        "inboxArchiveRetentionDays_one": "{{count}} day",
+        "inboxArchiveRetentionDays_other": "{{count}} days",
+        "inboxArchiveRetentionKeywordArchive": "archive",
+        "inboxArchiveRetentionKeywordInbox": "inbox",
+        "inboxArchiveRetentionKeywordQuestions": "questions"
+      },
       "workspaceCleanup": {
         "activity": {
           "chatsDeletedCount_one": "1 chat deleted",
@@ -3776,6 +3783,10 @@
       "unreadable_one": "{{count}} session could not be read and will be retried.",
       "unreadable_other": "{{count}} sessions could not be read and will be retried."
     }
+  },
+  "sessionQuestions": {
+    "archiveDeleteTitle_one": "Delete {{count}} archived entry?",
+    "archiveDeleteTitle_other": "Delete {{count}} archived entries?"
   },
   "sessionSearch": {
     "panel": {

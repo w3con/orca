@@ -17,23 +17,29 @@ export type AllWorkspacesBoard = {
   entries: readonly SessionBoardEntry[]
   archive: readonly SessionBoardEntry[]
   archiveTruncated: boolean
+  /** A chat's first session for each session a /clear moved past it. */
+  chatRoots: Readonly<Record<string, string>>
   /** Moves an entry the owner just dealt with into the archive, ahead of the next read. */
   settle: (entry: SessionBoardEntry) => void
 }
 
 type Read = { loaded: boolean; list: SessionBoardOwnerList }
 
+const NO_ROOTS: Readonly<Record<string, string>> = {}
+
 const NOT_READ: Read = {
   loaded: false,
   list: { feed: [], archive: [], archiveLimit: 0, archiveTruncated: false }
 }
 
-/** `enabled`: false reads nothing, for a caller that needs the board only sometimes. */
-export function useAllWorkspacesBoard(enabled = true): AllWorkspacesBoard {
+/** `enabled`: false reads nothing. `archiveLimit`: archived entries to read, 0 for the feed alone. */
+export function useAllWorkspacesBoard(enabled: boolean, archiveLimit: number): AllWorkspacesBoard {
   const [read, setRead] = useState<Read>(NOT_READ)
 
   useEffect(() => {
     if (!enabled) {
+      // A later enable starts unloaded rather than from an old read.
+      setRead(NOT_READ)
       return
     }
     let live = true
@@ -44,7 +50,7 @@ export function useAllWorkspacesBoard(enabled = true): AllWorkspacesBoard {
       void callRuntimeRpc<SessionBoardOwnerList>(
         LOCAL_TARGET,
         'board.owner.list',
-        {},
+        { archiveLimit },
         { background: true }
       )
         .then((list) => {
@@ -66,7 +72,7 @@ export function useAllWorkspacesBoard(enabled = true): AllWorkspacesBoard {
       live = false
       stop()
     }
-  }, [enabled])
+  }, [enabled, archiveLimit])
 
   const settle = useCallback(
     (entry: SessionBoardEntry) =>
@@ -93,6 +99,7 @@ export function useAllWorkspacesBoard(enabled = true): AllWorkspacesBoard {
     entries: read.list.feed,
     archive: read.list.archive,
     archiveTruncated: read.list.archiveTruncated,
+    chatRoots: read.list.chatRoots ?? NO_ROOTS,
     settle
   }
 }

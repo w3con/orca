@@ -1,16 +1,18 @@
-import { X } from 'lucide-react'
+import { X, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-/** A question card's close cross, top right: closes it without an answer. */
+/** A card's action at its top right: a question's close cross, or an archived entry's delete. */
 export function SessionBoardCloseButton({
   label,
   disabled,
-  onClose
+  onClose,
+  icon: Icon = X
 }: {
   label: string
   disabled: boolean
   onClose: () => void
+  icon?: LucideIcon
 }): React.JSX.Element {
   return (
     <Tooltip>
@@ -23,7 +25,7 @@ export function SessionBoardCloseButton({
           disabled={disabled}
           onClick={onClose}
         >
-          <X />
+          <Icon />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" align="end">

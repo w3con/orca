@@ -1,4 +1,9 @@
 import type { AppState } from '@/store/types'
+import type { Bot } from '../../../../shared/bot-types'
+import {
+  hiddenInboxSources,
+  type InboxSourceFilter
+} from '../../../../shared/session-board/inbox-source-filter'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
@@ -84,6 +89,49 @@ export function selectInboxPlace(state: AppState, worktreeId: string): InboxPlac
         ? project
         : `${project} · ${getActivityThreadWorkspaceTitle(worktree)}`
     }
+  )
+}
+
+/**
+ * The label of a hidden source the feed may not hold now, or null when Orca no longer knows it. A session
+ * is not looked up: its label is unknown here, so the caller treats it as still possible.
+ */
+export function selectInboxSourceKeyLabel(
+  state: AppState,
+  bots: readonly Pick<Bot, 'id' | 'name'>[],
+  key: string
+): string | null {
+  const split = key.indexOf(':')
+  const kind = key.slice(0, split)
+  const id = key.slice(split + 1)
+  switch (kind) {
+    case 'group':
+      return groupOf(state, id)?.name.trim() || null
+    case 'repo': {
+      const repo = state.repos.find((entry) => entry.id === id)
+      return repo ? withGroup(state, repo.projectGroupId, repo.displayName) : null
+    }
+    case 'folder': {
+      const folder = selectFolderWorkspaces(state).find((entry) => entry.id === id)
+      return folder ? withGroup(state, folder.projectGroupId, folder.name) : null
+    }
+    case 'workspace':
+      return selectInboxPlace(state, id)?.workspace.label ?? null
+    case 'bot':
+      return bots.find((bot) => bot.id === id)?.name ?? null
+    default:
+      return null
+  }
+}
+
+/** Whether a source hidden at the filter's level could hold anything: one Orca no longer knows can't. */
+export function selectInboxHidesKnownSource(
+  state: AppState,
+  bots: readonly Pick<Bot, 'id' | 'name'>[],
+  filter: InboxSourceFilter
+): boolean {
+  return [...hiddenInboxSources(filter)].some(
+    (key) => key.startsWith('session:') || selectInboxSourceKeyLabel(state, bots, key) !== null
   )
 }
 

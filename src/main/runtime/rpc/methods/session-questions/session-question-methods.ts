@@ -3,6 +3,7 @@
 // owner's are buttons in Orca.
 import {
   BoardOwnerCount,
+  BoardOwnerDelete,
   BoardOwnerList,
   NotesAdd,
   NotesList,
@@ -23,12 +24,16 @@ import {
   type SessionBoardEntry
 } from '../../../../../shared/session-board/session-board-entry'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
+import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { createCanonicalOrcaSessionResolver } from '../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../core'
 import { ownerOnly } from '../bots-caller-gates'
 import { askerOf } from './session-question-asker'
 import { answerQuestionAndMailAsker } from './session-question-answer-delivery'
 
 const OWNER_ONLY = 'Only your owner answers questions and reads notes, in Orca.'
+const ANY_WORKSPACE = { worktreeId: null, paneKey: null, orcaSessionId: null }
 
 function changed(context: RpcContext, entry: SessionBoardEntry): SessionBoardEntry {
   context.runtime.notifySessionBoardChanged({
@@ -37,6 +42,24 @@ function changed(context: RpcContext, entry: SessionBoardEntry): SessionBoardEnt
     orcaSessionId: entry.orcaSessionId
   })
   return entry
+}
+
+function chatRootsOf(entries: readonly SessionBoardEntry[]): Record<string, string> {
+  const records = readAgentSessionRecordStore()
+  const roots: Record<string, string> = {}
+  if (!records) {
+    return roots
+  }
+  const rootOf = createCanonicalOrcaSessionResolver(records)
+  for (const { orcaSessionId } of entries) {
+    if (orcaSessionId && !(orcaSessionId in roots) && isOrcaSessionId(orcaSessionId)) {
+      const chatRoot = rootOf(orcaSessionId)
+      if (chatRoot !== orcaSessionId) {
+        roots[orcaSessionId] = chatRoot
+      }
+    }
+  }
+  return roots
 }
 
 /** An update that names nothing is a mistake, not a quiet no-op. */
@@ -211,9 +234,26 @@ export const SESSION_QUESTION_METHODS = [
     params: BoardOwnerList,
     handler: (params, context) => {
       ownerOnly(context, OWNER_ONLY)
-      return context.runtime
+      const list = context.runtime
         .getOrchestrationDb()
-        .listSessionBoardForOwner(params, SESSION_BOARD_ARCHIVE_LIMIT)
+        .listSessionBoardForOwner(params, params.archiveLimit ?? SESSION_BOARD_ARCHIVE_LIMIT)
+      return { ...list, chatRoots: chatRootsOf([...list.feed, ...list.archive]) }
+    }
+  }),
+  defineMethod({
+    name: 'board.owner.delete',
+    ...notShared('workspace'),
+    params: BoardOwnerDelete,
+    handler: (params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const deleted = context.runtime
+        .getOrchestrationDb()
+        .deleteSessionBoardArchivedEntries(params.ids)
+      if (deleted > 0) {
+        // Readers re-read every workspace on any change, so one notice covers rows from many.
+        context.runtime.notifySessionBoardChanged(ANY_WORKSPACE)
+      }
+      return { deleted }
     }
   }),
   defineMethod({

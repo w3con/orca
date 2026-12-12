@@ -28,7 +28,11 @@ export function normalizeInboxSourceFilter(value: unknown): InboxSourceFilter {
   return {
     level: INBOX_SOURCE_LEVELS.find((known) => known === level) ?? 'project',
     hidden: [
-      ...new Set(hidden.filter((key): key is string => typeof key === 'string' && key !== ''))
+      ...new Set(
+        hidden.filter(
+          (key): key is string => typeof key === 'string' && key !== '' && key.length <= 2048
+        )
+      )
     ].slice(-INBOX_HIDDEN_SOURCES_LIMIT)
   }
 }

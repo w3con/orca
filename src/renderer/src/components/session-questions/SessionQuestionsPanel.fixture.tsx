@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/session-board/inbox-source-filter'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { InboxFeedView } from './SessionQuestionsPanel'
+import { InboxArchiveView } from './SessionBoardArchive'
 import {
   buildAllFeedItems,
   buildBoardFeedItems,
@@ -172,14 +173,20 @@ const PLACES: Record<string, InboxPlace> = {
 const SESSION_NAMES: Record<string, string> = {
   'question-2': 'Webhook retries',
   'note-1': 'Fix flaky checkout spec',
-  'question-api': 'Schema review'
+  // Two sessions of one name: at the Agent level their chips carry their workspaces.
+  'question-api': 'Webhook retries'
 }
+// The CoS home chat after a /clear: its board question names the new session, its items the chat.
+const CHAT_ROOTS: Record<string, string> = { 'chat-cos-2': 'chat-cos' }
+// A project hidden while it held something, since removed from Orca.
+const GONE = { key: 'repo:gone', label: 'Old prototype' }
 
 const lookupAt = (level: InboxSourceLevel): InboxSourceLookup => ({
   level,
   place: (id) => PLACES[id] ?? null,
   homeBot: (id) => (id === WS_COS ? fixtureCos : null),
   sessionName: (entry) => SESSION_NAMES[entry.id] ?? null,
+  chatRoot: (sessionId) => CHAT_ROOTS[sessionId] ?? sessionId,
   noWorkspaceLabel: 'No workspace'
 })
 
@@ -226,17 +233,13 @@ const feedEntries: SessionBoardEntry[] = [
     ...base,
     id: 'question-cos',
     worktreeId: WS_COS,
-    orcaSessionId: 'chat-cos',
+    orcaSessionId: 'chat-cos-2',
     title: 'Send the weekly summary today or tomorrow?',
     createdAt: minutes(-8)
   }
 ]
 
 const noop = (): void => {}
-
-const openArchive = (frame: HTMLElement): void => {
-  frame.querySelector<HTMLButtonElement>('section > button[aria-expanded]')?.click()
-}
 
 const openFilter = async (frame: HTMLElement): Promise<void> => {
   frame.querySelector<HTMLButtonElement>('button[aria-label^="Filter sources"]')?.dispatchEvent(
@@ -250,18 +253,31 @@ const openFilter = async (frame: HTMLElement): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 120))
 }
 
+const clickButton =
+  (name: string) =>
+  async (frame: HTMLElement): Promise<void> => {
+    const button = [...frame.querySelectorAll<HTMLButtonElement>('button')].find(
+      (candidate) => candidate.textContent?.trim() === name
+    )
+    button?.click()
+    await new Promise((resolve) => setTimeout(resolve, 120))
+  }
+
 function Inbox({
   entries,
   withBot,
   initial,
-  truncated
+  truncated,
+  page: initialPage
 }: {
   entries: SessionBoardEntry[]
   withBot: boolean
   initial: InboxSourceFilter
   truncated: boolean
+  page: 'feed' | 'archive'
 }): React.JSX.Element {
   const [filter, setFilter] = useState(initial)
+  const [page, setPage] = useState(initialPage)
   const lookup = lookupAt(filter.level)
   const items = buildAllFeedItems(
     buildBoardFeedItems(entries, lookup),
@@ -273,16 +289,39 @@ function Inbox({
     buildBoardFeedItems(archiveEntries, lookup),
     hiddenInboxSources(filter)
   )
+  const absent = [...content.hidden].flatMap((key) => (key === GONE.key ? [GONE] : []))
+  const onLevelChange = (level: InboxSourceLevel): void => setFilter({ ...filter, level })
+  const onSourceShownChange = (key: string, shown: boolean): void =>
+    setFilter(withInboxSourceShown(filter, key, shown))
   return (
     <div className="bg-sidebar">
-      <InboxFeedView
-        content={content}
-        level={filter.level}
-        archiveTruncated={truncated}
-        onSettleBoard={noop}
-        onLevelChange={(level) => setFilter({ ...filter, level })}
-        onSourceShownChange={(key, shown) => setFilter(withInboxSourceShown(filter, key, shown))}
-      />
+      {page === 'archive' ? (
+        <InboxArchiveView
+          archive={content.archive}
+          sources={content.sources}
+          hidden={content.hidden}
+          absent={absent}
+          level={filter.level}
+          truncated={truncated}
+          canShowOlder
+          onShowOlder={noop}
+          onBack={() => setPage('feed')}
+          onDelete={() => Promise.resolve()}
+          onLevelChange={onLevelChange}
+          onSourceShownChange={onSourceShownChange}
+        />
+      ) : (
+        <InboxFeedView
+          content={content}
+          level={filter.level}
+          absent={absent}
+          archiveTruncated={truncated}
+          onSettleBoard={noop}
+          onLevelChange={onLevelChange}
+          onSourceShownChange={onSourceShownChange}
+          onOpenArchive={() => setPage('archive')}
+        />
+      )}
     </div>
   )
 }
@@ -292,10 +331,18 @@ function view(
   {
     withBot = false,
     filter = DEFAULT_INBOX_SOURCE_FILTER,
-    truncated = false
-  }: { withBot?: boolean; filter?: InboxSourceFilter; truncated?: boolean } = {}
+    truncated = false,
+    page = 'feed'
+  }: {
+    withBot?: boolean
+    filter?: InboxSourceFilter
+    truncated?: boolean
+    page?: 'feed' | 'archive'
+  } = {}
 ): React.JSX.Element {
-  return <Inbox entries={entries} withBot={withBot} initial={filter} truncated={truncated} />
+  return (
+    <Inbox entries={entries} withBot={withBot} initial={filter} truncated={truncated} page={page} />
+  )
 }
 
 /** The default Project level: grouped and ungrouped projects, and CoS as one chip for its item and its home session. */
@@ -315,13 +362,18 @@ export const agentLevel = defineFixture({
   render: () => view(feedEntries, { withBot: true, filter: { level: 'agent', hidden: [] } })
 })
 
-/** Docs hidden at the Project level: gone from chips, feed and count, still listed unchecked. */
+/** Docs hidden at the Project level: gone from chips, feed and count, still listed unchecked; a removed
+ *  project hidden earlier is listed apart so it can be shown again. */
 export const filterOpen = defineFixture({
   width: 360,
   render: () =>
     view(feedEntries, {
       withBot: true,
-      filter: withInboxSourceShown(DEFAULT_INBOX_SOURCE_FILTER, docs.key, false)
+      filter: withInboxSourceShown(
+        withInboxSourceShown(DEFAULT_INBOX_SOURCE_FILTER, docs.key, false),
+        GONE.key,
+        false
+      )
     }),
   interact: openFilter
 })
@@ -331,10 +383,16 @@ export const questionWithOptions = defineFixture({
   render: () => view([options])
 })
 
-export const archiveOpen = defineFixture({
+/** The archive page: chips by source, a delete on each card, and older entries to load. */
+export const archivePage = defineFixture({
   width: 360,
-  render: () => view([noReplies], { truncated: true }),
-  interact: openArchive
+  render: () => view([noReplies], { truncated: true, page: 'archive' })
+})
+
+export const archiveDeleteConfirm = defineFixture({
+  width: 360,
+  render: () => view([noReplies], { page: 'archive' }),
+  interact: clickButton('Delete shown')
 })
 
 export const freeTextOpen = defineFixture({

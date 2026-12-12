@@ -117,11 +117,43 @@ export function dismissSessionBoardQuestion(
   return { entry, changed: dismissed.changes === 1 }
 }
 
+// The guard every delete shares: what still waits for the owner is never deleted.
+const ARCHIVED = `state <> 'open'`
+
+/** Deletes the archived entries among `ids`, the owner's Inbox records only; returns how many went. */
+export function deleteSessionBoardArchivedEntries(
+  this: OrchestrationDb,
+  ids: readonly string[]
+): number {
+  return Number(
+    this.db
+      .prepare(
+        `DELETE FROM session_board_entries
+       WHERE ${ARCHIVED} AND id IN (SELECT value FROM json_each(?))`
+      )
+      .run(JSON.stringify(ids)).changes
+  )
+}
+
+/** Deletes archived entries closed (or, lacking that, last changed) before `cutoff`; returns how many went. */
+export function deleteSessionBoardArchivedBefore(this: OrchestrationDb, cutoff: number): number {
+  return Number(
+    this.db
+      .prepare(
+        `DELETE FROM session_board_entries
+       WHERE ${ARCHIVED} AND COALESCE(closed_at, updated_at) < ?`
+      )
+      .run(cutoff).changes
+  )
+}
+
 export type SessionBoardOwnerStoreMethods = {
   listSessionBoardForOwner: typeof listSessionBoardForOwner
   countSessionBoardOpenEntries: typeof countSessionBoardOpenEntries
   markSessionBoardNoteRead: typeof markSessionBoardNoteRead
   dismissSessionBoardQuestion: typeof dismissSessionBoardQuestion
+  deleteSessionBoardArchivedEntries: typeof deleteSessionBoardArchivedEntries
+  deleteSessionBoardArchivedBefore: typeof deleteSessionBoardArchivedBefore
 }
 
 export function attachSessionBoardOwnerStore(ctor: { prototype: object }): void {
@@ -129,6 +161,8 @@ export function attachSessionBoardOwnerStore(ctor: { prototype: object }): void 
     listSessionBoardForOwner,
     countSessionBoardOpenEntries,
     markSessionBoardNoteRead,
-    dismissSessionBoardQuestion
+    dismissSessionBoardQuestion,
+    deleteSessionBoardArchivedEntries,
+    deleteSessionBoardArchivedBefore
   })
 }

@@ -42,6 +42,8 @@ export type InboxSourceLookup = {
   homeBot: (worktreeId: string) => Pick<Bot, 'id' | 'name'> | null
   /** The open tab name of an entry's session, read at the Agent level only. */
   sessionName: (entry: SessionBoardEntry) => string | null
+  /** A chat's first session for a session a /clear moved past it; bot items name chats by it. */
+  chatRoot: (sessionId: string) => string
   noWorkspaceLabel: string
 }
 
@@ -88,7 +90,10 @@ export function boardEntrySource(
   if (lookup.level === 'agent') {
     const sessionId = boardEntrySessionId(entry)
     const source = sessionId
-      ? { key: sessionSourceKey(sessionId), label: lookup.sessionName(entry) ?? home.label }
+      ? {
+          key: sessionSourceKey(lookup.chatRoot(sessionId)),
+          label: lookup.sessionName(entry) ?? home.label
+        }
       : home
     return { source, label: home.label }
   }
@@ -146,33 +151,45 @@ export function buildAllFeedItems(
   return items.sort((a, b) => b.sortAt - a.sortAt)
 }
 
-export type InboxSourceCount = { source: FeedSource; waiting: number }
+export type InboxSourceCount = { source: FeedSource; count: number }
 
-/** Every source in the feed then the archive, in the order each first appears, with how much of it waits. */
-function inboxSourceCounts(
-  items: readonly FeedItem[],
-  archive: readonly FeedItem[]
+/**
+ * Each source in the order it first appears in `counted`, then those only in `listed` at 0. Sources that
+ * share a label get their place (workspace or bot) after it, so their chips tell apart.
+ */
+export function inboxSourceCounts(
+  counted: readonly FeedItem[],
+  listed: readonly FeedItem[] = []
 ): InboxSourceCount[] {
-  const counts = new Map<string, InboxSourceCount>()
-  for (const item of items) {
+  const counts = new Map<string, InboxSourceCount & { place: string }>()
+  const add = (item: FeedItem, step: number): void => {
     const held = counts.get(item.source.key)
     if (held) {
-      held.waiting += 1
+      held.count += step
     } else {
-      counts.set(item.source.key, { source: item.source, waiting: 1 })
+      counts.set(item.source.key, { source: item.source, count: step, place: item.label })
     }
   }
-  for (const item of archive) {
-    if (!counts.has(item.source.key)) {
-      counts.set(item.source.key, { source: item.source, waiting: 0 })
-    }
+  counted.forEach((item) => add(item, 1))
+  listed.forEach((item) => add(item, 0))
+  const all = [...counts.values()]
+  const seen = new Set<string>()
+  const shared = new Set<string>()
+  for (const { source } of all) {
+    ;(seen.has(source.label) ? shared : seen).add(source.label)
   }
-  return [...counts.values()]
+  return all.map(({ source, count, place }) => ({
+    count,
+    source:
+      shared.has(source.label) && place !== source.label
+        ? { ...source, label: `${source.label} · ${place}` }
+        : source
+  }))
 }
 
 /** What the Inbox shows of a feed and its archive while `hidden` source keys are left out. */
 export type InboxFeedContent = {
-  /** Every source, hidden or not, with what waits in it. */
+  /** Every source in the feed or the archive, hidden or not, with what waits in it. */
   sources: readonly InboxSourceCount[]
   hidden: ReadonlySet<string>
   items: readonly FeedItem[]
