@@ -34010,14 +34010,9 @@
     "noWorkspace": "No workspace",
     "archive": "Archive",
     "archiveTruncated": "Older entries are not shown.",
-    "archiveLink": "Archive ({{shown}})",
     "archiveEmpty": "The archive is empty.",
     "archiveShowOlder": "Show older",
     "archiveDelete": "Delete from the Inbox",
-    "archiveDeleteShown": "Delete shown",
-    "archiveDeleteTitle_one": "Delete {{count}} archived entry?",
-    "archiveDeleteTitle_other": "Delete {{count}} archived entries?",
-    "archiveDeleteDescription": "They leave the Inbox for good. The agents and their chats keep everything.",
     "archiveDeleteCancel": "Cancel",
     "archiveDeleteConfirm": "Delete",
     "archiveDeleteFailed": "Could not delete from the Inbox.",
@@ -34040,12 +34035,20 @@
       "agent": "Agent",
       "show": "Show",
       "noSources": "Nothing to filter yet.",
-      "absent": "Hidden, not in the Inbox now"
+      "absent": "Hidden, not in the Inbox now",
+      "deleteAll_one": "Delete {{count}}",
+      "deleteAll_other": "Delete all {{count}}",
+      "deleteAllFrom_one": "Delete {{count}} from {{source}}",
+      "deleteAllFrom_other": "Delete all {{count}} from {{source}}",
+      "deleteConfirm_one": "Delete {{count}} · {{source}}?",
+      "deleteConfirm_other": "Delete {{count}} · {{source}}?",
+      "deleteExplained": "Only the Inbox history is deleted. Agent chats and questions still waiting for you are not affected."
     },
     "botItem": {
       "answerSent": "Answer sent",
       "cancelUnanswered": "Cancel without answering",
       "openInBot": "Open in bot"
-    }
+    },
+    "sources": "Sources"
   }
 }

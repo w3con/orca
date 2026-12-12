@@ -1,11 +1,7 @@
+import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import {
-  QUESTION_DISMISSED_NOTE,
-  type SessionBoardEntry
-} from '../../../../shared/session-board/session-board-entry'
-import { useState } from 'react'
+import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import {
   DEFAULT_INBOX_SOURCE_FILTER,
   hiddenInboxSources,
@@ -13,231 +9,22 @@ import {
   type InboxSourceFilter,
   type InboxSourceLevel
 } from '../../../../shared/session-board/inbox-source-filter'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { InboxFeedView } from './SessionQuestionsPanel'
 import { InboxArchiveView } from './SessionBoardArchive'
+import { buildAllFeedItems, buildBoardFeedItems, inboxFeedContent } from './all-owner-feed-items'
 import {
-  buildAllFeedItems,
-  buildBoardFeedItems,
-  inboxFeedContent,
-  type InboxPlace,
-  type InboxSourceLookup
-} from './all-owner-feed-items'
-
-// "Platform" groups the App repo (main and one linked worktree) and the API repo; Docs is an ungrouped folder.
-const WS_A = 'wt-a:/work/app'
-const WS_A_LOGIN = 'wt-a-login:/work/app-login'
-const WS_B = 'wt-b:/work/api'
-const WS_DOCS = folderWorkspaceKey('fw-docs')
-const WS_COS = folderWorkspaceKey(fixtureCos.folderWorkspaceId)
-const AT = new Date(2026, 10, 20, 15, 56).getTime()
-const minutes = (n: number): number => AT + n * 60_000
-
-const base: SessionBoardEntry = {
-  id: 'question-1',
-  kind: 'question',
-  worktreeId: WS_A,
-  paneKey: null,
-  orcaSessionId: null,
-  title: 'Which migration strategy should I use?',
-  body: '',
-  ask: null,
-  state: 'open',
-  answerText: null,
-  closeNote: null,
-  createdAt: minutes(0),
-  updatedAt: minutes(0),
-  closedAt: null
-}
-
-const options: SessionBoardEntry = {
-  ...base,
-  body: 'The `orders` table has **4M rows**. A single `ALTER TABLE` locks writes for a few minutes; the batched variant takes about an hour.\n\n- Lock window matters for checkout\n- Batched needs a backfill job',
-  ask: {
-    questions: [
-      {
-        prompt: 'Which migration strategy should I use?',
-        options: [
-          { label: 'Batched backfill', detail: 'No lock, slower' },
-          { label: 'Single ALTER during a maintenance window' },
-          { label: 'Postpone until the next release' }
-        ],
-        recommended: 0
-      }
-    ]
-  }
-}
-
-const noReplies: SessionBoardEntry = {
-  ...base,
-  id: 'question-2',
-  title: 'What should the retry limit be for the webhook sender?'
-}
-
-const note: SessionBoardEntry = {
-  ...base,
-  id: 'note-1',
-  kind: 'note',
-  title: 'The branch is green again',
-  body: 'The flaky `checkout` spec was a clock race. Fixed in `a1b2c3d`; CI passes on **all three** platforms.',
-  createdAt: minutes(-12),
-  updatedAt: minutes(-12)
-}
-
-const closed = (entry: Partial<SessionBoardEntry>, at: number): SessionBoardEntry => ({
-  ...base,
-  ...entry,
-  createdAt: at - 30,
-  updatedAt: minutes(at),
-  closedAt: minutes(at)
-})
-
-const archiveEntries: SessionBoardEntry[] = [
-  closed(
-    {
-      id: 'question-a1',
-      state: 'answered',
-      title: 'Merge the release branch now?',
-      answerText: 'Wait until the smoke tests finish.'
-    },
-    -20
-  ),
-  closed(
-    {
-      id: 'question-a2',
-      worktreeId: WS_B,
-      state: 'removed',
-      title: 'Is the staging database safe to reset?',
-      closeNote: 'The task changed; nothing to reset any more.'
-    },
-    -40
-  ),
-  closed(
-    {
-      id: 'question-a3',
-      state: 'removed',
-      title: 'Which logging level should the worker use?',
-      closeNote: QUESTION_DISMISSED_NOTE
-    },
-    -70
-  ),
-  closed(
-    {
-      id: 'note-a4',
-      worktreeId: WS_B,
-      kind: 'note',
-      state: 'read',
-      title: 'Dependencies updated',
-      body: 'Bumped `vite` and `vitest`; no code changes were needed.'
-    },
-    -90
-  ),
-  closed(
-    {
-      id: 'note-a5',
-      kind: 'note',
-      state: 'removed',
-      title: 'The deploy is blocked on a certificate',
-      body: 'Waiting on the new certificate before the deploy can go.'
-    },
-    -110
-  )
-]
-
-const platform = { key: 'group:platform', label: 'Platform' }
-const app = { key: 'repo:app', label: 'Platform / App' }
-const api = { key: 'repo:api', label: 'Platform / API' }
-const docs = { key: 'folder:fw-docs', label: 'Docs' }
-const PLACES: Record<string, InboxPlace> = {
-  [WS_A]: {
-    group: platform,
-    project: app,
-    workspace: { key: `workspace:${WS_A}`, label: app.label }
-  },
-  [WS_A_LOGIN]: {
-    group: platform,
-    project: app,
-    workspace: { key: `workspace:${WS_A_LOGIN}`, label: 'Platform / App · login-flow' }
-  },
-  [WS_B]: {
-    group: platform,
-    project: api,
-    workspace: { key: `workspace:${WS_B}`, label: api.label }
-  },
-  [WS_DOCS]: {
-    group: docs,
-    project: docs,
-    workspace: { key: `workspace:${WS_DOCS}`, label: docs.label }
-  }
-}
-const SESSION_NAMES: Record<string, string> = {
-  'question-2': 'Webhook retries',
-  'note-1': 'Fix flaky checkout spec',
-  // Two sessions of one name: at the Agent level their chips carry their workspaces.
-  'question-api': 'Webhook retries'
-}
-// The CoS home chat after a /clear: its board question names the new session, its items the chat.
-const CHAT_ROOTS: Record<string, string> = { 'chat-cos-2': 'chat-cos' }
-// A project hidden while it held something, since removed from Orca.
-const GONE = { key: 'repo:gone', label: 'Old prototype' }
-
-const lookupAt = (level: InboxSourceLevel): InboxSourceLookup => ({
-  level,
-  place: (id) => PLACES[id] ?? null,
-  homeBot: (id) => (id === WS_COS ? fixtureCos : null),
-  sessionName: (entry) => SESSION_NAMES[entry.id] ?? null,
-  chatRoot: (sessionId) => CHAT_ROOTS[sessionId] ?? sessionId,
-  noWorkspaceLabel: 'No workspace'
-})
-
-const botItem = makeTestBotItem(77, {
-  status: 'needs_you',
-  lastActivityAt: minutes(-5),
-  chat: { id: 'chat-cos', kind: 'home', title: 'Home Chat' },
-  question: {
-    eventId: 'ev-77',
-    text: 'The tests are flaky on CI. Should I open a PR with the fix now?',
-    decisions: [
-      {
-        question: 'Open a PR?',
-        replies: [
-          { label: 'Yes', recommended: true },
-          { label: 'No', recommended: false }
-        ]
-      }
-    ]
-  }
-})
-
-// One of each kind of place, and the bot both through its items and through a session in its home.
-const feedEntries: SessionBoardEntry[] = [
-  { ...noReplies, paneKey: 'pane-retries' },
-  { ...note, worktreeId: WS_A_LOGIN, orcaSessionId: 'session-checkout' },
-  {
-    ...base,
-    id: 'question-api',
-    worktreeId: WS_B,
-    orcaSessionId: 'session-schema',
-    title: 'Can the `v1` endpoints go?',
-    createdAt: minutes(-30)
-  },
-  {
-    ...note,
-    id: 'note-docs',
-    worktreeId: WS_DOCS,
-    title: 'The changelog draft is ready',
-    body: 'Three sections, one per release train.',
-    createdAt: minutes(-45)
-  },
-  {
-    ...base,
-    id: 'question-cos',
-    worktreeId: WS_COS,
-    orcaSessionId: 'chat-cos-2',
-    title: 'Send the weekly summary today or tomorrow?',
-    createdAt: minutes(-8)
-  }
-]
+  app,
+  archiveEntries,
+  botItem,
+  docs,
+  feedEntries,
+  GONE,
+  LONG_PROJECT,
+  lookupAt,
+  moreEntries,
+  noReplies,
+  options
+} from './inbox-feed-entries-fixture'
 
 const noop = (): void => {}
 
@@ -253,15 +40,27 @@ const openFilter = async (frame: HTMLElement): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 120))
 }
 
-const clickButton =
-  (name: string) =>
-  async (frame: HTMLElement): Promise<void> => {
-    const button = [...frame.querySelectorAll<HTMLButtonElement>('button')].find(
-      (candidate) => candidate.textContent?.trim() === name
-    )
-    button?.click()
-    await new Promise((resolve) => setTimeout(resolve, 120))
-  }
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 120))
+
+const sourceRow = (frame: HTMLElement, label: string): HTMLElement | undefined =>
+  [...frame.ownerDocument.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find((row) =>
+    row.textContent?.startsWith(label)
+  )
+
+/** Keyboard focus on a Show row: its count gives way to the trash. */
+const focusSourceRow = async (frame: HTMLElement): Promise<void> => {
+  await openFilter(frame)
+  sourceRow(frame, app.label)?.focus()
+  await settle()
+}
+
+const confirmSourceDelete = async (frame: HTMLElement): Promise<void> => {
+  await openFilter(frame)
+  sourceRow(frame, LONG_PROJECT)
+    ?.querySelector<HTMLButtonElement>('button[aria-label^="Delete"]')
+    ?.click()
+  await settle()
+}
 
 function Inbox({
   entries,
@@ -298,6 +97,7 @@ function Inbox({
       {page === 'archive' ? (
         <InboxArchiveView
           archive={content.archive}
+          archiveAll={content.archiveAll}
           sources={content.sources}
           hidden={content.hidden}
           absent={absent}
@@ -351,6 +151,13 @@ export const inbox = defineFixture({
   render: () => view(feedEntries, { withBot: true })
 })
 
+/** More sources than fit: one row that scrolls, faded at its edge; the bot's chip leads with its avatar,
+ *  and the project named like the bot keeps its plain name. */
+export const crowded = defineFixture({
+  width: 360,
+  render: () => view([...feedEntries, ...moreEntries('open')], { withBot: true })
+})
+
 export const groupLevel = defineFixture({
   width: 360,
   render: () => view(feedEntries, { withBot: true, filter: { level: 'group', hidden: [] } })
@@ -389,10 +196,24 @@ export const archivePage = defineFixture({
   render: () => view([noReplies], { truncated: true, page: 'archive' })
 })
 
-export const archiveDeleteConfirm = defineFixture({
+/** The archive page's filter: archived counts, sorted, and a delete per source. */
+export const archiveMenuOpen = defineFixture({
   width: 360,
   render: () => view([noReplies], { page: 'archive' }),
-  interact: clickButton('Delete shown')
+  interact: openFilter
+})
+
+export const archiveMenuRowFocused = defineFixture({
+  width: 360,
+  render: () => view([noReplies], { page: 'archive' }),
+  interact: focusSourceRow
+})
+
+/** The row turned into its own confirm, Delete first. */
+export const archiveMenuConfirm = defineFixture({
+  width: 360,
+  render: () => view([noReplies], { page: 'archive' }),
+  interact: confirmSourceDelete
 })
 
 export const freeTextOpen = defineFixture({

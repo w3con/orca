@@ -2,14 +2,6 @@ import { useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
 import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
 import {
   inboxSourceCounts,
@@ -25,6 +17,7 @@ import { SessionBoardList } from './SessionBoardList'
 /** The Inbox's archive page: what the owner dealt with, or an agent took back, newest first, by source. */
 export function InboxArchiveView({
   archive,
+  archiveAll,
   sources,
   hidden,
   absent,
@@ -39,6 +32,8 @@ export function InboxArchiveView({
 }: {
   /** Archived entries of the sources shown. */
   archive: readonly BoardFeedItem[]
+  /** Archived entries of every source, hidden ones too, for the filter's deletes. */
+  archiveAll: readonly BoardFeedItem[]
   sources: readonly InboxSourceCount[]
   hidden: ReadonlySet<string>
   absent: readonly FeedSource[]
@@ -60,22 +55,19 @@ export function InboxArchiveView({
   const chips = inboxSourceCounts(kept)
   const [selected, setSelected] = useSelectedSource(chips)
   const shown = selected ? kept.filter((item) => item.source.key === selected) : kept
-  // The ids "Delete shown" offered; a chip that empties meanwhile must not widen them to All.
-  const [offered, setOffered] = useState<readonly string[] | null>(null)
-  const keptIds = new Set(kept.map((item) => item.entry.id))
-  const confirming = offered?.filter((id) => keptIds.has(id)) ?? []
-  const remove = (ids: readonly string[]): Promise<void> => {
+  const remove = (ids: readonly string[]): void => {
     setDeleting((held) => new Set([...held, ...ids]))
-    return onDelete(ids).then((deleted) => {
+    void onDelete(ids).then((deleted) => {
       if (deleted) {
         setGone((held) => new Set([...held, ...ids]))
       }
       setDeleting((held) => new Set([...held].filter((id) => !ids.includes(id))))
     })
   }
-  const deleteOffered = (): void => {
-    void remove(confirming).finally(() => setOffered(null))
-  }
+  const idsOf = (sourceKey: string): readonly string[] =>
+    archiveAll
+      .filter((item) => item.source.key === sourceKey && !gone.has(item.entry.id))
+      .map((item) => item.entry.id)
 
   return (
     <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-3">
@@ -84,19 +76,9 @@ export function InboxArchiveView({
           <ChevronLeft />
           {t('sessionQuestions.backToInbox', 'Inbox')}
         </Button>
-        <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
           {t('sessionQuestions.archive', 'Archive')}
         </span>
-        {shown.length > 0 ? (
-          <Button
-            variant="ghost-muted-destructive"
-            size="sm"
-            disabled={deleting.size > 0}
-            onClick={() => setOffered(shown.map((item) => item.entry.id))}
-          >
-            {t('sessionQuestions.archiveDeleteShown', 'Delete shown')}
-          </Button>
-        ) : null}
         <InboxSourceFilterMenu
           level={level}
           sources={sources}
@@ -104,6 +86,7 @@ export function InboxArchiveView({
           absent={absent}
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
+          archive={{ idsOf, onDelete: remove }}
         />
       </div>
       <InboxSourceChips
@@ -120,7 +103,7 @@ export function InboxArchiveView({
               entry={item.entry}
               session={item.label}
               deleting={deleting.has(item.entry.id)}
-              onDelete={() => void remove([item.entry.id])}
+              onDelete={() => remove([item.entry.id])}
             />
           ))}
         </SessionBoardList>
@@ -141,44 +124,6 @@ export function InboxArchiveView({
           ) : null}
         </div>
       ) : null}
-      <Dialog
-        open={confirming.length > 0}
-        onOpenChange={(open) => {
-          if (!open) {
-            setOffered(null)
-          }
-        }}
-      >
-        <DialogContent size="compact">
-          <DialogHeader>
-            <DialogTitle>
-              {t('sessionQuestions.archiveDeleteTitle', 'Delete {{count}} archived entries?', {
-                count: confirming.length,
-                defaultValue_one: 'Delete {{count}} archived entry?'
-              })}
-            </DialogTitle>
-            <DialogDescription>
-              {t(
-                'sessionQuestions.archiveDeleteDescription',
-                'They leave the Inbox for good. The agents and their chats keep everything.'
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={() => setOffered(null)}>
-              {t('sessionQuestions.archiveDeleteCancel', 'Cancel')}
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={deleting.size > 0}
-              onClick={deleteOffered}
-            >
-              {t('sessionQuestions.archiveDeleteConfirm', 'Delete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

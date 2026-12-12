@@ -13,7 +13,7 @@ type ToggleGroupVariantProps = Omit<VariantProps<typeof toggleVariants>, 'varian
     | 'segmented-card'
     | 'segmented-pill'
     | 'underline'
-    // Wrapping pill row for single-select source filters: each item is a compact pill with a Badge count.
+    // One row of single-select filter chips; the caller scrolls it when it overflows.
     | 'filter-pill'
 }
 
@@ -59,8 +59,8 @@ function ToggleGroup({
         variant === 'segmented-pill' && 'shrink-0 bg-foreground/7 p-0.5',
         // A rail page's view row: flush tabs sharing the toolbar's bottom hairline.
         variant === 'underline' && 'h-full shrink-0 items-stretch gap-4.5 rounded-none',
-        // Wrapping row of single-select filter pills, each carrying a Badge count.
-        variant === 'filter-pill' && 'h-auto flex-wrap gap-1',
+        // One row of filter chips at its natural width.
+        variant === 'filter-pill' && 'h-auto w-max flex-nowrap gap-1.5',
         className
       )}
       {...props}
@@ -107,9 +107,9 @@ function ToggleGroupItem({
         selectedVariant === 'segmented-pill' &&
           'h-5 rounded-sm border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12',
         selectedVariant === 'underline' && RAIL_UNDERLINE_ITEM_CLASS,
-        // Filter pill: outlined and muted until selected, then filled; weight stays so pills don't reflow.
+        // Filter chip: a hairline box, its count in a trailing slot; selected fills and brightens, weight stays so chips don't reflow.
         selectedVariant === 'filter-pill' &&
-          'h-auto rounded-full border-transparent bg-transparent px-2.5 py-0.5 text-xs text-muted-foreground inset-ring-1 inset-ring-foreground/12 hover:bg-accent hover:text-foreground data-[state=on]:bg-foreground/12 data-[state=on]:text-foreground data-[state=on]:inset-ring-foreground/25',
+          'h-7.5 min-w-0 shrink-0 gap-1.5 rounded-md border border-input bg-transparent pr-1 pl-3 text-[13px] font-normal whitespace-nowrap text-foreground/85 shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring hover:border-foreground/25 hover:bg-foreground/4 hover:text-foreground data-[state=on]:border-foreground/30 data-[state=on]:bg-foreground/10 data-[state=on]:text-foreground',
         className
       )}
       {...props}
