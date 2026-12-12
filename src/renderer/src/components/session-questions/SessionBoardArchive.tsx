@@ -17,7 +17,12 @@ export function SessionBoardArchive({
   const [open, setOpen] = useState(false)
   const bodyId = useId()
   if (items.length === 0) {
-    return null
+    // A filter can leave nothing shown while older entries of its source were cut.
+    return truncated ? (
+      <p className="px-2 text-xs text-muted-foreground">
+        {t('sessionQuestions.archiveTruncated', 'Older entries are not shown.')}
+      </p>
+    ) : null
   }
   return (
     <section className="flex flex-col">
