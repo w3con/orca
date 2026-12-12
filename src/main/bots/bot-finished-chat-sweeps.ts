@@ -24,6 +24,7 @@ import {
   hostNow,
   isThreadLinkedChat,
   newestItemCloseAt,
+  personEverSentInChat,
   QUIET_BOT_CHAT_CLOSE_MS,
   quietCloseMs,
   sideChatOwesNothingSync,
@@ -254,6 +255,7 @@ export async function closeQuietBotChats(
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
   const teammateTabs = runtime.teammateChatTabSessionIds?.()
   const openIds = openSessionIds(store)
+  const reader = conversationRecordReader(store)
   const start = openIds.length > 0 && cursor ? cursor.offset % openIds.length : 0
   let visited = 0
   let checked = 0
@@ -274,6 +276,10 @@ export async function closeQuietBotChats(
       continue
     }
     const { bot, sessionId } = found
+    // Before any read that opens the conversation, and without spending the pass limit.
+    if (why === 'agent-only' && (await personEverSentInChat(host, reader, sessionId))) {
+      continue
+    }
     checked += 1
     try {
       const didClose = bot
