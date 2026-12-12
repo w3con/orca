@@ -47,7 +47,7 @@ export function SessionBoardArchiveCard({
   session
 }: {
   entry: SessionBoardEntry
-  /** The session's name, or its stand-in when no tab here holds it. */
+  /** Where the entry came from, as the Inbox labels its source. */
   session: string
 }): React.JSX.Element {
   const t = useTranslate()

@@ -100,7 +100,6 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'sortBy',
   'projectOrderBy',
   'showActiveOnly',
-  'sessionBoardScope',
   'hideSleepingWorkspaces',
   'showSleepingWorkspaces',
   'showInactiveWorkspaces',

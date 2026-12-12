@@ -1,15 +1,15 @@
-/** A note's title as the card's heading, with the session it came from after it when that is not obvious. */
+/** A note's title as the card's heading, with where it came from after it. */
 export function SessionBoardNoteHeading({
   title,
   session
 }: {
   title: string
-  session?: string | null
+  session: string
 }): React.JSX.Element {
   return (
     <>
       <b className="font-medium text-foreground">{title}</b>
-      {session ? <span className="text-muted-foreground"> · {session}</span> : null}
+      <span className="text-muted-foreground"> · {session}</span>
     </>
   )
 }

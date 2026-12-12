@@ -31,12 +31,6 @@ export function selectFocusedChatTab(state: AppState, worktreeId: string | null)
   return tab && isStructuredTab(tab) ? tab : null
 }
 
-/** The runtime serving a chat tab; this app's when its owner names none. */
-export function useChatRuntimeTarget(tab: Tab | null): RuntimeClientTarget {
-  const owner = useAppStore((state) => (tab ? structuredAgentSessionOwnerForTab(state, tab) : null))
-  return useMemo(() => structuredAgentSessionTargetForHost(owner) ?? LOCAL, [owner])
-}
-
 export type FocusedChatWorkers = {
   tab: Tab | null
   target: RuntimeClientTarget
@@ -46,7 +40,8 @@ export type FocusedChatWorkers = {
 /** The focused chat's workers, read through the shared per-chat feed. */
 export function useFocusedChatWorkers(visible: boolean): FocusedChatWorkers {
   const tab = useAppStore((state) => selectFocusedChatTab(state, state.activeWorktreeId))
-  const target = useChatRuntimeTarget(tab)
+  const owner = useAppStore((state) => (tab ? structuredAgentSessionOwnerForTab(state, tab) : null))
+  const target = useMemo(() => structuredAgentSessionTargetForHost(owner) ?? LOCAL, [owner])
   const sessionId = tab?.entityId ?? null
   const sessionIds = useMemo(() => (sessionId ? [sessionId] : []), [sessionId])
   const bySession = useOrchestrationSessionsWorkers(target, sessionIds, { visible })

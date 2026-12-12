@@ -1,24 +1,22 @@
 import { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import { BotFoldChevron } from '../bots/BotFoldChevron'
+import type { BoardFeedItem } from './all-owner-feed-items'
 import { SessionBoardArchiveCard } from './SessionBoardArchiveCard'
 import { SessionBoardList } from './SessionBoardList'
 
-/** What the owner dealt with in the workspace, or an agent took back: folded until opened, newest first. */
+/** What the owner dealt with, or an agent took back: folded until opened, newest first. */
 export function SessionBoardArchive({
-  entries,
-  truncated,
-  nameOf
+  items,
+  truncated
 }: {
-  entries: readonly SessionBoardEntry[]
+  items: readonly BoardFeedItem[]
   truncated: boolean
-  nameOf: (entry: SessionBoardEntry) => string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const bodyId = useId()
-  if (entries.length === 0) {
+  if (items.length === 0) {
     return null
   }
   return (
@@ -33,14 +31,18 @@ export function SessionBoardArchive({
         <BotFoldChevron open={open} className="size-3.5" />
         {t('sessionQuestions.archive', 'Archive')}
         <span aria-hidden className="font-normal tabular-nums">
-          {entries.length}
+          {items.length}
         </span>
       </button>
       {open ? (
         <div id={bodyId}>
           <SessionBoardList>
-            {entries.map((entry) => (
-              <SessionBoardArchiveCard key={entry.id} entry={entry} session={nameOf(entry)} />
+            {items.map((item) => (
+              <SessionBoardArchiveCard
+                key={item.key}
+                entry={item.entry}
+                session={item.source.label}
+              />
             ))}
           </SessionBoardList>
           {truncated ? (

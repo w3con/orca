@@ -10,18 +10,26 @@ import type {
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
-/** All open board entries across every local workspace, for the "All" feed. */
+/** The board of every local workspace: open entries, and the archive newest first. */
 export type AllWorkspacesBoard = {
+  /** False until the first read. */
   loaded: boolean
   entries: readonly SessionBoardEntry[]
+  archive: readonly SessionBoardEntry[]
+  archiveTruncated: boolean
+  /** Moves an entry the owner just dealt with into the archive, ahead of the next read. */
   settle: (entry: SessionBoardEntry) => void
 }
 
+type Read = { loaded: boolean; list: SessionBoardOwnerList }
+
+const NOT_READ: Read = {
+  loaded: false,
+  list: { feed: [], archive: [], archiveLimit: 0, archiveTruncated: false }
+}
+
 export function useAllWorkspacesBoard(): AllWorkspacesBoard {
-  const [state, setState] = useState<{ loaded: boolean; entries: readonly SessionBoardEntry[] }>({
-    loaded: false,
-    entries: []
-  })
+  const [read, setRead] = useState<Read>(NOT_READ)
 
   useEffect(() => {
     let live = true
@@ -32,15 +40,15 @@ export function useAllWorkspacesBoard(): AllWorkspacesBoard {
       void callRuntimeRpc<SessionBoardOwnerList>(
         LOCAL_TARGET,
         'board.owner.list',
-        { feedOnly: true },
+        {},
         { background: true }
       )
-        .then((result) => {
+        .then((list) => {
           if (live && mine === latest) {
-            setState({ loaded: true, entries: result.feed })
+            setRead({ loaded: true, list })
           }
         })
-        .catch((error) => console.warn('Failed to read all-workspaces board:', error))
+        .catch((error) => console.warn('Failed to read the session board:', error))
     }
     load()
     const stop = onSessionBoardChanged(load, LOCAL_EXECUTION_HOST_ID)
@@ -52,9 +60,25 @@ export function useAllWorkspacesBoard(): AllWorkspacesBoard {
 
   const settle = useCallback(
     (entry: SessionBoardEntry) =>
-      setState((prev) => ({ ...prev, entries: prev.entries.filter((e) => e.id !== entry.id) })),
+      setRead(({ loaded, list }) => {
+        const archive = entry.state === 'open' ? list.archive : [entry, ...list.archive]
+        return {
+          loaded,
+          list: {
+            ...list,
+            feed: list.feed.filter((held) => held.id !== entry.id),
+            archive: archive.slice(0, list.archiveLimit)
+          }
+        }
+      }),
     []
   )
 
-  return { loaded: state.loaded, entries: state.entries, settle }
+  return {
+    loaded: read.loaded,
+    entries: read.list.feed,
+    archive: read.list.archive,
+    archiveTruncated: read.list.archiveTruncated,
+    settle
+  }
 }

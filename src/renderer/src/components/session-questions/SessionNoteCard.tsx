@@ -17,8 +17,8 @@ export function SessionNoteCard({
 }: {
   entry: SessionBoardEntry
   target: RuntimeClientTarget
-  /** The session's name, shown beside the title for a note from a session that is not focused. */
-  session?: string | null
+  /** Where the note came from, as the Inbox labels its source. */
+  session: string
   onSettled: (entry: SessionBoardEntry) => void
 }): React.JSX.Element {
   const t = useTranslate()

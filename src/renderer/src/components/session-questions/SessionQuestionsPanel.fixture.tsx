@@ -5,17 +5,18 @@ import {
   QUESTION_DISMISSED_NOTE,
   type SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
-import { AllFeedView, SessionBoardView } from './SessionQuestionsPanel'
-import type { FeedItem } from './all-owner-feed-items'
+import { InboxFeedView } from './SessionQuestionsPanel'
+import { buildBoardFeedItems, type FeedItem } from './all-owner-feed-items'
 
-const LOCAL = { kind: 'local' } as const
+const WS_A = 'wt-a:/work/app'
+const WS_B = 'wt-b:/work/api'
 const AT = new Date(2026, 10, 20, 15, 56).getTime()
 const minutes = (n: number): number => AT + n * 60_000
 
 const base: SessionBoardEntry = {
   id: 'question-1',
   kind: 'question',
-  worktreeId: 'repo::/work/app',
+  worktreeId: WS_A,
   paneKey: null,
   orcaSessionId: null,
   title: 'Which migration strategy should I use?',
@@ -63,9 +64,6 @@ const note: SessionBoardEntry = {
   updatedAt: minutes(-12)
 }
 
-const FOCUS_PANE = 'tab_focus:22222222-2222-4222-8222-222222222222'
-const OTHER_PANE = 'tab_other:11111111-1111-4111-8111-111111111111'
-
 const closed = (entry: Partial<SessionBoardEntry>, at: number): SessionBoardEntry => ({
   ...base,
   ...entry,
@@ -74,11 +72,10 @@ const closed = (entry: Partial<SessionBoardEntry>, at: number): SessionBoardEntr
   closedAt: minutes(at)
 })
 
-const archive: SessionBoardEntry[] = [
+const archiveEntries: SessionBoardEntry[] = [
   closed(
     {
       id: 'question-a1',
-      paneKey: FOCUS_PANE,
       state: 'answered',
       title: 'Merge the release branch now?',
       answerText: 'Wait until the smoke tests finish.'
@@ -88,18 +85,16 @@ const archive: SessionBoardEntry[] = [
   closed(
     {
       id: 'question-a2',
-      paneKey: OTHER_PANE,
+      worktreeId: WS_B,
       state: 'removed',
       title: 'Is the staging database safe to reset?',
       closeNote: 'The task changed; nothing to reset any more.'
     },
     -40
   ),
-  closed({ id: 'question-a3', state: 'removed', title: 'Rename the `orders` table?' }, -55),
   closed(
     {
-      id: 'question-a4',
-      paneKey: FOCUS_PANE,
+      id: 'question-a3',
       state: 'removed',
       title: 'Which logging level should the worker use?',
       closeNote: QUESTION_DISMISSED_NOTE
@@ -108,8 +103,8 @@ const archive: SessionBoardEntry[] = [
   ),
   closed(
     {
-      id: 'note-a5',
-      paneKey: OTHER_PANE,
+      id: 'note-a4',
+      worktreeId: WS_B,
       kind: 'note',
       state: 'read',
       title: 'Dependencies updated',
@@ -119,7 +114,7 @@ const archive: SessionBoardEntry[] = [
   ),
   closed(
     {
-      id: 'note-a6',
+      id: 'note-a5',
       kind: 'note',
       state: 'removed',
       title: 'The deploy is blocked on a certificate',
@@ -129,167 +124,90 @@ const archive: SessionBoardEntry[] = [
   )
 ]
 
-const otherOpen: SessionBoardEntry[] = [
-  {
-    ...base,
-    id: 'question-o1',
-    paneKey: OTHER_PANE,
-    title: 'Can I delete the unused `legacy-export` folder?',
-    createdAt: minutes(-30)
-  },
-  {
-    ...note,
-    id: 'note-o2',
-    orcaSessionId: 'session-gone',
-    title: 'Finished the docs pass',
-    body: 'Every page links to the new guide.',
-    createdAt: minutes(-8)
-  }
-]
+const LABELS: Record<string, string> = { [WS_A]: 'App', [WS_B]: 'Platform / API' }
+const boardItems = (entries: SessionBoardEntry[]) =>
+  buildBoardFeedItems(entries, (id) => LABELS[id] ?? null, 'No workspace')
+const archive = boardItems(archiveEntries)
 
-const NAMES: Record<string, string> = { [FOCUS_PANE]: 'Release agent', [OTHER_PANE]: 'Docs agent' }
-const nameOf = (entry: SessionBoardEntry): string | null =>
-  (entry.paneKey ? NAMES[entry.paneKey] : null) ?? null
+const srcBot = { kind: 'bot' as const, botId: fixtureCos.id, label: fixtureCos.name }
+
+const botItem: FeedItem = {
+  kind: 'bot',
+  key: `bot:${fixtureCos.hostId}:${fixtureCos.id}:uid-77`,
+  source: srcBot,
+  bot: fixtureCos,
+  item: makeTestBotItem(77, {
+    status: 'needs_you',
+    lastActivityAt: minutes(-5),
+    question: {
+      eventId: 'ev-77',
+      text: 'The tests are flaky on CI. Should I open a PR with the fix now?',
+      decisions: [
+        {
+          question: 'Open a PR?',
+          replies: [
+            { label: 'Yes', recommended: true },
+            { label: 'No', recommended: false }
+          ]
+        }
+      ]
+    }
+  }),
+  sortAt: minutes(-5)
+}
+
+const feedItems: FeedItem[] = [
+  ...boardItems([noReplies, { ...note, worktreeId: WS_B }]),
+  botItem
+].sort((a, b) => b.sortAt - a.sortAt)
 
 const noop = (): void => {}
 
+const openArchive = (frame: HTMLElement): void => {
+  frame.querySelector<HTMLButtonElement>('section > button[aria-expanded]')?.click()
+}
+
 function view(
-  focusedFeed: SessionBoardEntry[] | null,
-  {
-    others = [],
-    archive = [],
-    truncated = false
-  }: { others?: SessionBoardEntry[]; archive?: SessionBoardEntry[]; truncated?: boolean } = {}
+  items: readonly FeedItem[],
+  { truncated = false }: { truncated?: boolean } = {}
 ): React.JSX.Element {
   return (
     <div className="bg-sidebar">
-      <SessionBoardView
-        target={LOCAL}
-        focusedFeed={focusedFeed}
-        focusedName="Release agent"
-        others={others}
+      <InboxFeedView
+        items={items}
         archive={archive}
         archiveTruncated={truncated}
-        nameOf={nameOf}
-        onSettled={noop}
+        onSettleBoard={noop}
       />
     </div>
   )
 }
 
-export const feedWithNoteAndQuestion = defineFixture({
+export const inbox = defineFixture({
   width: 360,
-  render: () => view([note, options])
+  render: () => view(feedItems)
+})
+
+export const questionWithOptions = defineFixture({
+  width: 360,
+  render: () => view(boardItems([options]))
+})
+
+export const archiveOpen = defineFixture({
+  width: 360,
+  render: () => view(boardItems([noReplies]), { truncated: true }),
+  interact: openArchive
 })
 
 export const freeTextOpen = defineFixture({
   width: 360,
-  render: () => view([noReplies]),
+  render: () => view(boardItems([noReplies])),
   interact: (frame) => {
     frame.querySelector<HTMLButtonElement>('[data-session-question] button')?.click()
   }
 })
 
-export const archiveExpanded = defineFixture({
-  width: 360,
-  render: () => view([note], { archive: archive.slice(0, 4) }),
-  interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
-  }
-})
-
-export const archiveNotesTruncated = defineFixture({
-  width: 360,
-  render: () => view([], { archive: archive.slice(4), truncated: true }),
-  interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
-  }
-})
-
-export const otherSessions = defineFixture({
-  width: 360,
-  render: () => view([options], { others: otherOpen, archive: archive.slice(0, 2) })
-})
-
 export const nothingWaiting = defineFixture({
   width: 360,
   render: () => view([])
-})
-
-export const noSessionFocusedWorkspaceList = defineFixture({
-  width: 360,
-  render: () => view(null, { others: otherOpen, archive: archive.slice(0, 2) })
-})
-
-export const noSessionFocused = defineFixture({
-  width: 360,
-  render: () => view(null)
-})
-
-// "All" mode: two workspaces + a bot needs-you item
-const WS_A = 'wt-a:/work/app'
-const WS_B = 'wt-b:/work/api'
-const srcA = { kind: 'board' as const, worktreeId: WS_A, label: 'App' }
-const srcB = { kind: 'board' as const, worktreeId: WS_B, label: 'API' }
-const srcBot = { kind: 'bot' as const, botId: fixtureCos.id, label: fixtureCos.name }
-
-const allFeedItems: FeedItem[] = [
-  {
-    kind: 'board',
-    key: 'board:q-all-1',
-    source: srcA,
-    entry: {
-      ...base,
-      id: 'q-all-1',
-      worktreeId: WS_A,
-      title: 'Which migration strategy?',
-      createdAt: minutes(0)
-    },
-    sortAt: minutes(0)
-  },
-  {
-    kind: 'bot',
-    key: `bot:${fixtureCos.hostId}:${fixtureCos.id}:uid-77`,
-    source: srcBot,
-    bot: fixtureCos,
-    item: makeTestBotItem(77, {
-      status: 'needs_you',
-      question: {
-        eventId: 'ev-77',
-        text: 'The tests are flaky on CI. Should I open a PR with the fix now?',
-        decisions: [
-          {
-            question: 'Open a PR?',
-            replies: [
-              { label: 'Yes', recommended: true },
-              { label: 'No', recommended: false }
-            ]
-          }
-        ]
-      }
-    }),
-    sortAt: minutes(-5)
-  },
-  {
-    kind: 'board',
-    key: 'board:q-all-2',
-    source: srcB,
-    entry: {
-      ...base,
-      id: 'q-all-2',
-      worktreeId: WS_B,
-      title: 'Can I delete the legacy-export folder?',
-      createdAt: minutes(-15)
-    },
-    sortAt: minutes(-15)
-  }
-]
-
-export const allFeed = defineFixture({
-  width: 360,
-  render: () => (
-    <div className="bg-sidebar">
-      <AllFeedView items={allFeedItems} onSettleBoard={noop} />
-    </div>
-  )
 })

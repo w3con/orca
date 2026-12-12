@@ -1,4 +1,4 @@
-// Source keys/labels and merged sort for the "All" feed.
+// Source keys/labels and merged sort for the Inbox feed.
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -49,31 +49,37 @@ export function sourceKey(source: FeedSource): string {
 }
 
 /**
- * Builds the merged feed from board entries and bot items, newest first.
+ * Board entries as feed items, in the order given, each labelled by its workspace.
  * `workspaceLabel`: the sidebar name for a worktreeId, or null if unknown.
- * `sessionName`: the tab title for a board entry's session, or null if no open tab.
- * `sessionNotOpenLabel`: fallback when neither workspace nor session name is found.
+ * `noWorkspaceLabel`: the label of an entry whose workspace has no name.
  */
-export function buildAllFeedItems(
-  boardEntries: readonly SessionBoardEntry[],
-  botEntries: readonly BotNeedsYouEntry[],
+export function buildBoardFeedItems(
+  entries: readonly SessionBoardEntry[],
   workspaceLabel: (worktreeId: string) => string | null,
-  sessionName: (entry: SessionBoardEntry) => string | null,
-  sessionNotOpenLabel: string
-): FeedItem[] {
-  const items: FeedItem[] = []
-
-  for (const entry of boardEntries) {
+  noWorkspaceLabel: string
+): BoardFeedItem[] {
+  return entries.map((entry) => {
     const worktreeId = entry.worktreeId ?? ''
     const label =
-      (entry.worktreeId ? workspaceLabel(entry.worktreeId) : null) ??
-      (entry.worktreeId ? getWorktreePathBasenameFromId(entry.worktreeId) : null) ??
-      sessionName(entry) ??
-      sessionNotOpenLabel
-    const source: FeedSource = { kind: 'board', worktreeId, label }
-    items.push({ kind: 'board', key: `board:${entry.id}`, source, entry, sortAt: entry.createdAt })
-  }
+      (worktreeId
+        ? (workspaceLabel(worktreeId) ?? getWorktreePathBasenameFromId(worktreeId))
+        : null) ?? noWorkspaceLabel
+    return {
+      kind: 'board',
+      key: `board:${entry.id}`,
+      source: { kind: 'board', worktreeId, label },
+      entry,
+      sortAt: entry.createdAt
+    }
+  })
+}
 
+/** Merges board items and bot items into one feed, newest first. */
+export function buildAllFeedItems(
+  boardItems: readonly BoardFeedItem[],
+  botEntries: readonly BotNeedsYouEntry[]
+): FeedItem[] {
+  const items: FeedItem[] = [...boardItems]
   for (const { bot, items: botItems } of botEntries) {
     const source: FeedSource = { kind: 'bot', botId: bot.id, label: bot.name }
     for (const item of botItems) {
@@ -88,6 +94,5 @@ export function buildAllFeedItems(
       })
     }
   }
-
   return items.sort((a, b) => b.sortAt - a.sortAt)
 }

@@ -99,9 +99,7 @@ export const BoardOwnerList = lazyZodSchema(() =>
   z.object({
     paneKey: OptionalString,
     orcaSessionId: OptionalString,
-    worktreeId: OptionalString,
-    // The caller wants the feed only, so the archive is not read.
-    feedOnly: OptionalBoolean
+    worktreeId: OptionalString
   })
 )
 
