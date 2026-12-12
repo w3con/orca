@@ -118,55 +118,47 @@ export function listSessionBoardEntriesForAsker(
   return selectEntries(this, { kind, states, session: asker }).map(toEntry)
 }
 
-function entryNotFound(kind: SessionBoardKind, id: string): OrchestrationError {
-  return new OrchestrationError(`${kind}_not_found`, `No ${kind} ${id} of yours was found.`, {
-    effectsApplied: false
-  })
+// The owner may delete a settled entry from the archive, so a removal names that end first.
+const GONE_FROM_ARCHIVE: Record<SessionBoardKind, string> = {
+  question: 'it may already be answered and deleted from the Inbox archive; nothing more to do.',
+  note: 'it may already be read and deleted from the Inbox archive; nothing more to do.'
+}
+
+function entryNotFound(kind: SessionBoardKind, id: string, removing = false): OrchestrationError {
+  const message = removing
+    ? `No ${kind} ${id} in your Inbox entries: ${GONE_FROM_ARCHIVE[kind]}`
+    : `No ${kind} ${id} of yours was found.`
+  return new OrchestrationError(`${kind}_not_found`, message, { effectsApplied: false })
 }
 
 /** The asker's own entry of a kind. Another session's reads as absent, so ids leak nothing. */
-function findOwnEntryRow(
+function ownEntryRow(
   db: OrchestrationDb,
   kind: SessionBoardKind,
   id: string,
-  asker: SessionBoardAsker
-): SessionBoardRow | undefined {
+  asker: SessionBoardAsker,
+  removing = false
+): SessionBoardRow {
   const found = db.db
     .prepare('SELECT * FROM session_board_entries WHERE id = ? AND kind = ?')
     .get(id, kind)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow or nothing.
   const row = found as SessionBoardRow | undefined
-  return row && ownedBy(row, asker) ? row : undefined
-}
-
-function ownEntryRow(
-  db: OrchestrationDb,
-  kind: SessionBoardKind,
-  id: string,
-  asker: SessionBoardAsker
-): SessionBoardRow {
-  const row = findOwnEntryRow(db, kind, id, asker)
-  if (!row) {
-    throw entryNotFound(kind, id)
+  if (!row || !ownedBy(row, asker)) {
+    throw entryNotFound(kind, id, removing)
   }
   return row
 }
 
-/**
- * The asker's own entry, now removed; removing it again changes nothing. Null when the asker has no such
- * entry, as after the owner deleted it from the archive: the asker's end state holds either way.
- */
+/** The asker's own entry, now removed; removing it again changes nothing. */
 export function removeSessionBoardEntry(
   this: OrchestrationDb,
   kind: SessionBoardKind,
   id: string,
   asker: SessionBoardAsker,
   note: string | undefined
-): SessionBoardEntry | null {
-  const row = findOwnEntryRow(this, kind, id, asker)
-  if (!row) {
-    return null
-  }
+): SessionBoardEntry {
+  const row = ownEntryRow(this, kind, id, asker, true)
   if (row.state !== 'removed') {
     const now = Date.now()
     this.db

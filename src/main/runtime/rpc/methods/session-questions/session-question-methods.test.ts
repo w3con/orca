@@ -110,12 +110,14 @@ describe('session question methods', () => {
       const note = await tell(PANE_A, 'Branch is green')
       const other = asAgentIn(PANE_B)
 
-      await expect(
-        Promise.resolve().then(() =>
-          call('notes.update', { id: note.id, title: 'Hijacked' }, other)
+      for (const [name, params] of [
+        ['notes.update', { id: note.id, title: 'Hijacked' }],
+        ['notes.remove', { id: note.id }]
+      ] as const) {
+        await expect(Promise.resolve().then(() => call(name, params, other))).rejects.toMatchObject(
+          { code: 'note_not_found' }
         )
-      ).rejects.toMatchObject({ code: 'note_not_found' })
-      expect(await call('notes.remove', { id: note.id }, other)).toEqual({ note: null })
+      }
 
       expect(db.getSessionBoardEntry(note.id)).toMatchObject({
         title: 'Branch is green',

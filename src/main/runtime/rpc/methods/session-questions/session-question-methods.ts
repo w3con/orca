@@ -142,7 +142,7 @@ export const SESSION_QUESTION_METHODS = [
       const entry = context.runtime
         .getOrchestrationDb()
         .removeSessionBoardEntry('question', params.id, asker, params.note)
-      return { question: entry && changed(context, entry) }
+      return { question: changed(context, entry) }
     }
   }),
   defineMethod({
@@ -226,7 +226,7 @@ export const SESSION_QUESTION_METHODS = [
       const entry = context.runtime
         .getOrchestrationDb()
         .removeSessionBoardEntry('note', params.id, asker, undefined)
-      return { note: entry && changed(context, entry) }
+      return { note: changed(context, entry) }
     }
   }),
   defineMethod({

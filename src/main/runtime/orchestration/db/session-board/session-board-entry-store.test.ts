@@ -118,13 +118,13 @@ describe('session board entry store', () => {
         .listSessionBoardForOwner({ paneKey: PANE_MOVED_TO_OTHER_TAB }, 50)
         .feed.map((entry) => entry.id)
     ).toEqual([mine.id])
-    // Another session's remove reads as already gone and leaves the entry open.
-    expect(db.removeSessionBoardEntry('question', mine.id, chatAsker, undefined)).toBeNull()
-    expect(db.getSessionBoardEntry(mine.id)).toMatchObject({ state: 'open' })
+    expect(() =>
+      db.removeSessionBoardEntry('question', mine.id, chatAsker, undefined)
+    ).toThrowError(expect.objectContaining({ code: 'question_not_found' }))
 
     const removed = db.removeSessionBoardEntry('question', mine.id, moved, 'recorded')
     expect(removed).toMatchObject({ state: 'removed', closeNote: 'recorded' })
-    expect(removed?.closedAt).not.toBeNull()
+    expect(removed.closedAt).not.toBeNull()
     expect(db.listSessionBoardEntriesForAsker('question', terminalAsker)).toEqual([])
     expect(
       db
