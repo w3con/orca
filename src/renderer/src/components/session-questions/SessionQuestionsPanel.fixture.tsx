@@ -19,6 +19,7 @@ import {
   docs,
   feedEntries,
   GONE,
+  LONG_PROJECT,
   lookupAt,
   moreEntries,
   noReplies,
@@ -55,8 +56,8 @@ const focusSourceRow = async (frame: HTMLElement): Promise<void> => {
 
 const confirmSourceDelete = async (frame: HTMLElement): Promise<void> => {
   await openFilter(frame)
-  sourceRow(frame, app.label)
-    ?.querySelector<HTMLButtonElement>('button[aria-label^="Delete all"]')
+  sourceRow(frame, LONG_PROJECT)
+    ?.querySelector<HTMLButtonElement>('button[aria-label^="Delete"]')
     ?.click()
   await settle()
 }

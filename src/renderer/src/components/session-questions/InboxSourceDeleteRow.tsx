@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { FeedSource } from './all-owner-feed-items'
 
 const stop = (event: React.SyntheticEvent): void => event.stopPropagation()
+const NAME_MARK = '\u0000'
 
 /**
  * A filter row's count slot that trades its count for a trash while the row is hovered or focused; the row
@@ -78,22 +79,26 @@ export function InboxSourceDeleteConfirm({
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Translated around a marker, so only the name between the halves truncates in any word order.
+  const [before = '', after = ''] = t(
+    'sessionQuestions.filter.deleteConfirm',
+    'Delete {{count}} · {{source}}?',
+    { count, source: NAME_MARK, defaultValue_one: 'Delete {{count}} · {{source}}?' }
+  ).split(NAME_MARK)
   return (
-    <div className="flex items-center gap-1.5 rounded-md bg-destructive/15 py-1 pr-1 pl-2.5 text-[13px] text-destructive">
-      <span className="min-w-0 flex-1 leading-tight">
-        {t('sessionQuestions.filter.deleteConfirm', 'Delete {{count}} · {{source}}?', {
-          count,
-          source: source.label,
-          defaultValue_one: 'Delete {{count}} · {{source}}?'
-        })}
+    <div className="flex items-center gap-1.5 rounded-md bg-destructive/15 py-1 pr-1 pl-2.5 text-[13px] whitespace-nowrap text-destructive">
+      <span className="flex min-w-0 flex-1" title={source.label}>
+        <span className="shrink-0 whitespace-pre">{before}</span>
+        <span className="min-w-0 truncate">{source.label}</span>
+        <span className="shrink-0 whitespace-pre">{after}</span>
       </span>
-      <Button variant="destructive" size="xs" autoFocus onClick={onDelete}>
+      <Button variant="destructive" size="xs" className="flex-none" autoFocus onClick={onDelete}>
         {t('sessionQuestions.archiveDeleteConfirm', 'Delete')}
       </Button>
       <button
         type="button"
         onClick={onCancel}
-        className="h-6 cursor-pointer rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-destructive/15 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-6 flex-none cursor-pointer rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-destructive/15 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         {t('sessionQuestions.archiveDeleteCancel', 'Cancel')}
       </button>

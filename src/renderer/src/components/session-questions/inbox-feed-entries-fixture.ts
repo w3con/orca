@@ -156,7 +156,17 @@ const PLACES: Record<string, InboxPlace> = {
   }
 }
 // Enough projects to overflow the chip row; one shares the bot's name, which its chip must not repeat.
-const MORE_PROJECTS = ['Mobile', 'Billing', 'Infra', 'Design system', 'Analytics', fixtureCos.name]
+// Long enough to truncate in a menu row's delete confirm.
+export const LONG_PROJECT = 'Customer onboarding experiments'
+const MORE_PROJECTS = [
+  'Mobile',
+  'Billing',
+  'Infra',
+  'Design system',
+  'Analytics',
+  fixtureCos.name,
+  LONG_PROJECT
+]
 const moreWorkspace = (index: number): string => `wt-more-${index}:/work/more-${index}`
 MORE_PROJECTS.forEach((label, index) => {
   const project = { key: `repo:more-${index}`, label }
