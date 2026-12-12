@@ -653,6 +653,24 @@ describe('closeFinishedBotChat', () => {
     expect(r.host.agentRunning(NO_TASK_CHAT)).toBe(false)
     expect(r.host.agentRunning(TASK_CHAT)).toBe(false)
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'agent-only')).toBe(false)
+
+    // A person's sends before a /clear stay in the chat's earlier session.
+    const records = r.host.deps.store
+    const conversation = records.getConversation.bind(records)
+    const clears = [
+      vi
+        .spyOn(records, 'latestClearedFrom')
+        .mockImplementation((id) => (id === NO_TASK_CHAT ? TASK_CHAT : null)),
+      vi.spyOn(records, 'getConversation').mockImplementation((id) => {
+        const record = conversation(id)
+        const clear = { command: 'clear', phase: 'committed', replacementSessionId: NO_TASK_CHAT }
+        return id === TASK_CHAT && record
+          ? asStub<typeof record>({ ...record, conversationCommand: clear })
+          : record
+      })
+    ]
+    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'agent-only')).toBe(false)
+    clears.forEach((spy) => spy.mockRestore())
     expect(await closeQuietBotChats(runtime, clock, undefined, 200, null, 'agent-only')).toBe(1)
     expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('background')

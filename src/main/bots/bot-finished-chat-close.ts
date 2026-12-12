@@ -174,6 +174,25 @@ export async function taskChatInUse(
   )
 }
 
+/** Whether a person ever sent in the chat running as `sessionId`, in any session of its /clear
+ *  lineage; true when the lineage or a journal cannot tell. Reads no conversation open. */
+export async function personEverSentInChat(
+  host: StructuredAgentSessionHost,
+  store: AgentSessionRecordReader,
+  sessionId: OrcaSessionId
+): Promise<boolean> {
+  const walk = resolveLineageRunningSession(store, canonicalOrcaSessionId(sessionId, store))
+  if (walk.kind !== 'here' || walk.sessionId !== sessionId) {
+    return true
+  }
+  for (const id of walk.lineage) {
+    if (!isOrcaSessionId(id) || (await personSentSince(host, id, -Infinity))) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Whether a person's send was accepted after `since`; true when the journal cannot tell. */
 async function personSentSince(
   host: StructuredAgentSessionHost,
@@ -236,6 +255,9 @@ export async function closeIdleFinishedChat(
   why: FinishedBotChatCloseReason
 ): Promise<boolean> {
   const chatIds = [...matchIds]
+  if (why === 'agent-only' && (await personEverSentInChat(host, store, sessionId))) {
+    return false
+  }
   const itemsRev = runtime.botItems?.itemWrites?.value
   let taskClosedAt: number | null = null
   if (why === 'task') {
@@ -269,10 +291,7 @@ export async function closeIdleFinishedChat(
       return false
     }
   }
-  if (
-    (await hasQueuedRecoverableSubmission(host, sessionId)) ||
-    (why === 'agent-only' && (await personSentSince(host, sessionId, -Infinity)))
-  ) {
+  if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return false
   }
   const recheck = (): boolean => {
