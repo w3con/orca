@@ -107,9 +107,9 @@ function ToggleGroupItem({
         selectedVariant === 'segmented-pill' &&
           'h-5 rounded-sm border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12',
         selectedVariant === 'underline' && RAIL_UNDERLINE_ITEM_CLASS,
-        // Filter pill: compact pill shape, muted until selected.
+        // Filter pill: outlined and muted until selected, then filled; weight stays so pills don't reflow.
         selectedVariant === 'filter-pill' &&
-          'h-auto rounded-full border-transparent bg-secondary/60 px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:bg-foreground/10 data-[state=on]:text-foreground data-[state=on]:font-medium',
+          'h-auto rounded-full border-transparent bg-transparent px-2.5 py-0.5 text-xs text-muted-foreground inset-ring-1 inset-ring-foreground/12 hover:bg-accent hover:text-foreground data-[state=on]:bg-foreground/12 data-[state=on]:text-foreground data-[state=on]:inset-ring-foreground/25',
         className
       )}
       {...props}

@@ -28,10 +28,14 @@ const NOT_READ: Read = {
   list: { feed: [], archive: [], archiveLimit: 0, archiveTruncated: false }
 }
 
-export function useAllWorkspacesBoard(): AllWorkspacesBoard {
+/** `enabled`: false reads nothing, for a caller that needs the board only sometimes. */
+export function useAllWorkspacesBoard(enabled = true): AllWorkspacesBoard {
   const [read, setRead] = useState<Read>(NOT_READ)
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     let live = true
     let latest = 0
     const load = (): void => {
@@ -62,7 +66,7 @@ export function useAllWorkspacesBoard(): AllWorkspacesBoard {
       live = false
       stop()
     }
-  }, [])
+  }, [enabled])
 
   const settle = useCallback(
     (entry: SessionBoardEntry) =>

@@ -43,11 +43,7 @@ export function SessionBoardArchive({
         <div id={bodyId}>
           <SessionBoardList>
             {items.map((item) => (
-              <SessionBoardArchiveCard
-                key={item.key}
-                entry={item.entry}
-                session={item.source.label}
-              />
+              <SessionBoardArchiveCard key={item.key} entry={item.entry} session={item.label} />
             ))}
           </SessionBoardList>
           {truncated ? (

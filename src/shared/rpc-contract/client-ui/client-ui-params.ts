@@ -9,6 +9,7 @@ import {
   normalizeWorktreeCardProperties
 } from '../../worktree/row-display/card-properties'
 import { isPluginPanelTabKey } from '../../plugins/frames/plugin-tab-key'
+import { INBOX_SOURCE_LEVELS } from '../../session-board/inbox-source-filter'
 import {
   STATIC_RIGHT_SIDEBAR_TABS,
   type StaticRightSidebarTab
@@ -196,6 +197,9 @@ export const UiUpdateFields = lazyZodSchema(() =>
       sidebarBotsHeight: z.number().finite().nullable().optional(),
       sidebarProjectsFirst: z.boolean().optional(),
       syncTaskStatusFromWorkspaceBoard: z.boolean().optional(),
+      inboxSourceFilter: z
+        .object({ level: z.enum(INBOX_SOURCE_LEVELS), hidden: z.array(z.string()) })
+        .optional(),
       _workspaceStatusesDefaultOrderMigrated: z.boolean().optional(),
       _workspaceStatusesReorderedDefaultRepaired: z.boolean().optional(),
       _workspaceStatusesDefaultWorkflowMigrated: z.boolean().optional(),

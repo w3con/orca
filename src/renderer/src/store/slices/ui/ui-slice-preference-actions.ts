@@ -5,6 +5,7 @@ import {
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { createAgentsViewPreferenceActions } from './ui-slice-agents-view-preference-actions'
+import { createInboxPreferenceActions } from './ui-slice-inbox-preference-actions'
 import {
   DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
   normalizeAgentActivityDisplayMode
@@ -318,6 +319,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       }
       window.api.ui.set(updates).catch(console.error)
       set(updates)
-    }
+    },
+
+    ...createInboxPreferenceActions(set)
   }
 }
