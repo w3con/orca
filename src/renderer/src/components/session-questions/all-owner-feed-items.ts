@@ -4,7 +4,10 @@ import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
-import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
+import type {
+  SessionBoardChat,
+  SessionBoardEntry
+} from '../../../../shared/session-board/session-board-entry'
 import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import type { BotNeedsYouEntry } from './use-bot-needs-you-items'
@@ -49,8 +52,22 @@ export type InboxSourceLookup = {
   sessionName: (entry: SessionBoardEntry) => string | null
   /** A chat's first session for a session a /clear moved past it; bot items name chats by it. */
   chatRoot: (sessionId: string) => string
+  /** A chat's name and start by its first session, or null when the host doesn't say. */
+  chat: (chatRoot: string) => SessionBoardChat | null
+  /** A chat's start, short, for telling unnamed chats apart. */
+  startLabel: (at: number) => string
   noWorkspaceLabel: string
 }
+
+/** What naming a bot item's source needs. */
+export type InboxBotSourceLookup = Pick<InboxSourceLookup, 'level' | 'chat' | 'startLabel'>
+
+/** An unnamed chat: its agent's name and when it started, or the name alone when that is unknown. */
+const unnamedChatLabel = (
+  name: string,
+  chat: SessionBoardChat | null,
+  startLabel: (at: number) => string
+): string => (chat ? `${name} · ${startLabel(chat.startedAt)}` : name)
 
 export function workspaceSourceKey(worktreeId: string): string {
   return `workspace:${worktreeId}`
@@ -95,10 +112,15 @@ export function boardEntrySource(
         : { key: 'none', label: lookup.noWorkspaceLabel }))
   if (lookup.level === 'agent') {
     const sessionId = boardEntrySessionId(entry)
-    const source: FeedSource = sessionId
+    const chatRoot = sessionId ? lookup.chatRoot(sessionId) : null
+    const chat = chatRoot ? lookup.chat(chatRoot) : null
+    const source: FeedSource = chatRoot
       ? {
-          key: sessionSourceKey(lookup.chatRoot(sessionId)),
-          label: lookup.sessionName(entry) ?? home.label,
+          key: sessionSourceKey(chatRoot),
+          label:
+            lookup.sessionName(entry) ??
+            chat?.name ??
+            unnamedChatLabel(home.label, chat, lookup.startLabel),
           ...(bot ? { bot } : {})
         }
       : home
@@ -107,19 +129,24 @@ export function boardEntrySource(
   return { source: place?.[lookup.level] ?? home, label: home.label }
 }
 
-/** A bot item's source: its bot, or at the Agent level its chat, named by the bot when the chat has no title. */
+/**
+ * A bot item's source: its bot, or at the Agent level its chat, by its title. The Home Chat is one per bot,
+ * so the bot's name; another chat without a title is the bot's name and the chat's start.
+ */
 export function botItemSource(
   bot: InboxSourceBot,
   item: Pick<BotItem, 'chat'>,
-  level: InboxSourceLevel
+  lookup: InboxBotSourceLookup
 ): FeedSource {
-  return level === 'agent'
-    ? {
-        key: sessionSourceKey(item.chat.id),
-        label: (item.chat.kind === 'home' ? null : item.chat.title) || bot.name,
-        bot
-      }
-    : botSource(bot)
+  if (lookup.level !== 'agent') {
+    return botSource(bot)
+  }
+  const chat = lookup.chat(item.chat.id)
+  const label =
+    item.chat.kind === 'home'
+      ? bot.name
+      : item.chat.title || chat?.name || unnamedChatLabel(bot.name, chat, lookup.startLabel)
+  return { key: sessionSourceKey(item.chat.id), label, bot }
 }
 
 /** Board entries as feed items, in the order given. */
@@ -140,7 +167,7 @@ export function buildBoardFeedItems(
 export function buildAllFeedItems(
   boardItems: readonly BoardFeedItem[],
   botEntries: readonly BotNeedsYouEntry[],
-  level: InboxSourceLevel
+  lookup: InboxBotSourceLookup
 ): FeedItem[] {
   const items: FeedItem[] = [...boardItems]
   for (const { bot, items: botItems } of botEntries) {
@@ -148,7 +175,7 @@ export function buildAllFeedItems(
       items.push({
         kind: 'bot',
         key: `bot:${bot.hostId}:${bot.id}:${item.uid}`,
-        source: botItemSource(bot, item, level),
+        source: botItemSource(bot, item, lookup),
         label: bot.name,
         bot,
         item,
@@ -161,29 +188,17 @@ export function buildAllFeedItems(
 
 export type InboxSourceCount = { source: FeedSource; count: number }
 
-/**
- * Each source in the order it first appears in `counted`, then those only in `listed` at 0. Agent sessions
- * of the same kind (a bot's, or a workspace's) that share a label get their workspace after it.
- */
-export function inboxSourceCounts(
-  counted: readonly FeedItem[],
-  listed: readonly FeedItem[] = []
-): InboxSourceCount[] {
-  const counts = new Map<string, InboxSourceCount & { place: string }>()
-  const add = (item: FeedItem, step: number): void => {
-    const held = counts.get(item.source.key)
-    if (held) {
-      held.count += step
-    } else {
-      counts.set(item.source.key, { source: item.source, count: step, place: item.label })
-    }
-  }
-  counted.forEach((item) => add(item, 1))
-  listed.forEach((item) => add(item, 0))
-  const all = [...counts.values()]
-  // Only Agent-level sources are sessions; a bot avatar already tells a bot's from a workspace's.
-  const sameKindLabel = ({ key, label, bot }: FeedSource): string | null =>
-    key.startsWith('session:') ? `${bot ? 'bot' : 'workspace'}\n${label}` : null
+type CountedSource = InboxSourceCount & { place: string; firstAt: number }
+
+// Only Agent-level sources are sessions; a bot avatar already tells a bot's from a workspace's.
+const sameKindLabel = ({ key, label, bot }: FeedSource): string | null =>
+  key.startsWith('session:') ? `${bot ? 'bot' : 'workspace'}\n${label}` : null
+
+/** Sessions of one kind that share a label get `suffix` after it, where it adds something. */
+function tellApart(
+  all: readonly CountedSource[],
+  suffix: (held: CountedSource) => string | null
+): CountedSource[] {
   const seen = new Set<string>()
   const shared = new Set<string>()
   for (const { source } of all) {
@@ -192,16 +207,47 @@ export function inboxSourceCounts(
       ;(seen.has(label) ? shared : seen).add(label)
     }
   }
-  return all.map(({ source, count, place }) => {
-    const label = sameKindLabel(source)
-    return {
-      count,
-      source:
-        label !== null && shared.has(label) && place !== source.label
-          ? { ...source, label: `${source.label} · ${place}` }
-          : source
-    }
+  return all.map((held) => {
+    const label = sameKindLabel(held.source)
+    const extra = label !== null && shared.has(label) ? suffix(held) : null
+    return extra
+      ? { ...held, source: { ...held.source, label: `${held.source.label} · ${extra}` } }
+      : held
   })
+}
+
+/**
+ * Each source in the order it first appears in `counted`, then those only in `listed` at 0. Agent sessions
+ * of the same kind (a bot's, or a workspace's) that share a label get their workspace after it, and any
+ * still alike when each first wrote, by `startLabel`.
+ */
+export function inboxSourceCounts(
+  counted: readonly FeedItem[],
+  listed: readonly FeedItem[] = [],
+  startLabel?: (at: number) => string
+): InboxSourceCount[] {
+  const counts = new Map<string, CountedSource>()
+  const add = (item: FeedItem, step: number): void => {
+    const held = counts.get(item.source.key)
+    if (held) {
+      held.count += step
+      held.firstAt = Math.min(held.firstAt, item.sortAt)
+    } else {
+      counts.set(item.source.key, {
+        source: item.source,
+        count: step,
+        place: item.label,
+        firstAt: item.sortAt
+      })
+    }
+  }
+  counted.forEach((item) => add(item, 1))
+  listed.forEach((item) => add(item, 0))
+  const placed = tellApart([...counts.values()], ({ source, place }) =>
+    place !== source.label ? place : null
+  )
+  const apart = startLabel ? tellApart(placed, ({ firstAt }) => startLabel(firstAt)) : placed
+  return apart.map(({ source, count }) => ({ source, count }))
 }
 
 /** What the Inbox shows of a feed and its archive while `hidden` source keys are left out. */
@@ -218,11 +264,12 @@ export type InboxFeedContent = {
 export function inboxFeedContent(
   items: readonly FeedItem[],
   archive: readonly BoardFeedItem[],
-  hidden: ReadonlySet<string>
+  hidden: ReadonlySet<string>,
+  startLabel?: (at: number) => string
 ): InboxFeedContent {
   const shown = (item: FeedItem): boolean => !hidden.has(item.source.key)
   return {
-    sources: inboxSourceCounts(items, archive),
+    sources: inboxSourceCounts(items, archive, startLabel),
     hidden,
     items: items.filter(shown),
     archive: archive.filter(shown),

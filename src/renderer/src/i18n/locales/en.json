@@ -34035,7 +34035,7 @@
       "agent": "Agent",
       "show": "Show",
       "noSources": "Nothing to filter yet.",
-      "absent": "Hidden, not in the Inbox now",
+      "hidden": "Hidden",
       "deleteAll_one": "Delete {{count}}",
       "deleteAll_other": "Delete all {{count}}",
       "deleteAllFrom_one": "Delete {{count}} from {{source}}",

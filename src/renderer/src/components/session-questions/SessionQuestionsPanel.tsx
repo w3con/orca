@@ -1,11 +1,9 @@
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { Bot } from '../../../../shared/bot-types'
-import { Button } from '@/components/ui/button'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   SESSION_BOARD_ARCHIVE_LIMIT_MAX,
@@ -21,7 +19,9 @@ import { SessionNoteCard } from './SessionNoteCard'
 import { SessionQuestionCard } from './SessionQuestionCard'
 import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
 import { InboxSourceChips, useSelectedSource } from './InboxSourceChips'
-import { InboxSourceFilterMenu } from './InboxSourceFilterMenu'
+import { InboxSourceFilterMenu, inboxFilterRows } from './InboxSourceFilterMenu'
+import { InboxPageHeader } from './InboxPageHeader'
+import { useInboxArchiveDelete } from './use-inbox-archive-delete'
 import { selectInboxSourceKeyLabel } from './inbox-source-label'
 import { deleteArchivedEntries } from './session-board-owner-calls'
 import { cachedAnswer, keepAnswer, placeInputs } from './inbox-cached-selectors'
@@ -31,7 +31,7 @@ import type { FeedItem, FeedSource, InboxFeedContent } from './all-owner-feed-it
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const ARCHIVE_PAGE = 200
 
-/** Pure Inbox feed layout: the filter, source chips, the merged list and the way to its archive. For fixtures, pass synthetic content. */
+/** Pure Inbox feed layout: the header with the filter, source chips and the merged list. For fixtures, pass synthetic content. */
 export function InboxFeedView({
   content,
   level,
@@ -40,7 +40,8 @@ export function InboxFeedView({
   onSettleBoard,
   onLevelChange,
   onSourceShownChange,
-  onOpenArchive
+  onOpenArchive,
+  onDelete
 }: {
   content: InboxFeedContent
   level: InboxSourceLevel
@@ -50,10 +51,15 @@ export function InboxFeedView({
   onLevelChange: (level: InboxSourceLevel) => void
   onSourceShownChange: (sourceKey: string, shown: boolean) => void
   onOpenArchive: () => void
+  /** Deletes the Inbox entries only; resolves true once they are gone. */
+  onDelete: (ids: readonly string[]) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  const { items, archive, sources, hidden } = content
-  const chips = sources.filter(({ source, count }) => count > 0 && !hidden.has(source.key))
+  const { items, archive, archiveAll, sources, hidden } = content
+  const { gone, remove, idsOf } = useInboxArchiveDelete(archiveAll, onDelete)
+  const archived = archive.filter((item) => !gone.has(item.entry.id)).length
+  const rows = inboxFilterRows(sources, sources, hidden, absent)
+  const chips = rows.shown
   const [selected, setSelected] = useSelectedSource(chips)
   const hidesWaiting = sources.some(({ source, count }) => count > 0 && hidden.has(source.key))
   const filtered = selected ? items.filter((item) => item.source.key === selected) : items
@@ -83,24 +89,26 @@ export function InboxFeedView({
 
   return (
     <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-3">
-      <div className="flex items-center gap-1">
-        <div className="min-w-0 flex-1">
-          <InboxSourceChips
-            chips={chips}
-            total={items.length}
-            selected={selected}
-            onSelect={setSelected}
-          />
-        </div>
+      <InboxPageHeader
+        page="feed"
+        archiveCount={archived > 0 ? `${archived}${archiveTruncated ? '+' : ''}` : undefined}
+        onOpenArchive={onOpenArchive}
+      >
         <InboxSourceFilterMenu
           level={level}
-          sources={sources}
-          hidden={hidden}
-          absent={absent}
+          shown={rows.shown}
+          hidden={rows.hidden}
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
+          archive={{ idsOf, onDelete: remove }}
         />
-      </div>
+      </InboxPageHeader>
+      <InboxSourceChips
+        chips={chips}
+        total={items.length}
+        selected={selected}
+        onSelect={setSelected}
+      />
       {filtered.length > 0 ? (
         <SessionBoardList>{filtered.map(renderItem)}</SessionBoardList>
       ) : (
@@ -110,13 +118,6 @@ export function InboxFeedView({
             : t('sessionQuestions.allEmpty', 'Nothing is waiting for you across your workspaces.')}
         </p>
       )}
-      {archive.length > 0 || archiveTruncated ? (
-        <Button variant="ghost-muted" size="xs" className="self-center" onClick={onOpenArchive}>
-          {t('sessionQuestions.archive', 'Archive')}
-          <span className="tabular-nums">{`${archive.length}${archiveTruncated ? '+' : ''}`}</span>
-          <ChevronRight />
-        </Button>
-      ) : null}
     </div>
   )
 }
@@ -163,6 +164,16 @@ export default function SessionQuestionsPanel(): React.JSX.Element | null {
   const onLevelChange = (level: InboxSourceLevel): void => setFilter({ ...filter, level })
   const onSourceShownChange = (key: string, shown: boolean): void =>
     setFilter(withInboxSourceShown(filter, key, shown))
+  const onDelete = (ids: readonly string[]): Promise<boolean> =>
+    deleteArchivedEntries(LOCAL_TARGET, ids).then(
+      () => true,
+      (error: unknown) => {
+        toast.error(t('sessionQuestions.archiveDeleteFailed', 'Could not delete from the Inbox.'), {
+          description: error instanceof Error ? error.message : String(error)
+        })
+        return false
+      }
+    )
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {page === 'archive' ? (
@@ -184,20 +195,7 @@ export default function SessionQuestionsPanel(): React.JSX.Element | null {
             setPage('feed')
             setArchiveLimit(ARCHIVE_PAGE)
           }}
-          onDelete={(ids) =>
-            deleteArchivedEntries(LOCAL_TARGET, ids).then(
-              () => true,
-              (error: unknown) => {
-                toast.error(
-                  t('sessionQuestions.archiveDeleteFailed', 'Could not delete from the Inbox.'),
-                  {
-                    description: error instanceof Error ? error.message : String(error)
-                  }
-                )
-                return false
-              }
-            )
-          }
+          onDelete={onDelete}
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
         />
@@ -211,6 +209,7 @@ export default function SessionQuestionsPanel(): React.JSX.Element | null {
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
           onOpenArchive={() => setPage('archive')}
+          onDelete={onDelete}
         />
       )}
     </div>

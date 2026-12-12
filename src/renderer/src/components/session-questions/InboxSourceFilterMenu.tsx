@@ -24,31 +24,55 @@ import { InboxSourceDeleteConfirm, InboxSourceTrashSlot } from './InboxSourceDel
 
 const keepOpen = (event: Event): void => event.preventDefault()
 
-/** On the archive page: each source's archived entries, and how to delete them. */
+/** Each source's archived entries, and how to delete them. */
 export type InboxSourceArchiveDelete = {
   idsOf: (sourceKey: string) => readonly string[]
   onDelete: (ids: readonly string[]) => void
 }
 
-/** The Inbox's filter: the level sources group at, then which of them show. */
+/**
+ * The menu's rows for a page: sources with something on it, checked, and every hidden source, so it can
+ * be shown again, with what it has on the page. `page` counts this page; `sources` names every source.
+ */
+export function inboxFilterRows(
+  page: readonly InboxSourceCount[],
+  sources: readonly InboxSourceCount[],
+  hidden: ReadonlySet<string>,
+  absent: readonly FeedSource[]
+): { shown: InboxSourceCount[]; hidden: InboxSourceCount[] } {
+  const counts = new Map(page.map(({ source, count }) => [source.key, count]))
+  return {
+    shown: page.filter(({ source, count }) => count > 0 && !hidden.has(source.key)),
+    hidden: [
+      ...sources
+        .filter(({ source }) => hidden.has(source.key))
+        .map(({ source }) => ({ source, count: counts.get(source.key) ?? 0 })),
+      ...absent.map((source) => ({ source, count: 0 }))
+    ]
+  }
+}
+
+// Alphabetical, so rows hold still while the feed reorders behind the open menu.
+const byLabel = (rows: readonly InboxSourceCount[]): InboxSourceCount[] =>
+  rows.toSorted((a, b) => a.source.label.localeCompare(b.source.label))
+
+/** The Inbox's filter: the level sources group at, which of them show, and deleting a source's archive. */
 export function InboxSourceFilterMenu({
   level,
-  sources,
+  shown,
   hidden,
-  absent,
   onLevelChange,
   onSourceShownChange,
   archive
 }: {
   level: InboxSourceLevel
-  sources: readonly InboxSourceCount[]
-  hidden: ReadonlySet<string>
-  /** Hidden sources with nothing in the Inbox now, so they can be shown again. */
-  absent: readonly FeedSource[]
+  /** Sources shown, with what each has on the page. */
+  shown: readonly InboxSourceCount[]
+  /** Sources hidden, with what each has on the page. */
+  hidden: readonly InboxSourceCount[]
   onLevelChange: (level: InboxSourceLevel) => void
   onSourceShownChange: (sourceKey: string, shown: boolean) => void
-  /** Rows count the archive instead, and each can delete its source's. */
-  archive?: InboxSourceArchiveDelete
+  archive: InboxSourceArchiveDelete
 }): React.JSX.Element {
   const t = useTranslate()
   const levelLabels: Record<InboxSourceLevel, string> = {
@@ -57,17 +81,64 @@ export function InboxSourceFilterMenu({
     workspace: t('sessionQuestions.filter.workspace', 'Workspace'),
     agent: t('sessionQuestions.filter.agent', 'Agent')
   }
-  const hiding = hidden.size > 0
+  const hiding = hidden.length > 0
   const label = hiding
     ? t('sessionQuestions.filter.labelHiding', 'Filter sources, some hidden')
     : t('sessionQuestions.filter.label', 'Filter sources')
-  // Alphabetical, so rows hold still while the feed reorders behind the open menu.
-  const rows = sources.toSorted((a, b) => a.source.label.localeCompare(b.source.label))
   // Ids as the confirm opened: entries arriving meanwhile are not deleted unseen.
   const [confirm, setConfirm] = useState<{ key: string; ids: readonly string[] } | null>(null)
   const pendingOf = (key: string): readonly string[] => {
-    const current = new Set(archive?.idsOf(key))
+    const current = new Set(archive.idsOf(key))
     return confirm?.key === key ? confirm.ids.filter((id) => current.has(id)) : []
+  }
+  const row = ({ source, count }: InboxSourceCount, checked: boolean): React.JSX.Element => {
+    const ids = archive.idsOf(source.key)
+    const pending = pendingOf(source.key)
+    if (pending.length > 0) {
+      return (
+        <InboxSourceDeleteConfirm
+          key={source.key}
+          source={source}
+          count={pending.length}
+          onDelete={() => {
+            setConfirm(null)
+            archive.onDelete(pending)
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )
+    }
+    const ask = (): void => setConfirm({ key: source.key, ids })
+    return (
+      <DropdownMenuCheckboxItem
+        key={source.key}
+        className="group/row"
+        checked={checked}
+        onSelect={keepOpen}
+        onCheckedChange={(next) => onSourceShownChange(source.key, next === true)}
+        aria-keyshortcuts={ids.length > 0 ? 'Delete' : undefined}
+        onKeyDown={(event) => {
+          if (ids.length > 0 && ['Delete', 'Backspace'].includes(event.key)) {
+            event.preventDefault()
+            ask()
+          }
+        }}
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <InboxSourceFace source={source} />
+        </span>
+        {ids.length > 0 ? (
+          <InboxSourceTrashSlot
+            source={source}
+            count={count}
+            deleteCount={ids.length}
+            onAsk={ask}
+          />
+        ) : count > 0 ? (
+          <InboxSourceCountSlot count={count} />
+        ) : null}
+      </DropdownMenuCheckboxItem>
+    )
   }
   return (
     <DropdownMenu onOpenChange={() => setConfirm(null)}>
@@ -118,73 +189,18 @@ export function InboxSourceFilterMenu({
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>{t('sessionQuestions.filter.show', 'Show')}</DropdownMenuLabel>
-        {rows.length === 0 && absent.length > 0 ? null : rows.length > 0 ? (
-          rows.map(({ source, count }) => {
-            const ids = archive?.idsOf(source.key) ?? []
-            const pending = pendingOf(source.key)
-            if (archive && pending.length > 0) {
-              return (
-                <InboxSourceDeleteConfirm
-                  key={source.key}
-                  source={source}
-                  count={pending.length}
-                  onDelete={() => {
-                    setConfirm(null)
-                    archive.onDelete(pending)
-                  }}
-                  onCancel={() => setConfirm(null)}
-                />
-              )
-            }
-            const ask = (): void => setConfirm({ key: source.key, ids })
-            const shownCount = archive ? ids.length : count
-            return (
-              <DropdownMenuCheckboxItem
-                key={source.key}
-                className="group/row"
-                checked={!hidden.has(source.key)}
-                onSelect={keepOpen}
-                onCheckedChange={(checked) => onSourceShownChange(source.key, checked === true)}
-                aria-keyshortcuts={archive && ids.length > 0 ? 'Delete' : undefined}
-                onKeyDown={(event) => {
-                  if (archive && ids.length > 0 && ['Delete', 'Backspace'].includes(event.key)) {
-                    event.preventDefault()
-                    ask()
-                  }
-                }}
-              >
-                <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <InboxSourceFace source={source} />
-                </span>
-                {archive && ids.length > 0 ? (
-                  <InboxSourceTrashSlot source={source} count={ids.length} onAsk={ask} />
-                ) : shownCount > 0 ? (
-                  <InboxSourceCountSlot count={shownCount} />
-                ) : null}
-              </DropdownMenuCheckboxItem>
-            )
-          })
-        ) : (
+        {shown.length > 0 ? (
+          byLabel(shown).map((entry) => row(entry, true))
+        ) : hiding ? null : (
           <p className="px-2 py-1.5 text-xs text-muted-foreground">
             {t('sessionQuestions.filter.noSources', 'Nothing to filter yet.')}
           </p>
         )}
-        {absent.length > 0 ? (
+        {hiding ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>
-              {t('sessionQuestions.filter.absent', 'Hidden, not in the Inbox now')}
-            </DropdownMenuLabel>
-            {absent.map((source) => (
-              <DropdownMenuCheckboxItem
-                key={source.key}
-                checked={false}
-                onSelect={keepOpen}
-                onCheckedChange={() => onSourceShownChange(source.key, true)}
-              >
-                <span className="min-w-0 flex-1 truncate">{source.label}</span>
-              </DropdownMenuCheckboxItem>
-            ))}
+            <DropdownMenuLabel>{t('sessionQuestions.filter.hidden', 'Hidden')}</DropdownMenuLabel>
+            {byLabel(hidden).map((entry) => row(entry, false))}
           </>
         ) : null}
       </DropdownMenuContent>

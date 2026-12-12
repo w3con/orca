@@ -14,21 +14,25 @@ const NAME_MARK = '\u0000'
 export function InboxSourceTrashSlot({
   source,
   count,
+  deleteCount,
   onAsk
 }: {
   source: FeedSource
+  /** What the row counts at rest, none when 0. */
   count: number
+  /** The source's archived entries, the ones the trash deletes. */
+  deleteCount: number
   onAsk: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const label = t('sessionQuestions.filter.deleteAll', 'Delete all {{count}}', {
-    count,
+    count: deleteCount,
     defaultValue_one: 'Delete {{count}}'
   })
   return (
     <span className="relative grid min-w-6 place-items-center">
       <span className="text-xs tabular-nums text-muted-foreground group-hover/row:opacity-0 group-focus/row:opacity-0">
-        {count}
+        {count > 0 ? count : null}
       </span>
       <Tooltip>
         <TooltipTrigger asChild>
@@ -39,7 +43,11 @@ export function InboxSourceTrashSlot({
             aria-label={t(
               'sessionQuestions.filter.deleteAllFrom',
               'Delete all {{count}} from {{source}}',
-              { count, source: source.label, defaultValue_one: 'Delete {{count}} from {{source}}' }
+              {
+                count: deleteCount,
+                source: source.label,
+                defaultValue_one: 'Delete {{count}} from {{source}}'
+              }
             )}
             onPointerDown={stop}
             onPointerUp={stop}

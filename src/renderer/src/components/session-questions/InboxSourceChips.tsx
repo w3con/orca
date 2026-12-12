@@ -12,7 +12,7 @@ export function useSelectedSource(
   chips: readonly InboxSourceCount[]
 ): [string | null, (key: string | null) => void] {
   const [selected, setSelected] = useState<string | null>(null)
-  const valid = chips.length > 1 && chips.some(({ source }) => source.key === selected)
+  const valid = chips.some(({ source }) => source.key === selected)
   if (selected !== null && !valid) {
     setSelected(null)
   }
@@ -31,7 +31,7 @@ export function InboxSourceCountSlot({ count }: { count: number }): React.JSX.El
   )
 }
 
-/** All, then one chip per source with something in it, in one row that scrolls sideways; none while there is one source or none. */
+/** All, then one chip per source with something in it, in one row that scrolls sideways; none while the page is empty. */
 export function InboxSourceChips({
   chips,
   total,
@@ -55,7 +55,7 @@ export function InboxSourceChips({
     observer.observe(row)
     return () => observer.disconnect()
   })
-  if (chips.length < 2) {
+  if (chips.length === 0) {
     return null
   }
   return (

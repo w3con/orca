@@ -24,13 +24,11 @@ import {
   type SessionBoardEntry
 } from '../../../../../shared/session-board/session-board-entry'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { createCanonicalOrcaSessionResolver } from '../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../core'
 import { ownerOnly } from '../bots-caller-gates'
 import { askerOf } from './session-question-asker'
 import { answerQuestionAndMailAsker } from './session-question-answer-delivery'
+import { sessionBoardChatsOf } from './session-board-chats'
 
 const OWNER_ONLY = 'Only your owner answers questions and reads notes, in Orca.'
 const ANY_WORKSPACE = { worktreeId: null, paneKey: null, orcaSessionId: null }
@@ -42,49 +40,6 @@ function changed(context: RpcContext, entry: SessionBoardEntry): SessionBoardEnt
     orcaSessionId: entry.orcaSessionId
   })
   return entry
-}
-
-// One chat-host start per runtime for chat roots; a failed start is retried on the next read.
-const hostStartsForRoots = new WeakMap<object, Promise<void>>()
-
-/** Sessions /clear replaced, mapped to their chat's first session; read again once the chat host is up. */
-function chatRootsOf(
-  context: RpcContext,
-  entries: readonly SessionBoardEntry[]
-): Record<string, string> {
-  const sessions = new Set(
-    entries.flatMap(({ orcaSessionId }) =>
-      orcaSessionId && isOrcaSessionId(orcaSessionId) ? [orcaSessionId] : []
-    )
-  )
-  const roots: Record<string, string> = {}
-  if (sessions.size === 0) {
-    return roots
-  }
-  const records = readAgentSessionRecordStore()
-  if (!records) {
-    const { runtime } = context
-    if (!hostStartsForRoots.has(runtime)) {
-      hostStartsForRoots.set(
-        runtime,
-        runtime.ensureStructuredAgentSessionHost().then(
-          () => runtime.notifySessionBoardChanged(ANY_WORKSPACE),
-          () => {
-            hostStartsForRoots.delete(runtime)
-          }
-        )
-      )
-    }
-    return roots
-  }
-  const rootOf = createCanonicalOrcaSessionResolver(records)
-  for (const session of sessions) {
-    const chatRoot = rootOf(session)
-    if (chatRoot !== session) {
-      roots[session] = chatRoot
-    }
-  }
-  return roots
 }
 
 /** An update that names nothing is a mistake, not a quiet no-op. */
@@ -262,7 +217,7 @@ export const SESSION_QUESTION_METHODS = [
       const list = context.runtime
         .getOrchestrationDb()
         .listSessionBoardForOwner(params, params.archiveLimit ?? SESSION_BOARD_ARCHIVE_LIMIT)
-      return { ...list, chatRoots: chatRootsOf(context, [...list.feed, ...list.archive]) }
+      return { ...list, ...sessionBoardChatsOf(context, [...list.feed, ...list.archive]) }
     }
   }),
   defineMethod({

@@ -95,7 +95,12 @@ export type SessionBoardOwnerList = {
   /** A chat's first session for each `orcaSessionId` a /clear moved past it, so the Inbox groups a chat
    *  under one id. Absent from older hosts. */
   chatRoots?: Record<string, string>
+  /** Each chat's name and start, keyed by its first session. Absent from older hosts. */
+  chats?: Record<string, SessionBoardChat>
 }
+
+/** A chat as the Inbox names it: its conversation name, or null when it has none, and when it started. */
+export type SessionBoardChat = { name: string | null; startedAt: number }
 
 /** What `board.owner.count` answers with: what waits for the owner, in one workspace or all. */
 export type SessionBoardCount = { openQuestions: number; unreadNotes: number }

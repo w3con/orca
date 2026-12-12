@@ -3,11 +3,13 @@ import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import {
   QUESTION_DISMISSED_NOTE,
+  type SessionBoardChat,
   type SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
 import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { InboxPlace, InboxSourceLookup } from './all-owner-feed-items'
+import { inboxStartLabel } from './inbox-source-label'
 
 // "Platform" groups the App repo (main and one linked worktree) and the API repo; Docs is an ungrouped folder.
 const WS_A = 'wt-a:/work/app'
@@ -209,6 +211,12 @@ const SESSION_NAMES: Record<string, string> = {
 }
 // The CoS home chat after a /clear: its board question names the new session, its items the chat.
 const CHAT_ROOTS: Record<string, string> = { 'chat-cos-2': 'chat-cos' }
+// The CoS bot's other chats, as the host names them: one by its name, two unnamed by their start.
+const CHATS: Record<string, SessionBoardChat> = {
+  'chat-cos-review': { name: 'Review the API docs', startedAt: minutes(-300) },
+  'chat-cos-import': { name: null, startedAt: minutes(-1500) },
+  'chat-cos-notes': { name: null, startedAt: minutes(-95) }
+}
 // A project hidden while it held something, since removed from Orca.
 export const GONE = { key: 'repo:gone', label: 'Old prototype' }
 
@@ -218,6 +226,8 @@ export const lookupAt = (level: InboxSourceLevel): InboxSourceLookup => ({
   homeBot: (id) => (id === WS_COS ? fixtureCos : null),
   sessionName: (entry) => SESSION_NAMES[entry.id] ?? null,
   chatRoot: (sessionId) => CHAT_ROOTS[sessionId] ?? sessionId,
+  chat: (chatRoot) => CHATS[chatRoot] ?? null,
+  startLabel: inboxStartLabel,
   noWorkspaceLabel: 'No workspace'
 })
 
@@ -269,3 +279,33 @@ export const feedEntries: SessionBoardEntry[] = [
     createdAt: minutes(-8)
   }
 ]
+
+const cosChatEntry = (
+  from: SessionBoardEntry,
+  id: string,
+  orcaSessionId: string,
+  title: string,
+  at: number
+): SessionBoardEntry => ({
+  ...from,
+  id,
+  worktreeId: WS_COS,
+  orcaSessionId,
+  title,
+  body: '',
+  createdAt: minutes(at)
+})
+
+// Several chats of one bot, each its own source at the Agent level.
+export const botChatEntries: SessionBoardEntry[] = [
+  cosChatEntry(base, 'question-cos-review', 'chat-cos-review', 'Link the new docs?', -15),
+  cosChatEntry(note, 'note-cos-import', 'chat-cos-import', 'The import finished overnight', -25),
+  cosChatEntry(note, 'note-cos-notes', 'chat-cos-notes', 'Release notes drafted', -35)
+]
+
+export const botChatItem = makeTestBotItem(78, {
+  status: 'needs_you',
+  lastActivityAt: minutes(-3),
+  chat: { id: 'chat-cos-plan', kind: 'chat', title: 'Quarterly plan' },
+  question: { eventId: 'ev-78', text: 'Keep the hiring line in the plan?', decisions: [] }
+})
