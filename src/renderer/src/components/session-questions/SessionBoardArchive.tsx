@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { ChevronLeft } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
@@ -10,9 +8,23 @@ import {
   type InboxSourceCount
 } from './all-owner-feed-items'
 import { InboxSourceChips, useSelectedSource } from './InboxSourceChips'
-import { InboxSourceFilterMenu } from './InboxSourceFilterMenu'
+import { InboxSourceFilterMenu, inboxFilterRows } from './InboxSourceFilterMenu'
+import { InboxPageHeader } from './InboxPageHeader'
 import { SessionBoardArchiveCard } from './SessionBoardArchiveCard'
 import { SessionBoardList } from './SessionBoardList'
+import { useInboxArchiveDelete } from './use-inbox-archive-delete'
+
+/** Counts of `items` by source, named as the feed names them, so a source reads the same on both pages. */
+function countsNamedAs(
+  items: readonly BoardFeedItem[],
+  sources: readonly InboxSourceCount[]
+): InboxSourceCount[] {
+  const named = new Map(sources.map(({ source }) => [source.key, source]))
+  return inboxSourceCounts(items).map(({ source, count }) => ({
+    source: named.get(source.key) ?? source,
+    count
+  }))
+}
 
 /** The Inbox's archive page: what the owner dealt with, or an agent took back, newest first, by source. */
 export function InboxArchiveView({
@@ -48,47 +60,33 @@ export function InboxArchiveView({
   onSourceShownChange: (sourceKey: string, shown: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set())
-  // Deleted ids stay hidden until the re-read without them lands.
-  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  const { deleting, gone, remove, idsOf } = useInboxArchiveDelete(archiveAll, onDelete)
   const kept = gone.size > 0 ? archive.filter((item) => !gone.has(item.entry.id)) : archive
-  const chips = inboxSourceCounts(kept)
+  const rows = inboxFilterRows(
+    countsNamedAs(
+      archiveAll.filter((item) => !gone.has(item.entry.id)),
+      sources
+    ),
+    sources,
+    hidden,
+    absent
+  )
+  const chips = rows.shown
   const [selected, setSelected] = useSelectedSource(chips)
   const shown = selected ? kept.filter((item) => item.source.key === selected) : kept
-  const remove = (ids: readonly string[]): void => {
-    setDeleting((held) => new Set([...held, ...ids]))
-    void onDelete(ids).then((deleted) => {
-      if (deleted) {
-        setGone((held) => new Set([...held, ...ids]))
-      }
-      setDeleting((held) => new Set([...held].filter((id) => !ids.includes(id))))
-    })
-  }
-  const idsOf = (sourceKey: string): readonly string[] =>
-    archiveAll
-      .filter((item) => item.source.key === sourceKey && !gone.has(item.entry.id))
-      .map((item) => item.entry.id)
 
   return (
     <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-3">
-      <div className="flex items-center gap-1">
-        <Button variant="ghost" size="sm" className="-ml-1" onClick={onBack}>
-          <ChevronLeft />
-          {t('sessionQuestions.backToInbox', 'Inbox')}
-        </Button>
-        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-          {t('sessionQuestions.archive', 'Archive')}
-        </span>
+      <InboxPageHeader page="archive" onBack={onBack}>
         <InboxSourceFilterMenu
           level={level}
-          sources={sources}
-          hidden={hidden}
-          absent={absent}
+          shown={rows.shown}
+          hidden={rows.hidden}
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
           archive={{ idsOf, onDelete: remove }}
         />
-      </div>
+      </InboxPageHeader>
       <InboxSourceChips
         chips={chips}
         total={kept.length}

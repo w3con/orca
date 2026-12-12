@@ -4,6 +4,7 @@ import { onSessionBoardChanged } from '@/lib/session-board-changed-window-event'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
+  SessionBoardChat,
   SessionBoardEntry,
   SessionBoardOwnerList
 } from '../../../../shared/session-board/session-board-entry'
@@ -19,6 +20,8 @@ export type AllWorkspacesBoard = {
   archiveTruncated: boolean
   /** A chat's first session for each session a /clear moved past it. */
   chatRoots: Readonly<Record<string, string>>
+  /** Each chat's name and start, by its first session. */
+  chats: Readonly<Record<string, SessionBoardChat>>
   /** Moves an entry the owner just dealt with into the archive, ahead of the next read. */
   settle: (entry: SessionBoardEntry) => void
 }
@@ -26,6 +29,7 @@ export type AllWorkspacesBoard = {
 type Read = { loaded: boolean; list: SessionBoardOwnerList }
 
 const NO_ROOTS: Readonly<Record<string, string>> = {}
+const NO_CHATS: Readonly<Record<string, SessionBoardChat>> = {}
 
 const NOT_READ: Read = {
   loaded: false,
@@ -100,6 +104,7 @@ export function useAllWorkspacesBoard(enabled: boolean, archiveLimit: number): A
     archive: read.list.archive,
     archiveTruncated: read.list.archiveTruncated,
     chatRoots: read.list.chatRoots ?? NO_ROOTS,
+    chats: read.list.chats ?? NO_CHATS,
     settle
   }
 }

@@ -11,7 +11,7 @@ import {
   hiddenInboxSources,
   type InboxSourceLevel
 } from '../../../../shared/session-board/inbox-source-filter'
-import { selectInboxPlace, selectInboxSessionName } from './inbox-source-label'
+import { inboxStartLabel, selectInboxPlace, selectInboxSessionName } from './inbox-source-label'
 import { cachedAnswer, keepAnswer, placeInputs } from './inbox-cached-selectors'
 import { useAllWorkspacesBoard } from './use-all-workspaces-board'
 import { useBotNeedsYouItems } from './use-bot-needs-you-items'
@@ -116,6 +116,8 @@ export function useInboxFeed({
     homeBot,
     sessionName: (entry: SessionBoardEntry) => names.get(entry.id) ?? null,
     chatRoot: (sessionId: string) => board.chatRoots[sessionId] ?? sessionId,
+    chat: (chatRoot: string) => board.chats[chatRoot] ?? null,
+    startLabel: inboxStartLabel,
     noWorkspaceLabel: t('sessionQuestions.noWorkspace', 'No workspace')
   }
   const placed = (entry: SessionBoardEntry): boolean =>
@@ -126,11 +128,11 @@ export function useInboxFeed({
   const items = buildAllFeedItems(
     buildBoardFeedItems(board.entries.filter(placed), lookup),
     botEntries,
-    filter.level
+    lookup
   )
   const archive = buildBoardFeedItems(board.archive.filter(placed), lookup)
   return {
-    ...inboxFeedContent(items, archive, hiddenInboxSources(filter)),
+    ...inboxFeedContent(items, archive, hiddenInboxSources(filter), inboxStartLabel),
     loaded: board.loaded,
     level: filter.level,
     archiveTruncated: board.archiveTruncated,

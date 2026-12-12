@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { getIntlLocale } from '@/i18n/i18n'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   hiddenInboxSources,
@@ -154,4 +155,22 @@ export function selectInboxSessionName(
 ): string | null {
   const tabs = entry.worktreeId ? state.unifiedTabsByWorktree[entry.worktreeId] : undefined
   return tabs ? sessionTabTitle(tabs, entry) : null
+}
+
+const startFormats = new Map<string, Intl.DateTimeFormat>()
+
+/** When a chat started, short, such as "Nov 20, 3:56 PM": enough to tell one agent's chats apart. */
+export function inboxStartLabel(at: number): string {
+  const locale = getIntlLocale()
+  let format = startFormats.get(locale)
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    })
+    startFormats.set(locale, format)
+  }
+  return format.format(at)
 }

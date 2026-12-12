@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
+import type { BotItem } from '../../../../shared/bots/bot-items'
 import {
   DEFAULT_INBOX_SOURCE_FILTER,
   hiddenInboxSources,
@@ -12,9 +13,12 @@ import {
 import { InboxFeedView } from './SessionQuestionsPanel'
 import { InboxArchiveView } from './SessionBoardArchive'
 import { buildAllFeedItems, buildBoardFeedItems, inboxFeedContent } from './all-owner-feed-items'
+import { inboxStartLabel } from './inbox-source-label'
 import {
   app,
   archiveEntries,
+  botChatEntries,
+  botChatItem,
   botItem,
   docs,
   feedEntries,
@@ -64,13 +68,13 @@ const confirmSourceDelete = async (frame: HTMLElement): Promise<void> => {
 
 function Inbox({
   entries,
-  withBot,
+  bots,
   initial,
   truncated,
   page: initialPage
 }: {
   entries: SessionBoardEntry[]
-  withBot: boolean
+  bots: BotItem[]
   initial: InboxSourceFilter
   truncated: boolean
   page: 'feed' | 'archive'
@@ -80,13 +84,14 @@ function Inbox({
   const lookup = lookupAt(filter.level)
   const items = buildAllFeedItems(
     buildBoardFeedItems(entries, lookup),
-    withBot ? [{ bot: fixtureCos, items: [botItem] }] : [],
-    filter.level
+    bots.length > 0 ? [{ bot: fixtureCos, items: bots }] : [],
+    lookup
   )
   const content = inboxFeedContent(
     items,
     buildBoardFeedItems(archiveEntries, lookup),
-    hiddenInboxSources(filter)
+    hiddenInboxSources(filter),
+    inboxStartLabel
   )
   const absent = [...content.hidden].flatMap((key) => (key === GONE.key ? [GONE] : []))
   const onLevelChange = (level: InboxSourceLevel): void => setFilter({ ...filter, level })
@@ -120,6 +125,7 @@ function Inbox({
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
           onOpenArchive={() => setPage('archive')}
+          onDelete={() => Promise.resolve(false)}
         />
       )}
     </div>
@@ -130,19 +136,19 @@ function view(
   entries: SessionBoardEntry[],
   {
     withBot = false,
+    bots = withBot ? [botItem] : [],
     filter = DEFAULT_INBOX_SOURCE_FILTER,
     truncated = false,
     page = 'feed'
   }: {
     withBot?: boolean
+    bots?: BotItem[]
     filter?: InboxSourceFilter
     truncated?: boolean
     page?: 'feed' | 'archive'
   } = {}
 ): React.JSX.Element {
-  return (
-    <Inbox entries={entries} withBot={withBot} initial={filter} truncated={truncated} page={page} />
-  )
+  return <Inbox entries={entries} bots={bots} initial={filter} truncated={truncated} page={page} />
 }
 
 /** The default Project level: grouped and ungrouped projects, and CoS as one chip for its item and its home session. */
@@ -183,6 +189,30 @@ export const filterOpen = defineFixture({
       )
     }),
   interact: openFilter
+})
+
+/** The filter on the feed: open counts at rest, and a delete for each source's archive. */
+export const feedMenuConfirm = defineFixture({
+  width: 360,
+  render: () => view([...feedEntries, ...moreEntries('open')], { withBot: true }),
+  interact: confirmSourceDelete
+})
+
+/** Several chats of one bot at the Agent level: each by its name, or unnamed by its start. */
+export const agentLevelChats = defineFixture({
+  width: 360,
+  render: () =>
+    view([...botChatEntries, feedEntries[4]], {
+      bots: [botItem, botChatItem],
+      filter: { level: 'agent', hidden: [] }
+    }),
+  interact: openFilter
+})
+
+/** One source: All and its chip still show. */
+export const singleSource = defineFixture({
+  width: 360,
+  render: () => view([noReplies])
 })
 
 export const questionWithOptions = defineFixture({
