@@ -1,3 +1,4 @@
+import type { InboxArchiveSettings } from '../session-board/session-board-entry'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
@@ -125,7 +126,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
   } & WslDriveRuntimeAskSetting &
-  WslBridgeRemovalNoticeSetting & {
+  WslBridgeRemovalNoticeSetting &
+  InboxArchiveSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder

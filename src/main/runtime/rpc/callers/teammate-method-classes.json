@@ -740,6 +740,7 @@
     "bitbucket.disconnect",
     "bitbucket.status",
     "board.owner.count",
+    "board.owner.delete",
     "board.owner.list",
     "bots.access.decide",
     "bots.access.list",

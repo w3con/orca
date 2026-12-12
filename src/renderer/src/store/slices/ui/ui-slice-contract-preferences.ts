@@ -1,3 +1,4 @@
+import type { InboxSourceFilter } from '../../../../../shared/session-board/inbox-source-filter'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -277,4 +278,6 @@ export type UISlicePersistence = {
   setBrowserDevToolsDock: (layout: BrowserDevToolsDockLayout) => void
   browserExtensionSidePanelWidth: number
   setBrowserExtensionSidePanelWidth: (width: number) => void
+  inboxSourceFilter: InboxSourceFilter
+  setInboxSourceFilter: (filter: InboxSourceFilter) => void
 }

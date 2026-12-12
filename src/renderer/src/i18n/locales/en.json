@@ -25026,6 +25026,16 @@
       }
     },
     "settings": {
+      "orchestration": {
+        "inboxArchiveRetentionTitle": "Delete Inbox archive after",
+        "inboxArchiveRetentionDescription": "Answered questions and read notes leave the Inbox's archive after this long. Agents and their chats are not affected.",
+        "inboxArchiveRetentionKeywordInbox": "inbox",
+        "inboxArchiveRetentionKeywordArchive": "archive",
+        "inboxArchiveRetentionKeywordQuestions": "questions",
+        "inboxArchiveRetentionDays_one": "{{count}} day",
+        "inboxArchiveRetentionDays_other": "{{count}} days",
+        "inboxArchiveRetentionNever": "Never"
+      },
       "TerminalRendering": {
         "boldBrightTitle": "Bold text in bright colors",
         "boldBrightDescription": "Draw bold text in the bright variant of the eight base ANSI colors. Turn off to keep them in their normal colors."
@@ -34000,6 +34010,18 @@
     "noWorkspace": "No workspace",
     "archive": "Archive",
     "archiveTruncated": "Older entries are not shown.",
+    "archiveLink": "Archive ({{shown}})",
+    "archiveEmpty": "The archive is empty.",
+    "archiveShowOlder": "Show older",
+    "archiveDelete": "Delete from the Inbox",
+    "archiveDeleteShown": "Delete shown",
+    "archiveDeleteTitle_one": "Delete {{count}} archived entry?",
+    "archiveDeleteTitle_other": "Delete {{count}} archived entries?",
+    "archiveDeleteDescription": "They leave the Inbox for good. The agents and their chats keep everything.",
+    "archiveDeleteCancel": "Cancel",
+    "archiveDeleteConfirm": "Delete",
+    "archiveDeleteFailed": "Could not delete from the Inbox.",
+    "backToInbox": "Inbox",
     "archiveAnswer": "Answer:",
     "archiveDismissed": "Archived without an answer.",
     "archiveClosedWith": "Closed by the agent:",
@@ -34007,6 +34029,19 @@
     "archiveNoteTakenBack": "The agent took this note back.",
     "allSources": "All",
     "allEmpty": "Nothing is waiting for you across your workspaces.",
+    "shownEmpty": "Nothing is waiting in the sources shown.",
+    "filter": {
+      "label": "Filter sources",
+      "labelHiding": "Filter sources, some hidden",
+      "groupBy": "Group by",
+      "group": "Group",
+      "project": "Project",
+      "workspace": "Workspace",
+      "agent": "Agent",
+      "show": "Show",
+      "noSources": "Nothing to filter yet.",
+      "absent": "Hidden, not in the Inbox now"
+    },
     "botItem": {
       "answerSent": "Answer sent",
       "cancelUnanswered": "Cancel without answering",

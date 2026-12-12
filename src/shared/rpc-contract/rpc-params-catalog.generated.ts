@@ -913,6 +913,7 @@ import { ReferenceFind, ReferenceList } from './references/reference-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
 import {
   BoardOwnerCount,
+  BoardOwnerDelete,
   BoardOwnerList,
   NotesAdd,
   NotesList,
@@ -1428,6 +1429,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bitbucket.disconnect': null,
   'bitbucket.status': null,
   'board.owner.count': BoardOwnerCount,
+  'board.owner.delete': BoardOwnerDelete,
   'board.owner.list': BoardOwnerList,
   'botShare.provisionPhone': BotShareProvisionPhoneParams,
   'botShare.revokePhone': BotShareRevokePhoneParams,

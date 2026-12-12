@@ -1,3 +1,4 @@
+import type { InboxSourceFilter } from '../session-board/inbox-source-filter'
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
@@ -153,6 +154,8 @@ export type PersistedUIState = {
   sidebarBotsHeight?: number | null
   sidebarProjectsFirst?: boolean
   syncTaskStatusFromWorkspaceBoard?: boolean
+  /** Inbox sources: the level they group at and the ones hidden. */
+  inboxSourceFilter?: InboxSourceFilter
   /** Migrate reversed defaults once; never infer later user order from IDs/labels. */
   _workspaceStatusesDefaultOrderMigrated?: boolean
   /** One-shot repair flag for the exact default payload a short-lived build persisted in reverse workflow order. */

@@ -1,60 +1,61 @@
 import { useCallback, useState } from 'react'
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { selectInboxSourceLabel } from './inbox-source-label'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { Badge } from '@/components/ui/badge'
+import type { AppState } from '@/store/types'
+import type { Bot } from '../../../../shared/bot-types'
+import { Button } from '@/components/ui/button'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
-import { SessionBoardArchive } from './SessionBoardArchive'
+import {
+  SESSION_BOARD_ARCHIVE_LIMIT_MAX,
+  type SessionBoardEntry
+} from '../../../../shared/session-board/session-board-entry'
+import {
+  withInboxSourceShown,
+  type InboxSourceLevel
+} from '../../../../shared/session-board/inbox-source-filter'
+import { InboxArchiveView } from './SessionBoardArchive'
 import { SessionBoardList } from './SessionBoardList'
 import { SessionNoteCard } from './SessionNoteCard'
 import { SessionQuestionCard } from './SessionQuestionCard'
 import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
-import { useAllWorkspacesBoard } from './use-all-workspaces-board'
-import { useBotNeedsYouItems } from './use-bot-needs-you-items'
-import {
-  buildAllFeedItems,
-  buildBoardFeedItems,
-  feedSources,
-  sourceKey,
-  type BoardFeedItem,
-  type FeedItem,
-  type FeedSource
-} from './all-owner-feed-items'
+import { InboxSourceChips, useSelectedSource } from './InboxSourceChips'
+import { InboxSourceFilterMenu } from './InboxSourceFilterMenu'
+import { selectInboxSourceKeyLabel } from './inbox-source-label'
+import { deleteArchivedEntries } from './session-board-owner-calls'
+import { cachedAnswer, keepAnswer, placeInputs } from './inbox-cached-selectors'
+import { useInboxFeed, useLocalBots } from './use-inbox-feed'
+import type { FeedItem, FeedSource, InboxFeedContent } from './all-owner-feed-items'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
+const ARCHIVE_PAGE = 200
 
-/** Pure Inbox layout: source filter chips, the merged list and its archive. For fixtures, pass synthetic items. */
+/** Pure Inbox feed layout: the filter, source chips, the merged list and the way to its archive. For fixtures, pass synthetic content. */
 export function InboxFeedView({
-  items,
-  archive,
+  content,
+  level,
+  absent,
   archiveTruncated,
-  onSettleBoard
+  onSettleBoard,
+  onLevelChange,
+  onSourceShownChange,
+  onOpenArchive
 }: {
-  items: readonly FeedItem[]
-  /** What was dealt with or taken back, newest first. */
-  archive: readonly BoardFeedItem[]
+  content: InboxFeedContent
+  level: InboxSourceLevel
+  absent: readonly FeedSource[]
   archiveTruncated: boolean
   onSettleBoard: (entry: SessionBoardEntry) => void
+  onLevelChange: (level: InboxSourceLevel) => void
+  onSourceShownChange: (sourceKey: string, shown: boolean) => void
+  onOpenArchive: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  // An archive-only source keeps a chip, so its filter holds while it has anything to show.
-  const sources = feedSources([...items, ...archive])
-  const showChips = sources.length > 1
-  const [filterKey, setFilterKey] = useState<string | null>(null)
-  const effectiveKey =
-    showChips && filterKey && sources.some((s) => sourceKey(s) === filterKey) ? filterKey : null
-
-  const filtered = effectiveKey
-    ? items.filter((item) => sourceKey(item.source) === effectiveKey)
-    : items
-  const filteredArchive = effectiveKey
-    ? archive.filter((item) => sourceKey(item.source) === effectiveKey)
-    : archive
-
-  const countOf = (src: FeedSource): number =>
-    items.filter((item) => sourceKey(item.source) === sourceKey(src)).length
+  const { items, archive, sources, hidden } = content
+  const chips = sources.filter(({ source, count }) => count > 0 && !hidden.has(source.key))
+  const [selected, setSelected] = useSelectedSource(chips)
+  const hidesWaiting = sources.some(({ source, count }) => count > 0 && hidden.has(source.key))
+  const filtered = selected ? items.filter((item) => item.source.key === selected) : items
 
   const renderItem = (item: FeedItem): React.JSX.Element => {
     if (item.kind === 'bot') {
@@ -65,7 +66,7 @@ export function InboxFeedView({
         key={item.key}
         entry={item.entry}
         target={LOCAL_TARGET}
-        session={item.source.label}
+        session={item.label}
         onSettled={onSettleBoard}
       />
     ) : (
@@ -73,7 +74,7 @@ export function InboxFeedView({
         key={item.key}
         entry={item.entry}
         target={LOCAL_TARGET}
-        session={item.source.label}
+        session={item.label}
         onSettled={onSettleBoard}
       />
     )
@@ -81,86 +82,135 @@ export function InboxFeedView({
 
   return (
     <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-3">
-      {showChips ? (
-        <ToggleGroup
-          type="single"
-          value={effectiveKey ?? ''}
-          onValueChange={(v) => setFilterKey(v || null)}
-          variant="filter-pill"
-        >
-          <ToggleGroupItem value="">
-            {t('sessionQuestions.allSources', 'All')}
-            <Badge variant="compactMuted" className="ml-1">
-              {items.length}
-            </Badge>
-          </ToggleGroupItem>
-          {sources.map((src) => (
-            <ToggleGroupItem key={sourceKey(src)} value={sourceKey(src)}>
-              {src.label}
-              <Badge variant="compactMuted" className="ml-1">
-                {countOf(src)}
-              </Badge>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      ) : null}
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <InboxSourceChips
+            chips={chips}
+            total={items.length}
+            selected={selected}
+            onSelect={setSelected}
+          />
+        </div>
+        <InboxSourceFilterMenu
+          level={level}
+          sources={sources}
+          hidden={hidden}
+          absent={absent}
+          onLevelChange={onLevelChange}
+          onSourceShownChange={onSourceShownChange}
+        />
+      </div>
       {filtered.length > 0 ? (
         <SessionBoardList>{filtered.map(renderItem)}</SessionBoardList>
       ) : (
         <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-          {t('sessionQuestions.allEmpty', 'Nothing is waiting for you across your workspaces.')}
+          {hidesWaiting
+            ? t('sessionQuestions.shownEmpty', 'Nothing is waiting in the sources shown.')
+            : t('sessionQuestions.allEmpty', 'Nothing is waiting for you across your workspaces.')}
         </p>
       )}
-      <SessionBoardArchive items={filteredArchive} truncated={archiveTruncated} />
+      {archive.length > 0 || archiveTruncated ? (
+        <Button variant="link-muted" size="inline" className="ml-2 w-fit" onClick={onOpenArchive}>
+          {t('sessionQuestions.archiveLink', 'Archive ({{shown}})', {
+            shown: `${archive.length}${archiveTruncated ? '+' : ''}`
+          })}
+        </Button>
+      ) : null}
     </div>
   )
 }
 
-/** The right sidebar's Inbox panel: what agent sessions in every local workspace and local bots need from their owner. */
-export default function SessionQuestionsPanel(): React.JSX.Element | null {
-  const t = useTranslate()
-  const board = useAllWorkspacesBoard()
-  const botEntries = useBotNeedsYouItems()
-  const worktreeIds = [
-    ...new Set(
-      [...board.entries, ...board.archive].flatMap((entry) =>
-        entry.worktreeId ? [entry.worktreeId] : []
-      )
-    )
-  ]
-  const idsKey = worktreeIds.join('\n')
-  // A string selector: a fresh function or object would re-render forever.
+function absentLabels(state: AppState, bots: readonly Bot[], keys: readonly string[]): string {
+  return JSON.stringify(keys.map((key) => selectInboxSourceKeyLabel(state, bots, key) ?? key))
+}
+
+/** Hidden sources the Inbox holds nothing of now, named as well as Orca still can. */
+function useAbsentHiddenSources(content: InboxFeedContent): FeedSource[] {
+  const bots = useLocalBots()
+  const present = new Set(content.sources.map(({ source }) => source.key))
+  const keysKey = JSON.stringify([...content.hidden].filter((key) => !present.has(key)))
   const labelsKey = useAppStore(
     useCallback(
-      (state) =>
-        idsKey
-          .split('\n')
-          .map((id) => (id ? (selectInboxSourceLabel(state, id) ?? '') : ''))
-          .join('\n'),
-      [idsKey]
+      (state: AppState) => {
+        const key = `absent\n${keysKey}`
+        const inputs = [...placeInputs(state), bots]
+        return (
+          cachedAnswer(key, inputs) ??
+          keepAnswer(key, inputs, absentLabels(state, bots, JSON.parse(keysKey)))
+        )
+      },
+      [keysKey, bots]
     )
   )
-  if (!board.loaded) {
+  const keys: string[] = JSON.parse(keysKey)
+  const labels: string[] = JSON.parse(labelsKey)
+  return keys.map((key, index) => ({ key, label: labels[index] ?? key }))
+}
+
+/** The right sidebar's Inbox panel: what agent sessions in every local workspace and local bots need from their owner, and its archive. */
+export default function SessionQuestionsPanel(): React.JSX.Element | null {
+  const t = useTranslate()
+  const [page, setPage] = useState<'feed' | 'archive'>('feed')
+  const [archiveLimit, setArchiveLimit] = useState(ARCHIVE_PAGE)
+  const feed = useInboxFeed({ archiveLimit })
+  const absent = useAbsentHiddenSources(feed)
+  const filter = useAppStore((state) => state.inboxSourceFilter)
+  const setFilter = useAppStore((state) => state.setInboxSourceFilter)
+  if (!feed.loaded) {
     return null
   }
-  const labels = labelsKey.split('\n')
-  const workspaceLabel = (worktreeId: string): string | null =>
-    labels[worktreeIds.indexOf(worktreeId)] || null
-  const noWorkspaceLabel = t('sessionQuestions.noWorkspace', 'No workspace')
-  const items = buildAllFeedItems(
-    buildBoardFeedItems(board.entries, workspaceLabel, noWorkspaceLabel),
-    botEntries
-  )
-  const archive = buildBoardFeedItems(board.archive, workspaceLabel, noWorkspaceLabel)
-
+  const onLevelChange = (level: InboxSourceLevel): void => setFilter({ ...filter, level })
+  const onSourceShownChange = (key: string, shown: boolean): void =>
+    setFilter(withInboxSourceShown(filter, key, shown))
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <InboxFeedView
-        items={items}
-        archive={archive}
-        archiveTruncated={board.archiveTruncated}
-        onSettleBoard={board.settle}
-      />
+      {page === 'archive' ? (
+        <InboxArchiveView
+          archive={feed.archive}
+          sources={feed.sources}
+          hidden={feed.hidden}
+          absent={absent}
+          level={feed.level}
+          truncated={feed.archiveTruncated}
+          canShowOlder={archiveLimit < SESSION_BOARD_ARCHIVE_LIMIT_MAX}
+          onShowOlder={() =>
+            setArchiveLimit((limit) =>
+              Math.min(limit + ARCHIVE_PAGE, SESSION_BOARD_ARCHIVE_LIMIT_MAX)
+            )
+          }
+          onBack={() => {
+            setPage('feed')
+            setArchiveLimit(ARCHIVE_PAGE)
+          }}
+          onDelete={(ids) =>
+            deleteArchivedEntries(LOCAL_TARGET, ids).then(
+              () => true,
+              (error: unknown) => {
+                toast.error(
+                  t('sessionQuestions.archiveDeleteFailed', 'Could not delete from the Inbox.'),
+                  {
+                    description: error instanceof Error ? error.message : String(error)
+                  }
+                )
+                return false
+              }
+            )
+          }
+          onLevelChange={onLevelChange}
+          onSourceShownChange={onSourceShownChange}
+        />
+      ) : (
+        <InboxFeedView
+          content={feed}
+          level={feed.level}
+          absent={absent}
+          archiveTruncated={feed.archiveTruncated}
+          onSettleBoard={feed.settle}
+          onLevelChange={onLevelChange}
+          onSourceShownChange={onSourceShownChange}
+          onOpenArchive={() => setPage('archive')}
+        />
+      )}
     </div>
   )
 }

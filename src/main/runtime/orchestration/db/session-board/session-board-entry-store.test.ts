@@ -216,6 +216,42 @@ describe('session board entry store', () => {
     expect(board).toMatchObject({ archiveLimit: 2, archiveTruncated: true })
   })
 
+  it('deletes only archived entries: by id, and by age only those closed before the cutoff', () => {
+    const db = openDb(':memory:')
+    const DAY = 86_400_000
+    const now = Date.UTC(2026, 5, 1)
+    const add = (title: string, closedDaysAgo: number | null) => {
+      const note = db.addSessionBoardEntry({ kind: 'note', asker: terminalAsker, title, body: '' })
+      if (closedDaysAgo !== null) {
+        db.markSessionBoardNoteRead(note.id)
+      }
+      const at = now - (closedDaysAgo ?? 400) * DAY
+      db.db
+        .prepare(
+          'UPDATE session_board_entries SET created_at = ?, updated_at = ?, closed_at = ? WHERE id = ?'
+        )
+        .run(at, at, closedDaysAgo === null ? null : at, note.id)
+      return note.id
+    }
+    const waiting = add('Still waiting', null)
+    const old = add('Read long ago', 120)
+    const recent = add('Read last week', 7)
+    const undated = add('Closed before closed_at', 120)
+    db.db.prepare('UPDATE session_board_entries SET closed_at = NULL WHERE id = ?').run(undated)
+
+    expect(db.deleteSessionBoardArchivedBefore(now - 90 * DAY)).toBe(2)
+    expect([waiting, old, recent, undated].map((id) => db.getSessionBoardEntry(id)?.id)).toEqual([
+      waiting,
+      undefined,
+      recent,
+      undefined
+    ])
+
+    expect(db.deleteSessionBoardArchivedEntries([waiting, recent])).toBe(1)
+    expect(db.getSessionBoardEntry(waiting)).toMatchObject({ state: 'open' })
+    expect(db.getSessionBoardEntry(recent)).toBeUndefined()
+  })
+
   it('changes a question only while it is waiting, and replaces its whole ask', () => {
     const db = openDb(':memory:')
     const question = db.addSessionBoardEntry({

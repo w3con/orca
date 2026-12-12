@@ -1,7 +1,10 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotItemAskSchema } from '../bots/bot-item-ask'
-import { SESSION_BOARD_LIMITS } from '../session-board/session-board-entry'
+import {
+  SESSION_BOARD_ARCHIVE_LIMIT_MAX,
+  SESSION_BOARD_LIMITS
+} from '../session-board/session-board-entry'
 import {
   OptionalBoolean,
   OptionalPlainString,
@@ -99,7 +102,18 @@ export const BoardOwnerList = lazyZodSchema(() =>
   z.object({
     paneKey: OptionalString,
     orcaSessionId: OptionalString,
-    worktreeId: OptionalString
+    worktreeId: OptionalString,
+    // 0 reads the feed alone.
+    archiveLimit: z.number().int().min(0).max(SESSION_BOARD_ARCHIVE_LIMIT_MAX).optional()
+  })
+)
+
+export const BoardOwnerDelete = lazyZodSchema(() =>
+  z.object({
+    ids: z
+      .array(requiredString('Name each entry by its id.'))
+      .min(1)
+      .max(SESSION_BOARD_ARCHIVE_LIMIT_MAX)
   })
 )
 

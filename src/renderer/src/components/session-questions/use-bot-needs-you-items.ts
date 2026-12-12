@@ -44,13 +44,14 @@ function fetchBotItems(bot: LocalBot): Promise<readonly [string, readonly BotIte
   }).then((r) => [bot.id, r.items] as const)
 }
 
-/** Local bots that have unsnoozed needs-you items, for the "All" feed. Re-fetches when the bot catalog changes or items/workers events fire. */
-export function useBotNeedsYouItems(): readonly BotNeedsYouEntry[] {
-  const botsWithNeedsYou = useSyncExternalStore(
+/** Local bots that have unsnoozed needs-you items, for the Inbox feed. Re-fetches when the bot catalog changes or items/workers events fire; `enabled`: false fetches nothing. */
+export function useBotNeedsYouItems(enabled = true): readonly BotNeedsYouEntry[] {
+  const listed = useSyncExternalStore(
     subscribeToBotChanges,
     readLocalBotsWithNeedsYou,
     () => NO_BOTS
   )
+  const botsWithNeedsYou = enabled ? listed : NO_BOTS
   const [itemsByBotId, setItemsByBotId] = useState<ReadonlyMap<string, readonly BotItem[]>>(
     new Map()
   )

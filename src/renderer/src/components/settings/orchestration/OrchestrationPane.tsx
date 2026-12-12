@@ -23,6 +23,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
+import { InboxArchiveRetentionSetting } from './InboxArchiveRetentionSetting'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
@@ -149,11 +150,14 @@ export function OrchestrationPane({
           />
         </div>
         {showLocalRuntimeSettings ? (
-          <OrchestrationHostWorkerSettings
-            hostScope={hostScope}
-            settings={settings}
-            updateSettings={updateSettings}
-          />
+          <>
+            <OrchestrationHostWorkerSettings
+              hostScope={hostScope}
+              settings={settings}
+              updateSettings={updateSettings}
+            />
+            <InboxArchiveRetentionSetting settings={settings} updateSettings={updateSettings} />
+          </>
         ) : null}
       </SettingsGroup>
 
