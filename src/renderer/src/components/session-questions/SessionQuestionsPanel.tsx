@@ -39,10 +39,12 @@ export function InboxFeedView({
   onSettleBoard: (entry: SessionBoardEntry) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const sources = feedSources(items)
+  // An archive-only source keeps a chip, so its filter holds while it has anything to show.
+  const sources = feedSources([...items, ...archive])
+  const showChips = sources.length > 1
   const [filterKey, setFilterKey] = useState<string | null>(null)
   const effectiveKey =
-    filterKey && sources.some((s) => sourceKey(s) === filterKey) ? filterKey : null
+    showChips && filterKey && sources.some((s) => sourceKey(s) === filterKey) ? filterKey : null
 
   const filtered = effectiveKey
     ? items.filter((item) => sourceKey(item.source) === effectiveKey)
@@ -79,7 +81,7 @@ export function InboxFeedView({
 
   return (
     <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-3">
-      {sources.length > 1 ? (
+      {showChips ? (
         <ToggleGroup
           type="single"
           value={effectiveKey ?? ''}

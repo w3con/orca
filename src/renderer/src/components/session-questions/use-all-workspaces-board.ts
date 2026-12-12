@@ -12,7 +12,7 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 /** The board of every local workspace: open entries, and the archive newest first. */
 export type AllWorkspacesBoard = {
-  /** False until the first read. */
+  /** False until the first read answers or fails. */
   loaded: boolean
   entries: readonly SessionBoardEntry[]
   archive: readonly SessionBoardEntry[]
@@ -48,7 +48,13 @@ export function useAllWorkspacesBoard(): AllWorkspacesBoard {
             setRead({ loaded: true, list })
           }
         })
-        .catch((error) => console.warn('Failed to read the session board:', error))
+        .catch((error) => {
+          console.warn('Failed to read the session board:', error)
+          // Show what else the Inbox holds rather than nothing.
+          if (live && mine === latest) {
+            setRead((previous) => ({ ...previous, loaded: true }))
+          }
+        })
     }
     load()
     const stop = onSessionBoardChanged(load, LOCAL_EXECUTION_HOST_ID)
@@ -61,13 +67,17 @@ export function useAllWorkspacesBoard(): AllWorkspacesBoard {
   const settle = useCallback(
     (entry: SessionBoardEntry) =>
       setRead(({ loaded, list }) => {
-        const archive = entry.state === 'open' ? list.archive : [entry, ...list.archive]
+        const archive =
+          entry.state === 'open'
+            ? list.archive
+            : [entry, ...list.archive.filter((held) => held.id !== entry.id)]
         return {
           loaded,
           list: {
             ...list,
             feed: list.feed.filter((held) => held.id !== entry.id),
-            archive: archive.slice(0, list.archiveLimit)
+            archive: archive.slice(0, list.archiveLimit),
+            archiveTruncated: list.archiveTruncated || archive.length > list.archiveLimit
           }
         }
       }),
