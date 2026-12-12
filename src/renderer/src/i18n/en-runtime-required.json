@@ -3785,8 +3785,14 @@
     }
   },
   "sessionQuestions": {
-    "archiveDeleteTitle_one": "Delete {{count}} archived entry?",
-    "archiveDeleteTitle_other": "Delete {{count}} archived entries?"
+    "filter": {
+      "deleteAllFrom_one": "Delete {{count}} from {{source}}",
+      "deleteAllFrom_other": "Delete all {{count}} from {{source}}",
+      "deleteAll_one": "Delete {{count}}",
+      "deleteAll_other": "Delete all {{count}}",
+      "deleteConfirm_one": "Delete {{count}} · {{source}}?",
+      "deleteConfirm_other": "Delete {{count}} · {{source}}?"
+    }
   },
   "sessionSearch": {
     "panel": {

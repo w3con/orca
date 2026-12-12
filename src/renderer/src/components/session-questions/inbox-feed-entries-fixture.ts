@@ -1,0 +1,261 @@
+// Synthetic Inbox entries and places for the Inbox fixtures.
+import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
+import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import {
+  QUESTION_DISMISSED_NOTE,
+  type SessionBoardEntry
+} from '../../../../shared/session-board/session-board-entry'
+import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { InboxPlace, InboxSourceLookup } from './all-owner-feed-items'
+
+// "Platform" groups the App repo (main and one linked worktree) and the API repo; Docs is an ungrouped folder.
+const WS_A = 'wt-a:/work/app'
+const WS_A_LOGIN = 'wt-a-login:/work/app-login'
+const WS_B = 'wt-b:/work/api'
+const WS_DOCS = folderWorkspaceKey('fw-docs')
+const WS_COS = folderWorkspaceKey(fixtureCos.folderWorkspaceId)
+const AT = new Date(2026, 10, 20, 15, 56).getTime()
+const minutes = (n: number): number => AT + n * 60_000
+
+const base: SessionBoardEntry = {
+  id: 'question-1',
+  kind: 'question',
+  worktreeId: WS_A,
+  paneKey: null,
+  orcaSessionId: null,
+  title: 'Which migration strategy should I use?',
+  body: '',
+  ask: null,
+  state: 'open',
+  answerText: null,
+  closeNote: null,
+  createdAt: minutes(0),
+  updatedAt: minutes(0),
+  closedAt: null
+}
+
+export const options: SessionBoardEntry = {
+  ...base,
+  body: 'The `orders` table has **4M rows**. A single `ALTER TABLE` locks writes for a few minutes; the batched variant takes about an hour.\n\n- Lock window matters for checkout\n- Batched needs a backfill job',
+  ask: {
+    questions: [
+      {
+        prompt: 'Which migration strategy should I use?',
+        options: [
+          { label: 'Batched backfill', detail: 'No lock, slower' },
+          { label: 'Single ALTER during a maintenance window' },
+          { label: 'Postpone until the next release' }
+        ],
+        recommended: 0
+      }
+    ]
+  }
+}
+
+export const noReplies: SessionBoardEntry = {
+  ...base,
+  id: 'question-2',
+  title: 'What should the retry limit be for the webhook sender?'
+}
+
+const note: SessionBoardEntry = {
+  ...base,
+  id: 'note-1',
+  kind: 'note',
+  title: 'The branch is green again',
+  body: 'The flaky `checkout` spec was a clock race. Fixed in `a1b2c3d`; CI passes on **all three** platforms.',
+  createdAt: minutes(-12),
+  updatedAt: minutes(-12)
+}
+
+const closed = (entry: Partial<SessionBoardEntry>, at: number): SessionBoardEntry => ({
+  ...base,
+  ...entry,
+  createdAt: at - 30,
+  updatedAt: minutes(at),
+  closedAt: minutes(at)
+})
+
+export const archiveEntries: SessionBoardEntry[] = [
+  closed(
+    {
+      id: 'question-a1',
+      state: 'answered',
+      title: 'Merge the release branch now?',
+      answerText: 'Wait until the smoke tests finish.'
+    },
+    -20
+  ),
+  closed(
+    {
+      id: 'question-a2',
+      worktreeId: WS_B,
+      state: 'removed',
+      title: 'Is the staging database safe to reset?',
+      closeNote: 'The task changed; nothing to reset any more.'
+    },
+    -40
+  ),
+  closed(
+    {
+      id: 'question-a3',
+      state: 'removed',
+      title: 'Which logging level should the worker use?',
+      closeNote: QUESTION_DISMISSED_NOTE
+    },
+    -70
+  ),
+  closed(
+    {
+      id: 'note-a4',
+      worktreeId: WS_B,
+      kind: 'note',
+      state: 'read',
+      title: 'Dependencies updated',
+      body: 'Bumped `vite` and `vitest`; no code changes were needed.'
+    },
+    -90
+  ),
+  closed(
+    {
+      id: 'note-a5',
+      kind: 'note',
+      state: 'removed',
+      title: 'The deploy is blocked on a certificate',
+      body: 'Waiting on the new certificate before the deploy can go.'
+    },
+    -110
+  )
+]
+
+const platform = { key: 'group:platform', label: 'Platform' }
+export const app = { key: 'repo:app', label: 'Platform / App' }
+const api = { key: 'repo:api', label: 'Platform / API' }
+export const docs = { key: 'folder:fw-docs', label: 'Docs' }
+const PLACES: Record<string, InboxPlace> = {
+  [WS_A]: {
+    group: platform,
+    project: app,
+    workspace: { key: `workspace:${WS_A}`, label: app.label }
+  },
+  [WS_A_LOGIN]: {
+    group: platform,
+    project: app,
+    workspace: { key: `workspace:${WS_A_LOGIN}`, label: 'Platform / App · login-flow' }
+  },
+  [WS_B]: {
+    group: platform,
+    project: api,
+    workspace: { key: `workspace:${WS_B}`, label: api.label }
+  },
+  [WS_DOCS]: {
+    group: docs,
+    project: docs,
+    workspace: { key: `workspace:${WS_DOCS}`, label: docs.label }
+  }
+}
+// Enough projects to overflow the chip row; one shares the bot's name, which its chip must not repeat.
+const MORE_PROJECTS = ['Mobile', 'Billing', 'Infra', 'Design system', 'Analytics', fixtureCos.name]
+const moreWorkspace = (index: number): string => `wt-more-${index}:/work/more-${index}`
+MORE_PROJECTS.forEach((label, index) => {
+  const project = { key: `repo:more-${index}`, label }
+  PLACES[moreWorkspace(index)] = {
+    group: project,
+    project,
+    workspace: { key: `workspace:${moreWorkspace(index)}`, label }
+  }
+})
+export const moreEntries = (kind: 'open' | 'archived'): SessionBoardEntry[] =>
+  MORE_PROJECTS.map((label, index) =>
+    kind === 'open'
+      ? {
+          ...note,
+          id: `note-more-${index}`,
+          worktreeId: moreWorkspace(index),
+          title: `${label}: the nightly build passed`,
+          body: '',
+          createdAt: minutes(-60 - index * 7)
+        }
+      : closed(
+          {
+            id: `note-more-archived-${index}`,
+            worktreeId: moreWorkspace(index),
+            kind: 'note',
+            state: 'read',
+            title: `${label}: dependencies updated`,
+            body: ''
+          },
+          -130 - index * 9
+        )
+  )
+archiveEntries.push(...moreEntries('archived'))
+
+const SESSION_NAMES: Record<string, string> = {
+  'question-2': 'Webhook retries',
+  'note-1': 'Fix flaky checkout spec',
+  // Two sessions of one name: at the Agent level their chips carry their workspaces.
+  'question-api': 'Webhook retries'
+}
+// The CoS home chat after a /clear: its board question names the new session, its items the chat.
+const CHAT_ROOTS: Record<string, string> = { 'chat-cos-2': 'chat-cos' }
+// A project hidden while it held something, since removed from Orca.
+export const GONE = { key: 'repo:gone', label: 'Old prototype' }
+
+export const lookupAt = (level: InboxSourceLevel): InboxSourceLookup => ({
+  level,
+  place: (id) => PLACES[id] ?? null,
+  homeBot: (id) => (id === WS_COS ? fixtureCos : null),
+  sessionName: (entry) => SESSION_NAMES[entry.id] ?? null,
+  chatRoot: (sessionId) => CHAT_ROOTS[sessionId] ?? sessionId,
+  noWorkspaceLabel: 'No workspace'
+})
+
+export const botItem = makeTestBotItem(77, {
+  status: 'needs_you',
+  lastActivityAt: minutes(-5),
+  chat: { id: 'chat-cos', kind: 'home', title: 'Home Chat' },
+  question: {
+    eventId: 'ev-77',
+    text: 'The tests are flaky on CI. Should I open a PR with the fix now?',
+    decisions: [
+      {
+        question: 'Open a PR?',
+        replies: [
+          { label: 'Yes', recommended: true },
+          { label: 'No', recommended: false }
+        ]
+      }
+    ]
+  }
+})
+
+// One of each kind of place, and the bot both through its items and through a session in its home.
+export const feedEntries: SessionBoardEntry[] = [
+  { ...noReplies, paneKey: 'pane-retries' },
+  { ...note, worktreeId: WS_A_LOGIN, orcaSessionId: 'session-checkout' },
+  {
+    ...base,
+    id: 'question-api',
+    worktreeId: WS_B,
+    orcaSessionId: 'session-schema',
+    title: 'Can the `v1` endpoints go?',
+    createdAt: minutes(-30)
+  },
+  {
+    ...note,
+    id: 'note-docs',
+    worktreeId: WS_DOCS,
+    title: 'The changelog draft is ready',
+    body: 'Three sections, one per release train.',
+    createdAt: minutes(-45)
+  },
+  {
+    ...base,
+    id: 'question-cos',
+    worktreeId: WS_COS,
+    orcaSessionId: 'chat-cos-2',
+    title: 'Send the weekly summary today or tomorrow?',
+    createdAt: minutes(-8)
+  }
+]

@@ -6,10 +6,15 @@ import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
+import type { BotOnHost } from '@/lib/bot-hosts'
 import type { BotNeedsYouEntry } from './use-bot-needs-you-items'
 
-/** One Inbox source: what its chip and checklist row are keyed and named by. */
-export type FeedSource = { key: string; label: string }
+/** What a bot source's avatar needs. */
+export type InboxSourceBot = Pick<Bot, 'id' | 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> &
+  BotOnHost
+
+/** One Inbox source: what its chip and checklist row are keyed and named by; a bot's carries the bot. */
+export type FeedSource = { key: string; label: string; bot?: InboxSourceBot }
 
 /** A workspace as a source at the Group, Project and Workspace levels. */
 export type InboxPlace = Record<'group' | 'project' | 'workspace', FeedSource>
@@ -39,7 +44,7 @@ export type InboxSourceLookup = {
   /** The workspace at each level, or null when Orca doesn't know it. */
   place: (worktreeId: string) => InboxPlace | null
   /** The bot whose home folder workspace this is. */
-  homeBot: (worktreeId: string) => Pick<Bot, 'id' | 'name'> | null
+  homeBot: (worktreeId: string) => InboxSourceBot | null
   /** The open tab name of an entry's session, read at the Agent level only. */
   sessionName: (entry: SessionBoardEntry) => string | null
   /** A chat's first session for a session a /clear moved past it; bot items name chats by it. */
@@ -64,9 +69,10 @@ export function boardEntrySessionId(
 // A bot's chats are sessions in its home, so a chat's items and its board entries share this key.
 const sessionSourceKey = (sessionId: string): string => `session:${sessionId}`
 
-const botSource = (bot: Pick<Bot, 'id' | 'name'>): FeedSource => ({
+const botSource = (bot: InboxSourceBot): FeedSource => ({
   key: `bot:${bot.id}`,
-  label: bot.name
+  label: bot.name,
+  bot
 })
 
 /** A board entry's source at the lookup's level, and its card's source line. */
@@ -89,10 +95,11 @@ export function boardEntrySource(
         : { key: 'none', label: lookup.noWorkspaceLabel }))
   if (lookup.level === 'agent') {
     const sessionId = boardEntrySessionId(entry)
-    const source = sessionId
+    const source: FeedSource = sessionId
       ? {
           key: sessionSourceKey(lookup.chatRoot(sessionId)),
-          label: lookup.sessionName(entry) ?? home.label
+          label: lookup.sessionName(entry) ?? home.label,
+          ...(bot ? { bot } : {})
         }
       : home
     return { source, label: home.label }
@@ -102,14 +109,15 @@ export function boardEntrySource(
 
 /** A bot item's source: its bot, or at the Agent level its chat, named by the bot when the chat has no title. */
 export function botItemSource(
-  bot: Pick<Bot, 'id' | 'name'>,
+  bot: InboxSourceBot,
   item: Pick<BotItem, 'chat'>,
   level: InboxSourceLevel
 ): FeedSource {
   return level === 'agent'
     ? {
         key: sessionSourceKey(item.chat.id),
-        label: (item.chat.kind === 'home' ? null : item.chat.title) || bot.name
+        label: (item.chat.kind === 'home' ? null : item.chat.title) || bot.name,
+        bot
       }
     : botSource(bot)
 }
@@ -154,8 +162,8 @@ export function buildAllFeedItems(
 export type InboxSourceCount = { source: FeedSource; count: number }
 
 /**
- * Each source in the order it first appears in `counted`, then those only in `listed` at 0. Sources that
- * share a label get their place (workspace or bot) after it, so their chips tell apart.
+ * Each source in the order it first appears in `counted`, then those only in `listed` at 0. Agent sessions
+ * of the same kind (a bot's, or a workspace's) that share a label get their workspace after it.
  */
 export function inboxSourceCounts(
   counted: readonly FeedItem[],
@@ -173,18 +181,27 @@ export function inboxSourceCounts(
   counted.forEach((item) => add(item, 1))
   listed.forEach((item) => add(item, 0))
   const all = [...counts.values()]
+  // Only Agent-level sources are sessions; a bot avatar already tells a bot's from a workspace's.
+  const sameKindLabel = ({ key, label, bot }: FeedSource): string | null =>
+    key.startsWith('session:') ? `${bot ? 'bot' : 'workspace'}\n${label}` : null
   const seen = new Set<string>()
   const shared = new Set<string>()
   for (const { source } of all) {
-    ;(seen.has(source.label) ? shared : seen).add(source.label)
+    const label = sameKindLabel(source)
+    if (label !== null) {
+      ;(seen.has(label) ? shared : seen).add(label)
+    }
   }
-  return all.map(({ source, count, place }) => ({
-    count,
-    source:
-      shared.has(source.label) && place !== source.label
-        ? { ...source, label: `${source.label} · ${place}` }
-        : source
-  }))
+  return all.map(({ source, count, place }) => {
+    const label = sameKindLabel(source)
+    return {
+      count,
+      source:
+        label !== null && shared.has(label) && place !== source.label
+          ? { ...source, label: `${source.label} · ${place}` }
+          : source
+    }
+  })
 }
 
 /** What the Inbox shows of a feed and its archive while `hidden` source keys are left out. */
@@ -194,6 +211,8 @@ export type InboxFeedContent = {
   hidden: ReadonlySet<string>
   items: readonly FeedItem[]
   archive: readonly BoardFeedItem[]
+  /** The archive with hidden sources too, so the filter can count and delete theirs. */
+  archiveAll: readonly BoardFeedItem[]
 }
 
 export function inboxFeedContent(
@@ -206,6 +225,7 @@ export function inboxFeedContent(
     sources: inboxSourceCounts(items, archive),
     hidden,
     items: items.filter(shown),
-    archive: archive.filter(shown)
+    archive: archive.filter(shown),
+    archiveAll: archive
   }
 }

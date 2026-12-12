@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
+import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -82,7 +83,7 @@ export function InboxFeedView({
 
   return (
     <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-3">
-      <div className="flex items-start gap-1">
+      <div className="flex items-center gap-1">
         <div className="min-w-0 flex-1">
           <InboxSourceChips
             chips={chips}
@@ -110,10 +111,10 @@ export function InboxFeedView({
         </p>
       )}
       {archive.length > 0 || archiveTruncated ? (
-        <Button variant="link-muted" size="inline" className="ml-2 w-fit" onClick={onOpenArchive}>
-          {t('sessionQuestions.archiveLink', 'Archive ({{shown}})', {
-            shown: `${archive.length}${archiveTruncated ? '+' : ''}`
-          })}
+        <Button variant="ghost-muted" size="xs" className="self-center" onClick={onOpenArchive}>
+          {t('sessionQuestions.archive', 'Archive')}
+          <span className="tabular-nums">{`${archive.length}${archiveTruncated ? '+' : ''}`}</span>
+          <ChevronRight />
         </Button>
       ) : null}
     </div>
@@ -167,6 +168,7 @@ export default function SessionQuestionsPanel(): React.JSX.Element | null {
       {page === 'archive' ? (
         <InboxArchiveView
           archive={feed.archive}
+          archiveAll={feed.archiveAll}
           sources={feed.sources}
           hidden={feed.hidden}
           absent={absent}

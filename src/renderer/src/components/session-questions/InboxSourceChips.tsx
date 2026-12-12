@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { Badge } from '@/components/ui/badge'
 import type { InboxSourceCount } from './all-owner-feed-items'
+import { InboxSourceFace } from './InboxSourceFace'
 
 // Source keys carry a prefix, so this never names a source.
 const ALL = 'all'
@@ -19,7 +19,19 @@ export function useSelectedSource(
   return [valid ? selected : null, setSelected]
 }
 
-/** One chip per source with something in it, after All; none while there is one source or none. */
+function updateScrollFade(row: HTMLElement): void {
+  row.toggleAttribute('data-fade-start', row.scrollLeft > 1)
+  row.toggleAttribute('data-fade-end', row.scrollLeft + row.clientWidth + 1 < row.scrollWidth)
+}
+
+/** A chip's count, in a slot as wide as a row's trash so counts line up with the menu's. */
+export function InboxSourceCountSlot({ count }: { count: number }): React.JSX.Element {
+  return (
+    <span className="min-w-6 text-center text-xs tabular-nums text-muted-foreground">{count}</span>
+  )
+}
+
+/** All, then one chip per source with something in it, in one row that scrolls sideways; none while there is one source or none. */
 export function InboxSourceChips({
   chips,
   total,
@@ -32,31 +44,48 @@ export function InboxSourceChips({
   onSelect: (key: string | null) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const rowRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const row = rowRef.current
+    if (!row) {
+      return
+    }
+    updateScrollFade(row)
+    const observer = new ResizeObserver(() => updateScrollFade(row))
+    observer.observe(row)
+    return () => observer.disconnect()
+  })
   if (chips.length < 2) {
     return null
   }
   return (
-    <ToggleGroup
-      type="single"
-      value={selected ?? ALL}
-      // Clicking the selected chip again keeps it selected.
-      onValueChange={(value) => value && onSelect(value === ALL ? null : value)}
-      variant="filter-pill"
+    <div
+      ref={rowRef}
+      onScroll={(event) => updateScrollFade(event.currentTarget)}
+      className="min-w-0 overflow-x-auto scrollbar-none mask-[linear-gradient(to_right,transparent,black_var(--fade-start,0px),black_calc(100%_-_var(--fade-end,0px)),transparent)] data-fade-start:[--fade-start:16px] data-fade-end:[--fade-end:72px]"
     >
-      <ToggleGroupItem value={ALL}>
-        {t('sessionQuestions.allSources', 'All')}
-        <Badge variant="compactMuted" className="ml-1">
-          {total}
-        </Badge>
-      </ToggleGroupItem>
-      {chips.map(({ source, count }) => (
-        <ToggleGroupItem key={source.key} value={source.key} className="max-w-full">
-          <span className="min-w-0 truncate">{source.label}</span>
-          <Badge variant="compactMuted" className="ml-1">
-            {count}
-          </Badge>
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+      {/* Room after the last chip, so it can scroll clear of the fade. */}
+      <div className="w-max pr-14">
+        <ToggleGroup
+          type="single"
+          value={selected ?? ALL}
+          // Clicking the selected chip again keeps it selected.
+          onValueChange={(value) => value && onSelect(value === ALL ? null : value)}
+          variant="filter-pill"
+          aria-label={t('sessionQuestions.sources', 'Sources')}
+        >
+          <ToggleGroupItem value={ALL}>
+            {t('sessionQuestions.allSources', 'All')}
+            <InboxSourceCountSlot count={total} />
+          </ToggleGroupItem>
+          {chips.map(({ source, count }) => (
+            <ToggleGroupItem key={source.key} value={source.key} className="max-w-56">
+              <InboxSourceFace source={source} />
+              <InboxSourceCountSlot count={count} />
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+    </div>
   )
 }
