@@ -672,9 +672,17 @@ describe('closeFinishedBotChat', () => {
     onTestFinished(() => clears.forEach((spy) => spy.mockRestore()))
     expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'agent-only')).toBe(false)
     clears.forEach((spy) => spy.mockRestore())
+
+    // After a restart the chats are unloaded and the reopened store marks their runtime replaced.
+    await r.host.flushAllStreamedEvents()
+    await r.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(r.host)
+    const restarted = sessionTabPlaceCheck(readAgentSessionRecordStore()!)
     expect(await closeQuietBotChats(runtime, clock, undefined, 200, null, 'agent-only')).toBe(1)
-    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
-    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('background')
+    expect(restarted(NO_TASK_CHAT)).toBe('closed')
+    expect(restarted(TASK_CHAT)).toBe('background')
+    clock += QUIET_BOT_CHAT_CLOSE_MS
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'quiet')).toBe(true)
   })
 
   it('runs the daily quiet-chat sweep at most once per day without scanning closed history and rotates past blocked chats', async () => {
