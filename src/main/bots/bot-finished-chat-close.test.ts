@@ -669,6 +669,7 @@ describe('closeFinishedBotChat', () => {
           : record
       })
     ]
+    onTestFinished(() => clears.forEach((spy) => spy.mockRestore()))
     expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'agent-only')).toBe(false)
     clears.forEach((spy) => spy.mockRestore())
     expect(await closeQuietBotChats(runtime, clock, undefined, 200, null, 'agent-only')).toBe(1)
