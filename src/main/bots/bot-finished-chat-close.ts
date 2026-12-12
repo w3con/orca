@@ -1,5 +1,6 @@
 // Automatically closes a finished bot side chat when it is idle, tabless, and owes nothing.
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOwnerObservation } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   isOrcaSessionId,
   type OrcaSessionId
@@ -33,9 +34,23 @@ import {
 } from './bot-finished-chat-eligibility'
 import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
 
-export type FinishedBotChatCloseReason = 'task' | 'quiet'
+/** 'agent-only': a side chat no person ever sent to, closed after a shorter quiet. */
+export type FinishedBotChatCloseReason = 'task' | 'quiet' | 'agent-only'
+export type QuietBotChatCloseReason = Exclude<FinishedBotChatCloseReason, 'task'>
 
 export const QUIET_BOT_CHAT_CLOSE_MS = 7 * 24 * 60 * 60 * 1000
+export const AGENT_ONLY_BOT_CHAT_CLOSE_MS = 60 * 60 * 1000
+
+export const quietCloseMs = (why: QuietBotChatCloseReason): number =>
+  why === 'agent-only' ? AGENT_ONLY_BOT_CHAT_CLOSE_MS : QUIET_BOT_CHAT_CLOSE_MS
+
+/** The idle stop asks the provider about its own background work and this close does not, so an
+ *  agent-only close waits until that stop ended the agent and released its lease. */
+export const agentStoppedForClose = (
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  record: { ownerObservation: Pick<AgentSessionOwnerObservation, 'claimStatus'> }
+): boolean => !host.agentRunning(sessionId) && record.ownerObservation.claimStatus === 'released'
 
 export const botChatLastActivityAt = (
   record: Pick<AgentSessionRecord, 'createdAt' | 'lastTurn' | 'reopenedAt'>
@@ -153,16 +168,25 @@ export async function taskChatInUse(
   closedAt: number
 ): Promise<boolean> {
   const live = resolveLineageRunningSession(store, sessionId)
-  if (live.kind === 'here' && reopenedSince(live.record, closedAt)) {
-    return true
-  }
+  return (
+    (live.kind === 'here' && reopenedSince(live.record, closedAt)) ||
+    (await personSentSince(host, sessionId, closedAt))
+  )
+}
+
+/** Whether a person's send was accepted after `since`; true when the journal cannot tell. */
+async function personSentSince(
+  host: StructuredAgentSessionHost,
+  sessionId: OrcaSessionId,
+  since: number
+): Promise<boolean> {
   try {
     // A reader-pool read: host.journalReads would open an unloaded conversation.
     const sentAt = await journalSqlReads(
       host.deps.journalDatabase.readers,
       sessionId
     ).latestPersonAcceptedAt()
-    return sentAt !== null && sentAt > closedAt
+    return sentAt !== null && sentAt > since
   } catch {
     // Also a legacy chat not yet converted to SQL ("needs conversion"): its sends are unknown, so
     // it stays open until conversion.
@@ -194,7 +218,7 @@ export async function closeFinishedBotChat(
   const chat = closeableBotChat(runtime, host, bot, store, chatId, why, teammateTabs)
   if (
     !chat ||
-    (why === 'quiet' && hostNow(host) - chat.lastActivityAt < QUIET_BOT_CHAT_CLOSE_MS) ||
+    (why !== 'task' && hostNow(host) - chat.lastActivityAt < quietCloseMs(why)) ||
     !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds)
   ) {
     return false
@@ -208,7 +232,7 @@ export async function closeIdleFinishedChat(
   host: StructuredAgentSessionHost,
   bot: Bot,
   store: AgentSessionRecordReader,
-  { sessionId, fromIds, matchIds, backgroundRun }: CloseableBotChat,
+  { sessionId, lastActivityAt, fromIds, matchIds, backgroundRun }: CloseableBotChat,
   why: FinishedBotChatCloseReason
 ): Promise<boolean> {
   const chatIds = [...matchIds]
@@ -245,7 +269,10 @@ export async function closeIdleFinishedChat(
       return false
     }
   }
-  if (await hasQueuedRecoverableSubmission(host, sessionId)) {
+  if (
+    (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+    (why === 'agent-only' && (await personSentSince(host, sessionId, -Infinity)))
+  ) {
     return false
   }
   const recheck = (): boolean => {
@@ -256,8 +283,11 @@ export async function closeIdleFinishedChat(
       // A reopen during the reads above keeps a task chat.
       (taskClosedAt === null || !reopenedSince(live.record, taskClosedAt)) &&
       host.reads.subscriberCount(sessionId) === 0 &&
-      (why !== 'quiet' ||
-        hostNow(host) - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&
+      (why === 'task' || hostNow(host) - botChatLastActivityAt(live.record) >= quietCloseMs(why)) &&
+      // A send or reopen during the reads above moves the chat's activity or starts its agent.
+      (why !== 'agent-only' ||
+        (botChatLastActivityAt(live.record) === lastActivityAt &&
+          agentStoppedForClose(host, sessionId, live.record))) &&
       (!backgroundRun ||
         !isProtectedBackgroundRun(runtime.lookAround, bot.id, live.record, chatIds)) &&
       runtime.botItems?.itemWrites?.value === itemsRev &&

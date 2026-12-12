@@ -23,7 +23,12 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
-import { closeFinishedBotChat, QUIET_BOT_CHAT_CLOSE_MS } from './bot-finished-chat-close'
+import {
+  AGENT_ONLY_BOT_CHAT_CLOSE_MS,
+  botChatLastActivityAt,
+  closeFinishedBotChat,
+  QUIET_BOT_CHAT_CLOSE_MS
+} from './bot-finished-chat-close'
 import {
   closeFinishedBotChatsOnStart,
   closeQuietBotChats,
@@ -624,6 +629,33 @@ describe('closeFinishedBotChat', () => {
     clock += QUIET_BOT_CHAT_CLOSE_MS
     expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(true)
     expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('closed')
+  })
+
+  it('closes an agent-only side chat an hour quiet once the idle stop ended its agent, never one a person sent to', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, bot, runtime } = await setup(TASK_CHAT, () => clock)
+    await r.settleAccepted(await r.workingSend(), 'asked')
+    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    expect(await attachChat(r.host, NO_TASK_CHAT, 'thread-agent-only')).toMatchObject({ ok: true })
+    await background(r)
+    await background(r, NO_TASK_CHAT)
+    const reader = readAgentSessionRecordStore()!
+    const quietAt = (id: OrcaSessionId) => botChatLastActivityAt(reader.getRecord(id)!)
+    clock = Math.max(quietAt(TASK_CHAT), quietAt(NO_TASK_CHAT)) + AGENT_ONLY_BOT_CHAT_CLOSE_MS
+
+    // Its agent still runs: the close cannot ask it about background work, so the chat stays.
+    expect(r.host.agentRunning(NO_TASK_CHAT)).toBe(true)
+    expect(await closeFinishedBotChat(runtime, bot.id, NO_TASK_CHAT, 'agent-only')).toBe(false)
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('background')
+
+    await r.host.releaseIdleSession(NO_TASK_CHAT, true)
+    await r.host.releaseIdleSession(TASK_CHAT, true)
+    expect(r.host.agentRunning(NO_TASK_CHAT)).toBe(false)
+    expect(r.host.agentRunning(TASK_CHAT)).toBe(false)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'agent-only')).toBe(false)
+    expect(await closeQuietBotChats(runtime, clock, undefined, 200, null, 'agent-only')).toBe(1)
+    expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
+    expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('background')
   })
 
   it('runs the daily quiet-chat sweep at most once per day without scanning closed history and rotates past blocked chats', async () => {
