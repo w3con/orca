@@ -1,10 +1,7 @@
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
-import {
-  closeFinishedBotChatsOnStart,
-  createDailyQuietBotChatSweep,
-  QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
-} from '../../../bots/bot-finished-chat-sweeps'
+import { closeFinishedBotChatsOnStart } from '../../../bots/bot-finished-chat-sweeps'
+import { createBotChatIdleTickSweeps } from '../../../bots/bot-chat-idle-tick-sweeps'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
@@ -308,17 +305,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
               console.warn('[bots] could not close finished task chats at host start', error)
           )
         },
-        onIdleSweepTick: (() => {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
-          const sweep = createDailyQuietBotChatSweep(
-            this as unknown as OrcaRuntimeService,
-            QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
-            Date.now()
-          )
-          return async (now: number) => {
-            await sweep(now)
-          }
-        })(),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
+        onIdleSweepTick: createBotChatIdleTickSweeps(this as unknown as OrcaRuntimeService),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request

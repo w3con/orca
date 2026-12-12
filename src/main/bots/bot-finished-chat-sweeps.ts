@@ -1,5 +1,5 @@
-// Bounded passes over open bot-home chats that close finished and quiet side chats at host start
-// and once a day.
+// Bounded passes over open bot-home chats that close finished and quiet side chats at host start,
+// once a day, and agent-only side chats once an hour.
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import {
   isOrcaSessionId,
@@ -16,6 +16,7 @@ import {
   conversationRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
+  agentStoppedForClose,
   botChatLastActivityAt,
   closeableBotChat,
   closeFinishedBotChat,
@@ -24,14 +25,17 @@ import {
   isThreadLinkedChat,
   newestItemCloseAt,
   QUIET_BOT_CHAT_CLOSE_MS,
+  quietCloseMs,
   sideChatOwesNothingSync,
   taskChatInUse,
-  type FinishedBotChatCloseReason
+  type FinishedBotChatCloseReason,
+  type QuietBotChatCloseReason
 } from './bot-finished-chat-close'
 import { isHeldInChatTab } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { createDeletedBotOrphanSweeper } from './bot-finished-chat-eligibility'
 
 export const QUIET_BOT_CHAT_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000
+export const AGENT_ONLY_BOT_CHAT_SWEEP_INTERVAL_MS = 60 * 60 * 1000
 
 const START_PASS_LIMIT = 200
 const START_PASS_YIELD_EVERY = 250
@@ -228,14 +232,16 @@ export async function closeFinishedBotChatsOnStart(
 
 export type QuietBotChatSweepCursor = { offset: number }
 
-/** One bounded pass over tabless bot chats older than 7 quiet days.
- *  Rotates via `cursor` so persistently blocked chats cannot starve later eligible ones. */
+/** One bounded pass over tabless bot chats older than 7 quiet days, or for 'agent-only' bot chats
+ *  an hour quiet whose agent the idle stop ended. Rotates via `cursor` so persistently blocked
+ *  chats cannot starve later eligible ones. */
 export async function closeQuietBotChats(
   runtime: OrcaRuntimeService,
   now?: number,
   cursor?: QuietBotChatSweepCursor,
   limit = START_PASS_LIMIT,
-  botsRoot?: string | null
+  botsRoot?: string | null,
+  why: QuietBotChatCloseReason = 'quiet'
 ): Promise<number> {
   const host = getStructuredAgentSessionHost()
   if (!host || host.deps.store.readOnly) {
@@ -259,9 +265,11 @@ export async function closeQuietBotChats(
     const found = chatOf(openIds[(start + visited) % openIds.length])
     if (
       !found ||
-      currentTime - botChatLastActivityAt(found.record) < QUIET_BOT_CHAT_CLOSE_MS ||
+      currentTime - botChatLastActivityAt(found.record) < quietCloseMs(why) ||
       isHeldInChatTab(store, found.sessionId, runtime, teammateTabs) ||
-      (!found.bot && !orphans.isCandidate(found.record))
+      (found.bot
+        ? why === 'agent-only' && !agentStoppedForClose(host, found.sessionId, found.record)
+        : why !== 'quiet' || !orphans.isCandidate(found.record))
     ) {
       continue
     }
@@ -269,7 +277,7 @@ export async function closeQuietBotChats(
     checked += 1
     try {
       const didClose = bot
-        ? await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet', teammateTabs)
+        ? await closeFinishedBotChat(runtime, bot.id, sessionId, why, teammateTabs)
         : await orphans.close(sessionId)
       if (didClose) {
         closed += 1
@@ -288,12 +296,14 @@ export async function closeQuietBotChats(
   return closed
 }
 
-/** Piggybacks a daily quiet-chat close pass onto the existing idle-sweep tick without new timers. */
+/** Piggybacks a periodic quiet-chat close pass (daily by default) onto the existing idle-sweep tick
+ *  without new timers. */
 export function createDailyQuietBotChatSweep(
   runtime: OrcaRuntimeService,
   intervalMs = QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
   initialLastRunAt: number | null = null,
-  limit = START_PASS_LIMIT
+  limit = START_PASS_LIMIT,
+  why: QuietBotChatCloseReason = 'quiet'
 ): (now: number) => Promise<number> {
   let lastRunAt = initialLastRunAt
   const cursor: QuietBotChatSweepCursor = { offset: 0 }
@@ -302,6 +312,6 @@ export function createDailyQuietBotChatSweep(
       return 0
     }
     lastRunAt = now
-    return closeQuietBotChats(runtime, now, cursor, limit)
+    return closeQuietBotChats(runtime, now, cursor, limit, undefined, why)
   }
 }
