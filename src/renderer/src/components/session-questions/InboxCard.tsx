@@ -19,9 +19,9 @@ const INBOX_CARD_TITLE =
   'text-[13px] font-medium leading-5 text-foreground [overflow-wrap:anywhere]'
 
 // Session History's preview: muted 12px, bold as its inline emphasis (`!` beats chat's unlayered bold
-// rule), headings at body size; paragraphs and lists keep their rhythm scaled down, bullets on the body's edge.
+// rule), headings at body size; paragraphs and lists keep their rhythm scaled down, items 4px apart, bullets on the body's edge.
 const INBOX_BODY =
-  'text-[12px] leading-4 text-muted-foreground [&_li]:leading-4 [&_p]:my-1.5 [&_:is(ol,ul)]:my-1.5 [&_ol]:ms-[1.15em] [&_ul]:ms-[1.15em] [&_:is(strong,b)]:font-medium! [&_:is(strong,b)]:text-foreground/80! [&_:is(h1,h2,h3,h4,h5,h6)]:text-[12px]! [&_:is(h1,h2,h3,h4,h5,h6)]:font-medium [&_:is(h1,h2,h3,h4,h5,h6)]:text-foreground/80'
+  'text-[12px] leading-4 text-muted-foreground [&_li]:leading-4 [&_p]:my-1.5 [&_:is(ol,ul)]:my-1.5 [&_:is(ol,ul)]:space-y-1 [&_ol]:ms-[1.15em] [&_ul]:ms-[1.15em] [&_:is(strong,b)]:font-medium! [&_:is(strong,b)]:text-foreground/80! [&_:is(h1,h2,h3,h4,h5,h6)]:text-[12px]! [&_:is(h1,h2,h3,h4,h5,h6)]:font-medium [&_:is(h1,h2,h3,h4,h5,h6)]:text-foreground/80'
 
 /** A card's replies and answer field: options, Other… and the typed answer at the preview's 12px. */
 export const INBOX_CARD_REPLIES =
