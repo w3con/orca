@@ -59,12 +59,12 @@ function placesAnswer(state: AppState, refs: readonly [ExecutionHostId, string][
 
 function namesAnswer(
   state: AppState,
-  refs: readonly [string, string | null, string | null, string | null][]
+  refs: readonly [string, ExecutionHostId, string | null, string | null, string | null][]
 ): string {
   return JSON.stringify(
-    refs.map(([id, worktreeId, paneKey, orcaSessionId]) => [
+    refs.map(([id, hostId, worktreeId, paneKey, orcaSessionId]) => [
       id,
-      selectInboxSessionName(state, { worktreeId, paneKey, orcaSessionId })
+      selectInboxSessionName(state, { worktreeId, paneKey, orcaSessionId }, hostId)
     ])
   )
 }
@@ -115,6 +115,7 @@ export function useInboxFeed({
     filter.level === 'agent'
       ? entries.map(({ host, entry }) => [
           boardItemKey(host.hostId, entry.id),
+          host.hostId,
           entry.worktreeId,
           entry.paneKey,
           entry.orcaSessionId
@@ -125,7 +126,7 @@ export function useInboxFeed({
     useCallback(
       (state: AppState) => {
         const key = `names\n${refsKey}`
-        const inputs = [state.unifiedTabsByWorktree]
+        const inputs = [state.unifiedTabsByWorktree, ...placeInputs(state)]
         return (
           cachedAnswer(key, inputs) ??
           keepAnswer(key, inputs, namesAnswer(state, JSON.parse(refsKey)))

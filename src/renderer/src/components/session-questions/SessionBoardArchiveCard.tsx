@@ -5,6 +5,7 @@ import {
   type SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
 import { cn } from '@/lib/class-names'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { INBOX_CARD_LINE, InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardAvatar } from './SessionBoardAvatar'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
@@ -50,11 +51,14 @@ function QuestionOutcome({ entry }: { entry: SessionBoardEntry }): React.JSX.Ele
 /** A card of the archive: the question with how it ended, or the note as it was read or taken back. */
 export function SessionBoardArchiveCard({
   entry,
+  hostId,
   session,
   deleting,
   onDelete
 }: {
   entry: SessionBoardEntry
+  /** The computer whose board holds the entry. */
+  hostId: ExecutionHostId
   /** Where the entry came from, as the Inbox labels its source. */
   session: string
   deleting: boolean
@@ -81,6 +85,7 @@ export function SessionBoardArchiveCard({
       action={action}
       title={entry.title}
       workspaceId={entry.worktreeId}
+      hostId={hostId}
     >
       {entry.kind === 'question' ? (
         <QuestionOutcome entry={entry} />

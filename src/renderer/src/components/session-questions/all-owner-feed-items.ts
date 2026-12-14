@@ -105,8 +105,9 @@ export function boardEntrySessionId(
 // A bot's chats are sessions in its home, so a chat's items and its board entries share this key.
 const sessionSourceKey = (sessionId: string): string => `session:${sessionId}`
 
+// A local bot keeps its plain key, so hidden filters saved before servers joined still match.
 const botSource = (bot: InboxSourceBot): FeedSource => ({
-  key: `bot:${bot.id}`,
+  key: bot.hostId === LOCAL_EXECUTION_HOST_ID ? `bot:${bot.id}` : `bot:${bot.id}\0${bot.hostId}`,
   label: bot.name,
   bot
 })

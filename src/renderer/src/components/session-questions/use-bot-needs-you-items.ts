@@ -75,43 +75,51 @@ export function useBotNeedsYouItems(
       setItemsByBot(new Map())
       return
     }
+    const listedKeys = new Set(botsWithNeedsYou.map(botRefKey))
+    setItemsByBot((prev) => new Map([...prev].filter(([key]) => listedKeys.has(key))))
     let live = true
-    // One unreachable host never hides another's items.
-    void Promise.allSettled(botsWithNeedsYou.map(fetchBotItems)).then((results) => {
-      results.forEach((r) => {
-        if (r.status === 'rejected') {
-          console.warn('Failed to read bot needs-you items:', r.reason)
+    // Each bot's newest read wins, so an older answer landing late never replaces a newer one.
+    const latest = new Map<string, number>()
+    const load = (bots: readonly Bot[]): void => {
+      const asked = bots.map((bot) => {
+        const key = botRefKey(bot)
+        const turn = (latest.get(key) ?? 0) + 1
+        latest.set(key, turn)
+        return [key, turn] as const
+      })
+      // One unreachable host never hides another's items.
+      void Promise.allSettled(bots.map(fetchBotItems)).then((results) => {
+        const fresh = results.flatMap((result, index) => {
+          if (result.status === 'rejected') {
+            console.warn('Failed to read bot needs-you items:', result.reason)
+            return []
+          }
+          const [key, turn] = asked[index]
+          return latest.get(key) === turn ? [result.value] : []
+        })
+        if (live && fresh.length > 0) {
+          setItemsByBot((prev) => new Map([...prev, ...fresh]))
         }
       })
-      if (live) {
-        setItemsByBot(new Map(results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))))
-      }
-    })
-    return () => {
-      live = false
     }
-  }, [botsWithNeedsYou])
-
-  // A follow-up question keeps the status and the count, so the catalog alone never reports it.
-  useEffect(() => {
-    if (botsWithNeedsYou.length === 0) {
-      return
-    }
-    return onBotsChanged(
+    load(botsWithNeedsYou)
+    // A follow-up question keeps the status and the count, so the catalog alone never reports it.
+    const stop = onBotsChanged(
       (hostId, change) => {
         const affected = botsWithNeedsYou.filter(
           (bot) => bot.hostId === hostId && (!change?.botIds || change.botIds.includes(bot.id))
         )
-        if (affected.length === 0) {
-          return
+        if (affected.length > 0) {
+          load(affected)
         }
-        void Promise.all(affected.map(fetchBotItems))
-          .then((entries) => setItemsByBot((prev) => new Map([...prev, ...entries])))
-          .catch((error) => console.warn('Failed to re-fetch bot items on change:', error))
       },
       undefined,
       { kinds: ITEMS_KINDS }
     )
+    return () => {
+      live = false
+      stop()
+    }
   }, [botsWithNeedsYou])
 
   return botsWithNeedsYou.map((bot) => ({ bot, items: itemsByBot.get(botRefKey(bot)) ?? [] }))

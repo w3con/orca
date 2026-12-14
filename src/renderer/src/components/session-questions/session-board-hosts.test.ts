@@ -37,33 +37,28 @@ const environments = [
 ]
 
 let stopCatalog: () => void = () => {}
+let listShares: () => Promise<unknown>
 
-beforeEach(async () => {
-  vi.stubGlobal('window', {
-    api: {
-      sharedBotHosts: {
-        onChanged: () => () => {},
-        list: async () => ({
-          sharing: true,
-          hosts: [
-            {
-              environmentId: SHARED_ENV,
-              shareId: 'share-1',
-              botId: 'bot-1',
-              botName: 'Ivy',
-              ownerName: 'A teammate',
-              link: 'live',
-              holds: true,
-              held: []
-            }
-          ],
-          requests: []
-        })
+beforeEach(() => {
+  listShares = async () => ({
+    sharing: true,
+    hosts: [
+      {
+        environmentId: SHARED_ENV,
+        shareId: 'share-1',
+        botId: 'bot-1',
+        botName: 'Ivy',
+        ownerName: 'A teammate',
+        link: 'live',
+        holds: true,
+        held: []
       }
-    }
+    ],
+    requests: []
   })
-  stopCatalog = installSharedBotHostCatalog()
-  await sharedBotHostsAnswered()
+  vi.stubGlobal('window', {
+    api: { sharedBotHosts: { onChanged: () => () => {}, list: () => listShares() } }
+  })
 })
 
 afterEach(() => {
@@ -71,8 +66,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const hostsNow = () =>
+  computeSessionBoardHosts(
+    { runtimeEnvironments: environments, runtimeStatusByEnvironmentId: statuses },
+    { webClient: false }
+  ).map(({ hostId }) => hostId)
+
 describe('the computers whose session board the Inbox reads', () => {
-  it("is this computer and the owner's own connected servers that serve it, never a teammate's", () => {
+  it('is this computer alone while main has not listed the shared hosts, or could not', async () => {
+    listShares = () => new Promise(() => {})
+    stopCatalog = installSharedBotHostCatalog()
+    expect(hostsNow()).toEqual(['local'])
+    stopCatalog()
+
+    listShares = () => Promise.reject(new Error('main is gone'))
+    stopCatalog = installSharedBotHostCatalog()
+    await sharedBotHostsAnswered()
+    expect(hostsNow()).toEqual(['local'])
+  })
+
+  it("is this computer and the owner's own connected servers that serve it, never a teammate's", async () => {
+    stopCatalog = installSharedBotHostCatalog()
+    await sharedBotHostsAnswered()
     const hosts = computeSessionBoardHosts(
       { runtimeEnvironments: environments, runtimeStatusByEnvironmentId: statuses },
       { webClient: false }

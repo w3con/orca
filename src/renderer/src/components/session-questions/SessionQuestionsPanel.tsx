@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { Bot } from '../../../../shared/bot-types'
@@ -25,7 +25,7 @@ import { InboxSourceFilterMenu, inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxPageHeader } from './InboxPageHeader'
 import { InboxMarkAllReadButton, useInboxMarkAllRead } from './InboxMarkAllRead'
 import { useInboxArchiveDelete, type InboxArchiveDeleter } from './use-inbox-archive-delete'
-import { selectInboxSourceKeyLabel } from './inbox-source-label'
+import { selectInboxAbsentSourceLabel, type InboxAbsentSourceWords } from './inbox-source-label'
 import {
   boardHostFailureText,
   deleteArchivedEntries,
@@ -160,12 +160,19 @@ export function InboxFeedView({
   )
 }
 
-function absentLabels(state: AppState, bots: readonly Bot[], keys: readonly string[]): string {
-  return JSON.stringify(keys.map((key) => selectInboxSourceKeyLabel(state, bots, key) ?? key))
+function absentLabels(
+  state: AppState,
+  bots: readonly Bot[],
+  keys: readonly string[],
+  words: InboxAbsentSourceWords,
+  t: Translate
+): string {
+  return JSON.stringify(keys.map((key) => selectInboxAbsentSourceLabel(state, bots, key, words, t)))
 }
 
-/** Hidden sources the Inbox holds nothing of now, named as well as Orca still can. */
+/** Hidden sources the Inbox holds nothing of now, named as the feed names them. */
 function useAbsentHiddenSources(content: InboxFeedContent): FeedSource[] {
+  const t = useTranslate()
   const bots = useBoardHostBots()
   const present = new Set(content.sources.map(({ source }) => source.key))
   const keysKey = JSON.stringify([...content.hidden].filter((key) => !present.has(key)))
@@ -173,18 +180,30 @@ function useAbsentHiddenSources(content: InboxFeedContent): FeedSource[] {
     useCallback(
       (state: AppState) => {
         const key = `absent\n${keysKey}`
-        const inputs = [...placeInputs(state), bots]
+        const inputs = [
+          ...placeInputs(state),
+          bots,
+          t,
+          state.settings,
+          state.runtimeEnvironments,
+          state.runtimeStatusByEnvironmentId
+        ]
+        const words = {
+          noWorkspace: t('sessionQuestions.noWorkspace', 'No workspace'),
+          session: t('sessionQuestions.absentSession', 'Agent session'),
+          unknown: t('sessionQuestions.absentSource', 'No longer in Orca')
+        }
         return (
           cachedAnswer(key, inputs) ??
-          keepAnswer(key, inputs, absentLabels(state, bots, JSON.parse(keysKey)))
+          keepAnswer(key, inputs, absentLabels(state, bots, JSON.parse(keysKey), words, t))
         )
       },
-      [keysKey, bots]
+      [keysKey, bots, t]
     )
   )
   const keys: string[] = JSON.parse(keysKey)
   const labels: string[] = JSON.parse(labelsKey)
-  return keys.map((key, index) => ({ key, label: labels[index] ?? key }))
+  return keys.map((key, index) => ({ key, label: labels[index] ?? key.replaceAll('\0', ' · ') }))
 }
 
 /** The right sidebar's Inbox panel: what agent sessions and bots on this computer and the owner's paired servers

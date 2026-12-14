@@ -10,6 +10,7 @@ import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
 import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardAvatar } from './SessionBoardAvatar'
+import { boardTargetHostId } from './session-board-hosts'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 import { answerQuestion, dismissQuestion, useOwnerAction } from './session-board-owner-calls'
 
@@ -59,6 +60,7 @@ export function SessionQuestionCard({
       at={entry.createdAt}
       title={entry.title}
       workspaceId={entry.worktreeId}
+      hostId={boardTargetHostId(target)}
       action={
         <SessionBoardCloseButton
           label={t('sessionQuestions.archiveUnanswered', 'Archive without answering')}

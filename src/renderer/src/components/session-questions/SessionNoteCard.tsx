@@ -4,6 +4,7 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import { InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardAvatar } from './SessionBoardAvatar'
+import { boardTargetHostId } from './session-board-hosts'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 import { markNoteRead, useOwnerAction } from './session-board-owner-calls'
 
@@ -32,6 +33,7 @@ export function SessionNoteCard({
       at={entry.createdAt}
       title={entry.title}
       workspaceId={entry.worktreeId}
+      hostId={boardTargetHostId(target)}
       action={
         <SessionBoardCloseButton
           icon={Check}

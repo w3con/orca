@@ -12,7 +12,7 @@ export function getInboxArchiveRetentionTitle(t: Translate = translate): string 
 export function getInboxArchiveRetentionDescription(t: Translate = translate): string {
   return t(
     'components.settings.orchestration.inboxArchiveRetentionDescription',
-    "Answered questions and read notes leave the Inbox's archive after this long. Agents and their chats are not affected."
+    "Answered questions and read notes leave this computer's Inbox archive after this long. Each server keeps its own (90 days by default). Agents and their chats are not affected."
   )
 }
 

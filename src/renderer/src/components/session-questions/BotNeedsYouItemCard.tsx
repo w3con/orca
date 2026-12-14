@@ -65,7 +65,9 @@ export function BotNeedsYouItemCard({
   const [draft, setDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [canceling, setCanceling] = useState(false)
+  // Held for this read of the item: a reload that still lists it lets the owner try again.
+  const [cancelingFor, setCancelingFor] = useState<BotItem | null>(null)
+  const canceling = cancelingFor === item
 
   const isSingle = shape !== null && shape.decisions.length <= 1 && !sent && !replaced
   const questionText = item.question?.text.trim() ? item.question.text : null
@@ -102,12 +104,12 @@ export function BotNeedsYouItemCard({
 
   // The bot's own Cancel: the item closes and the bot is told; the card leaves with the next read.
   const cancel = (): void => {
-    setCanceling(true)
+    setCancelingFor(item)
     setError(null)
     setBotItemsStatus(bot, [item.uid], 'canceled')
       .then(() => emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['items'] }))
       .catch((err: unknown) => {
-        setCanceling(false)
+        setCancelingFor(null)
         setError(err instanceof Error ? err.message : String(err))
       })
   }
@@ -122,6 +124,7 @@ export function BotNeedsYouItemCard({
       at={at}
       title={item.title}
       workspaceId={folderWorkspaceKey(bot.folderWorkspaceId)}
+      hostId={bot.hostId}
       action={
         <SessionBoardCloseButton
           label={t('sessionQuestions.botItem.cancelUnanswered', 'Cancel without answering')}
