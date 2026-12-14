@@ -12,7 +12,6 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import { catalogServerCapabilities } from '@/lib/catalog-server-capability'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
@@ -73,13 +72,6 @@ export function computeSessionBoardHosts(
     }
   }
   return hosts
-}
-
-/** The host a board target reaches: a paired server by its environment, else this computer. */
-export function boardTargetHostId(target: RuntimeClientTarget): ExecutionHostId {
-  return target.kind === 'environment'
-    ? toRuntimeExecutionHostId(target.environmentId)
-    : LOCAL_EXECUTION_HOST_ID
 }
 
 let hosts: readonly SessionBoardHost[] = [LOCAL_BOARD_HOST]

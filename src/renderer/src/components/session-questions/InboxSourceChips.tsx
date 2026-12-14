@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import type { InboxSourceCount } from './all-owner-feed-items'
+import type { InboxSourceCount } from './inbox-source-counts'
 import { InboxSourceFace } from './InboxSourceFace'
 
 // Source keys carry a prefix, so this never names a source.

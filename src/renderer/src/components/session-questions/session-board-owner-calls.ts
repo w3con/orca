@@ -1,4 +1,3 @@
-import { useCallback, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
@@ -93,30 +92,4 @@ export function boardHostFailureText(failed: BoardHostOutcome<unknown>['failed']
       return host.name ? `${host.name}: ${message}` : message
     })
     .join('\n')
-}
-
-/** One owner action at a time: `doing` names the one running, its refusal kept to show inline. */
-export function useOwnerAction<Name extends string, Result = SessionBoardEntry>(
-  onSettled: (result: Result) => void
-): {
-  doing: Name | null
-  error: string | null
-  run: (name: Name, action: () => Promise<Result>) => void
-} {
-  const [doing, setDoing] = useState<Name | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const run = useCallback(
-    (name: Name, action: () => Promise<Result>) => {
-      setDoing(name)
-      setError(null)
-      action()
-        .then(onSettled)
-        .catch((failure: unknown) =>
-          setError(failure instanceof Error ? failure.message : String(failure))
-        )
-        .finally(() => setDoing(null))
-    },
-    [onSettled]
-  )
-  return { doing, error, run }
 }

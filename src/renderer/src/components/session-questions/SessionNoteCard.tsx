@@ -1,28 +1,28 @@
 import { Check } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import { InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardAvatar } from './SessionBoardAvatar'
-import { boardTargetHostId } from './session-board-hosts'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
-import { markNoteRead, useOwnerAction } from './session-board-owner-calls'
+import { useOwnerAction } from './use-owner-action'
 
 /** An unread note: its words, and a check at its top right that reads it into the archive. */
 export function SessionNoteCard({
   entry,
-  target,
+  hostId,
   session,
-  onSettled
+  onRead
 }: {
   entry: SessionBoardEntry
-  target: RuntimeClientTarget
+  /** The computer whose board holds the note. */
+  hostId: ExecutionHostId
   /** Where the note came from, as the Inbox labels its source. */
   session: string
-  onSettled: (entry: SessionBoardEntry) => void
+  onRead: () => Promise<unknown>
 }): React.JSX.Element {
   const t = useTranslate()
-  const { doing, error, run } = useOwnerAction<'read'>(onSettled)
+  const { doing, error, run } = useOwnerAction<'read'>()
   return (
     <InboxCard
       role="article"
@@ -33,13 +33,13 @@ export function SessionNoteCard({
       at={entry.createdAt}
       title={entry.title}
       workspaceId={entry.worktreeId}
-      hostId={boardTargetHostId(target)}
+      hostId={hostId}
       action={
         <SessionBoardCloseButton
           icon={Check}
           label={t('sessionQuestions.markRead', 'Mark read')}
           disabled={doing !== null}
-          onClose={() => run('read', () => markNoteRead(target, entry.id))}
+          onClose={() => run('read', onRead)}
         />
       }
     >

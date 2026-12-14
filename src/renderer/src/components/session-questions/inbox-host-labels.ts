@@ -1,5 +1,6 @@
 // A paired server's place named like a place on another computer carries its server's name; elsewhere none.
-import type { FeedItem, InboxSourceCount } from './all-owner-feed-items'
+import type { FeedItem } from './all-owner-feed-items'
+import type { InboxSourceCount } from './inbox-source-counts'
 
 const itemHost = (item: FeedItem): string =>
   item.kind === 'board' ? item.host.hostId : item.bot.hostId

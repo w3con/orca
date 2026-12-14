@@ -16,7 +16,8 @@ import {
   INBOX_SOURCE_LEVELS,
   type InboxSourceLevel
 } from '../../../../shared/session-board/inbox-source-filter'
-import type { FeedSource, InboxSourceCount } from './all-owner-feed-items'
+import type { FeedSource } from './all-owner-feed-items'
+import type { InboxSourceCount } from './inbox-source-counts'
 import { InboxFilterIcon } from './InboxFilterIcon'
 import { InboxSourceFace } from './InboxSourceFace'
 import { InboxSourceCountSlot } from './InboxSourceChips'
