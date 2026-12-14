@@ -14,6 +14,10 @@ import { isStructuredTab } from '../../../../shared/agent-session/view/structure
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import {
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import {
   boardEntrySessionId,
   workspaceSourceKey,
   type FeedSource,
@@ -48,8 +52,13 @@ function placeOf(
   }
 }
 
-/** Names a workspace at each level by its project (and group), so renaming either renames the label. */
-export function selectInboxPlace(state: AppState, worktreeId: string): InboxPlace | null {
+/** Names a workspace at each level by its project (and group), so renaming either renames the label. `hostId`
+ *  picks a paired server's own among workspaces of the same id. */
+export function selectInboxPlace(
+  state: AppState,
+  worktreeId: string,
+  hostId?: ExecutionHostId
+): InboxPlace | null {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
     const folder = selectFolderWorkspaces(state).find(
@@ -66,7 +75,7 @@ export function selectInboxPlace(state: AppState, worktreeId: string): InboxPlac
       { key: workspaceSourceKey(worktreeId), label }
     )
   }
-  const worktree = findWorktreeById(state, worktreeId)
+  const worktree = findWorktreeById(state, worktreeId, hostId)
   if (!worktree) {
     return null
   }
@@ -102,9 +111,11 @@ export function selectInboxSourceKeyLabel(
   bots: readonly Pick<Bot, 'id' | 'name'>[],
   key: string
 ): string | null {
-  const split = key.indexOf(':')
-  const kind = key.slice(0, split)
-  const id = key.slice(split + 1)
+  // A paired server's place keys carry its host after a NUL.
+  const [plain, hostId] = key.split('\0')
+  const split = plain.indexOf(':')
+  const kind = plain.slice(0, split)
+  const id = plain.slice(split + 1)
   switch (kind) {
     case 'group':
       return groupOf(state, id)?.name.trim() || null
@@ -117,7 +128,10 @@ export function selectInboxSourceKeyLabel(
       return folder ? withGroup(state, folder.projectGroupId, folder.name) : null
     }
     case 'workspace':
-      return selectInboxPlace(state, id)?.workspace.label ?? null
+      return (
+        selectInboxPlace(state, id, normalizeExecutionHostId(hostId) ?? undefined)?.workspace
+          .label ?? null
+      )
     case 'bot':
       return bots.find((bot) => bot.id === id)?.name ?? null
     default:

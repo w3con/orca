@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { Bot } from '../../../../shared/bot-types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   SESSION_BOARD_ARCHIVE_LIMIT_MAX,
   type SessionBoardEntry
@@ -24,14 +24,18 @@ import { InboxSourceChips, useSelectedSource } from './InboxSourceChips'
 import { InboxSourceFilterMenu, inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxPageHeader } from './InboxPageHeader'
 import { InboxMarkAllReadButton, useInboxMarkAllRead } from './InboxMarkAllRead'
-import { useInboxArchiveDelete } from './use-inbox-archive-delete'
+import { useInboxArchiveDelete, type InboxArchiveDeleter } from './use-inbox-archive-delete'
 import { selectInboxSourceKeyLabel } from './inbox-source-label'
-import { deleteArchivedEntries } from './session-board-owner-calls'
+import {
+  boardHostFailureText,
+  deleteArchivedEntries,
+  groupByBoardHost,
+  onEachBoardHost
+} from './session-board-owner-calls'
 import { cachedAnswer, keepAnswer, placeInputs } from './inbox-cached-selectors'
-import { useInboxFeed, useLocalBots } from './use-inbox-feed'
+import { useBoardHostBots, useInboxFeed } from './use-inbox-feed'
 import type { FeedItem, FeedSource, InboxFeedContent } from './all-owner-feed-items'
 
-const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const ARCHIVE_PAGE = 200
 
 /** Pure Inbox feed layout: the header with the filter, source chips and the merged list. For fixtures, pass synthetic content. */
@@ -50,43 +54,45 @@ export function InboxFeedView({
   level: InboxSourceLevel
   absent: readonly FeedSource[]
   archiveTruncated: boolean
-  onSettleBoard: (entry: SessionBoardEntry) => void
+  onSettleBoard: (hostId: ExecutionHostId, entry: SessionBoardEntry) => void
   onLevelChange: (level: InboxSourceLevel) => void
   onSourceShownChange: (sourceKey: string, shown: boolean) => void
   onOpenArchive: () => void
-  /** Deletes the Inbox entries only; resolves true once they are gone. */
-  onDelete: (ids: readonly string[]) => Promise<boolean>
+  /** Deletes the Inbox entries only. */
+  onDelete: InboxArchiveDeleter
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, archive, archiveAll, sources, hidden } = content
   const { gone, remove, idsOf } = useInboxArchiveDelete(archiveAll, onDelete)
-  const archived = archive.filter((item) => !gone.has(item.entry.id)).length
+  const archived = archive.filter((item) => !gone.has(item.key)).length
   const rows = inboxFilterRows(sources, sources, hidden, absent)
   const chips = rows.shown
   const [selected, setSelected] = useSelectedSource(chips)
   const hidesWaiting = sources.some(({ source, count }) => count > 0 && hidden.has(source.key))
   const filtered = selected ? items.filter((item) => item.source.key === selected) : items
-  const markAll = useInboxMarkAllRead(filtered, LOCAL_TARGET, onSettleBoard)
+  const markAll = useInboxMarkAllRead(filtered, onSettleBoard)
 
   const renderItem = (item: FeedItem): React.JSX.Element => {
     if (item.kind === 'bot') {
       return <BotNeedsYouItemCard key={item.key} bot={item.bot} item={item.item} at={item.sortAt} />
     }
+    const { hostId, target } = item.host
+    const settle = (entry: SessionBoardEntry): void => onSettleBoard(hostId, entry)
     return item.entry.kind === 'question' ? (
       <SessionQuestionCard
         key={item.key}
         entry={item.entry}
-        target={LOCAL_TARGET}
+        target={target}
         session={item.label}
-        onSettled={onSettleBoard}
+        onSettled={settle}
       />
     ) : (
       <SessionNoteCard
         key={item.key}
         entry={item.entry}
-        target={LOCAL_TARGET}
+        target={target}
         session={item.label}
-        onSettled={onSettleBoard}
+        onSettled={settle}
       />
     )
   }
@@ -97,9 +103,9 @@ export function InboxFeedView({
         page="feed"
         actions={
           <>
-            {markAll.ids.length > 0 ? (
+            {markAll.count > 0 ? (
               <InboxMarkAllReadButton
-                count={markAll.ids.length}
+                count={markAll.count}
                 disabled={markAll.running}
                 onMark={markAll.run}
               />
@@ -160,7 +166,7 @@ function absentLabels(state: AppState, bots: readonly Bot[], keys: readonly stri
 
 /** Hidden sources the Inbox holds nothing of now, named as well as Orca still can. */
 function useAbsentHiddenSources(content: InboxFeedContent): FeedSource[] {
-  const bots = useLocalBots()
+  const bots = useBoardHostBots()
   const present = new Set(content.sources.map(({ source }) => source.key))
   const keysKey = JSON.stringify([...content.hidden].filter((key) => !present.has(key)))
   const labelsKey = useAppStore(
@@ -181,7 +187,8 @@ function useAbsentHiddenSources(content: InboxFeedContent): FeedSource[] {
   return keys.map((key, index) => ({ key, label: labels[index] ?? key }))
 }
 
-/** The right sidebar's Inbox panel: what agent sessions in every local workspace and local bots need from their owner, and its archive. */
+/** The right sidebar's Inbox panel: what agent sessions and bots on this computer and the owner's paired servers
+ *  need from their owner, and its archive. */
 export default function SessionQuestionsPanel(): React.JSX.Element | null {
   const t = useTranslate()
   const [page, setPage] = useState<'feed' | 'archive'>('feed')
@@ -196,16 +203,16 @@ export default function SessionQuestionsPanel(): React.JSX.Element | null {
   const onLevelChange = (level: InboxSourceLevel): void => setFilter({ ...filter, level })
   const onSourceShownChange = (key: string, shown: boolean): void =>
     setFilter(withInboxSourceShown(filter, key, shown))
-  const onDelete = (ids: readonly string[]): Promise<boolean> =>
-    deleteArchivedEntries(LOCAL_TARGET, ids).then(
-      () => true,
-      (error: unknown) => {
-        toast.error(t('sessionQuestions.archiveDeleteFailed', 'Could not delete from the Inbox.'), {
-          description: error instanceof Error ? error.message : String(error)
-        })
-        return false
-      }
-    )
+  const onDelete: InboxArchiveDeleter = async (items) => {
+    const { done, failed } = await onEachBoardHost(groupByBoardHost(items), deleteArchivedEntries)
+    if (failed.length > 0) {
+      toast.error(t('sessionQuestions.archiveDeleteFailed', 'Could not delete from the Inbox.'), {
+        description: boardHostFailureText(failed)
+      })
+    }
+    const deleted = new Set(done.map(({ host }) => host.hostId))
+    return items.filter((item) => deleted.has(item.host.hostId)).map((item) => item.key)
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {page === 'archive' ? (

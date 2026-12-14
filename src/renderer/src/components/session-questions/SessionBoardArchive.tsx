@@ -12,7 +12,7 @@ import { InboxSourceFilterMenu, inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxPageHeader } from './InboxPageHeader'
 import { archivedAt, SessionBoardArchiveCard } from './SessionBoardArchiveCard'
 import { InboxDayList } from './InboxDayList'
-import { useInboxArchiveDelete } from './use-inbox-archive-delete'
+import { useInboxArchiveDelete, type InboxArchiveDeleter } from './use-inbox-archive-delete'
 
 /** Counts of `items` by source, named as the feed names them, so a source reads the same on both pages. */
 function countsNamedAs(
@@ -54,17 +54,17 @@ export function InboxArchiveView({
   canShowOlder: boolean
   onShowOlder: () => void
   onBack: () => void
-  /** Deletes the Inbox entries only; resolves true once they are gone. */
-  onDelete: (ids: readonly string[]) => Promise<boolean>
+  /** Deletes the Inbox entries only. */
+  onDelete: InboxArchiveDeleter
   onLevelChange: (level: InboxSourceLevel) => void
   onSourceShownChange: (sourceKey: string, shown: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { deleting, gone, remove, idsOf } = useInboxArchiveDelete(archiveAll, onDelete)
-  const kept = gone.size > 0 ? archive.filter((item) => !gone.has(item.entry.id)) : archive
+  const kept = gone.size > 0 ? archive.filter((item) => !gone.has(item.key)) : archive
   const rows = inboxFilterRows(
     countsNamedAs(
-      archiveAll.filter((item) => !gone.has(item.entry.id)),
+      archiveAll.filter((item) => !gone.has(item.key)),
       sources
     ),
     sources,
@@ -108,8 +108,8 @@ export function InboxArchiveView({
                 key={item.key}
                 entry={item.entry}
                 session={item.label}
-                deleting={deleting.has(item.entry.id)}
-                onDelete={() => remove([item.entry.id])}
+                deleting={deleting.has(item.key)}
+                onDelete={() => remove([item.key])}
               />
             )}
           />

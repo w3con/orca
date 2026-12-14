@@ -6,7 +6,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { Bot } from '../../../../shared/bot-types'
-import type { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -18,8 +17,6 @@ import { openBotItem } from '../bots/items/bot-item-open'
 import { commentOnBotItem } from '../bots/items/use-bot-items'
 import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
-
-type LocalBot = Bot & { hostId: typeof LOCAL_EXECUTION_HOST_ID }
 
 function useBotItemShape(item: BotItem): BotItemQuestionShape | null {
   return useMemo(() => {
@@ -56,7 +53,8 @@ export function BotNeedsYouItemCard({
   item,
   at
 }: {
-  bot: LocalBot
+  /** As listed, so carrying the host that runs it. */
+  bot: Bot
   item: BotItem
   /** The time the feed orders the item by. */
   at: number

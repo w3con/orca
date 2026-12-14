@@ -1,7 +1,10 @@
 // Inbox sources at each level, and the merged, newest-first feed.
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
-import type { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 import type {
@@ -11,13 +14,17 @@ import type {
 import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import type { BotNeedsYouEntry } from './use-bot-needs-you-items'
+import type { SessionBoardHost } from './session-board-hosts'
+import type { HostedBoardEntry } from './use-all-workspaces-board'
+import { tellItemHostsApart, tellSourceHostsApart } from './inbox-host-labels'
 
 /** What a bot source's avatar needs. */
 export type InboxSourceBot = Pick<Bot, 'id' | 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> &
   BotOnHost
 
-/** One Inbox source: what its chip and checklist row are keyed and named by; a bot's carries the bot. */
-export type FeedSource = { key: string; label: string; bot?: InboxSourceBot }
+/** One Inbox source: what its chip and checklist row are keyed and named by; a bot's carries the bot, and a
+ *  paired server's place its server's name, to tell it from a place of the same name elsewhere. */
+export type FeedSource = { key: string; label: string; bot?: InboxSourceBot; host?: string }
 
 /** A workspace as a source at the Group, Project and Workspace levels. */
 export type InboxPlace = Record<'group' | 'project' | 'workspace', FeedSource>
@@ -31,25 +38,27 @@ type FeedItemBase = {
   sortAt: number
 }
 
-export type BoardFeedItem = FeedItemBase & { kind: 'board'; entry: SessionBoardEntry }
-
-export type BotFeedItem = FeedItemBase & {
-  kind: 'bot'
-  bot: Bot & { hostId: typeof LOCAL_EXECUTION_HOST_ID }
-  item: BotItem
+export type BoardFeedItem = FeedItemBase & {
+  kind: 'board'
+  entry: SessionBoardEntry
+  /** The computer whose board holds the entry: every owner action goes there. */
+  host: SessionBoardHost
 }
+
+// A listed bot carries the host that listed it, whatever its stored type says.
+export type BotFeedItem = FeedItemBase & { kind: 'bot'; bot: Bot; item: BotItem }
 
 export type FeedItem = BoardFeedItem | BotFeedItem
 
 /** What naming a source needs from outside the feed. */
 export type InboxSourceLookup = {
   level: InboxSourceLevel
-  /** The workspace at each level, or null when Orca doesn't know it. */
-  place: (worktreeId: string) => InboxPlace | null
-  /** The bot whose home folder workspace this is. */
-  homeBot: (worktreeId: string) => InboxSourceBot | null
+  /** The workspace on its host at each level, or null when Orca doesn't know it. */
+  place: (worktreeId: string, hostId: ExecutionHostId) => InboxPlace | null
+  /** The bot on the host whose home folder workspace this is. */
+  homeBot: (worktreeId: string, hostId: ExecutionHostId) => InboxSourceBot | null
   /** The open tab name of an entry's session, read at the Agent level only. */
-  sessionName: (entry: SessionBoardEntry) => string | null
+  sessionName: (entry: SessionBoardEntry, hostId: ExecutionHostId) => string | null
   /** A chat's first session for a session a /clear moved past it; bot items name chats by it. */
   chatRoot: (sessionId: string) => string
   /** A chat's name and start by its first session, or null when the host doesn't say. */
@@ -68,6 +77,16 @@ const unnamedChatLabel = (
   chat: SessionBoardChat | null,
   startLabel: (at: number) => string
 ): string => (chat ? `${name} · ${startLabel(chat.startedAt)}` : name)
+
+/** A paired server's place is its own source: the same workspace id there is another workspace. */
+function onBoardHost(
+  source: FeedSource,
+  host: Pick<SessionBoardHost, 'hostId' | 'name'>
+): FeedSource {
+  return host.hostId === LOCAL_EXECUTION_HOST_ID
+    ? source
+    : { ...source, key: `${source.key}\0${host.hostId}`, host: host.name ?? host.hostId }
+}
 
 export function workspaceSourceKey(worktreeId: string): string {
   return `workspace:${worktreeId}`
@@ -94,22 +113,25 @@ const botSource = (bot: InboxSourceBot): FeedSource => ({
 
 /** A board entry's source at the lookup's level, and its card's source line. */
 export function boardEntrySource(
-  entry: SessionBoardEntry,
+  { entry, host }: HostedBoardEntry,
   lookup: InboxSourceLookup
 ): { source: FeedSource; label: string } {
   const worktreeId = entry.worktreeId ?? ''
-  const bot = worktreeId ? lookup.homeBot(worktreeId) : null
-  const place = worktreeId && !bot ? lookup.place(worktreeId) : null
+  const bot = worktreeId ? lookup.homeBot(worktreeId, host.hostId) : null
+  const place = worktreeId && !bot ? lookup.place(worktreeId, host.hostId) : null
   // A bot is one source above the Agent level, whatever folder its home is.
   const home: FeedSource = bot
     ? botSource(bot)
-    : (place?.workspace ??
-      (worktreeId
-        ? {
-            key: workspaceSourceKey(worktreeId),
-            label: getWorktreePathBasenameFromId(worktreeId) ?? lookup.noWorkspaceLabel
-          }
-        : { key: 'none', label: lookup.noWorkspaceLabel }))
+    : onBoardHost(
+        place?.workspace ??
+          (worktreeId
+            ? {
+                key: workspaceSourceKey(worktreeId),
+                label: getWorktreePathBasenameFromId(worktreeId) ?? lookup.noWorkspaceLabel
+              }
+            : { key: 'none', label: lookup.noWorkspaceLabel }),
+        host
+      )
   if (lookup.level === 'agent') {
     const sessionId = boardEntrySessionId(entry)
     const chatRoot = sessionId ? lookup.chatRoot(sessionId) : null
@@ -118,7 +140,7 @@ export function boardEntrySource(
       ? {
           key: sessionSourceKey(chatRoot),
           label:
-            lookup.sessionName(entry) ??
+            lookup.sessionName(entry, host.hostId) ??
             chat?.name ??
             unnamedChatLabel(home.label, chat, lookup.startLabel),
           ...(bot ? { bot } : {})
@@ -126,7 +148,10 @@ export function boardEntrySource(
       : home
     return { source, label: home.label }
   }
-  return { source: place?.[lookup.level] ?? home, label: home.label }
+  // A group is the owner's own, whichever computer its projects are on.
+  const level = place?.[lookup.level]
+  const source = level && lookup.level !== 'group' ? onBoardHost(level, host) : level
+  return { source: source ?? home, label: home.label }
 }
 
 /**
@@ -151,16 +176,22 @@ export function botItemSource(
 
 /** Board entries as feed items, in the order given. */
 export function buildBoardFeedItems(
-  entries: readonly SessionBoardEntry[],
+  entries: readonly HostedBoardEntry[],
   lookup: InboxSourceLookup
 ): BoardFeedItem[] {
-  return entries.map((entry) => ({
+  return entries.map((hosted) => ({
     kind: 'board',
-    key: `board:${entry.id}`,
-    ...boardEntrySource(entry, lookup),
-    entry,
-    sortAt: entry.createdAt
+    key: boardItemKey(hosted.host.hostId, hosted.entry.id),
+    ...boardEntrySource(hosted, lookup),
+    entry: hosted.entry,
+    host: hosted.host,
+    sortAt: hosted.entry.createdAt
   }))
+}
+
+/** A board item's key: an entry id names it only on its own host. */
+export function boardItemKey(hostId: ExecutionHostId, id: string): string {
+  return `board:${hostId}\0${id}`
 }
 
 /** Merges board items and bot items into one feed, newest first. */
@@ -243,7 +274,7 @@ export function inboxSourceCounts(
   }
   counted.forEach((item) => add(item, 1))
   listed.forEach((item) => add(item, 0))
-  const placed = tellApart([...counts.values()], ({ source, place }) =>
+  const placed = tellApart(tellSourceHostsApart([...counts.values()]), ({ source, place }) =>
     place !== source.label ? place : null
   )
   const apart = startLabel ? tellApart(placed, ({ firstAt }) => startLabel(firstAt)) : placed
@@ -268,11 +299,13 @@ export function inboxFeedContent(
   startLabel?: (at: number) => string
 ): InboxFeedContent {
   const shown = (item: FeedItem): boolean => !hidden.has(item.source.key)
+  const named = tellItemHostsApart([...items, ...archive])
+  const namedArchive = archive.map(named)
   return {
     sources: inboxSourceCounts(items, archive, startLabel),
     hidden,
-    items: items.filter(shown),
-    archive: archive.filter(shown),
-    archiveAll: archive
+    items: items.map(named).filter(shown),
+    archive: namedArchive.filter(shown),
+    archiveAll: namedArchive
   }
 }
