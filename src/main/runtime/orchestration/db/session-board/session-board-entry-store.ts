@@ -1,66 +1,36 @@
 // What the owner is asked, or told, from an agent session: one row per question or note, kept after the
 // agent removes it. Reset leaves these rows: they are the owner's, not orchestration work.
-import type { BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
-import type {
-  SessionBoardEntry,
-  SessionBoardKind,
-  SessionBoardState
+import type { QuestionReplies } from '../../../../../shared/rpc-contract/session-questions-params'
+import {
+  SESSION_BOARD_KIND_SPECS,
+  type QuestionEntry,
+  type SessionBoardEntry,
+  type SessionBoardKind
 } from '../../../../../shared/session-board/session-board-entry'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
-import { REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL } from '../pane-key-match'
 import {
   attachSessionBoardOwnerStore,
   type SessionBoardOwnerStoreMethods
 } from './session-board-owner-store'
 import {
   ownedBy,
-  parseAsk,
   selectEntries,
   toEntry,
   type SessionBoardAsker,
   type SessionBoardRow
 } from './session-board-entry-rows'
 
-const SESSION_BOARD_SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS session_board_entries (
-  id               TEXT PRIMARY KEY,
-  kind             TEXT NOT NULL CHECK(kind IN ('question', 'note')),
-  worktree_id      TEXT,
-  pane_key         TEXT,
-  orca_session_id  TEXT,
-  title            TEXT NOT NULL,
-  body             TEXT NOT NULL DEFAULT '',
-  ask_json         TEXT,
-  state            TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open', 'answered', 'removed', 'read')),
-  answer_text      TEXT,
-  close_note       TEXT,
-  created_at       INTEGER NOT NULL,
-  updated_at       INTEGER NOT NULL,
-  closed_at        INTEGER
-);
-CREATE INDEX IF NOT EXISTS idx_session_board_entries_worktree_state
-  ON session_board_entries(worktree_id, state);
-CREATE INDEX IF NOT EXISTS idx_session_board_entries_pane_suffix
-  ON session_board_entries(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL});
-CREATE INDEX IF NOT EXISTS idx_session_board_entries_session ON session_board_entries(orca_session_id);
-`
-
-/** Creates only, so it needs no user_version change and older builds ignore the table. */
-export function installSessionBoardSchema({ db }: Pick<OrchestrationDb, 'db'>): void {
-  db.exec(SESSION_BOARD_SCHEMA_SQL)
-}
+/** An entry's words as its agent writes them; only a question has quick replies. */
+export type SessionBoardWords = { title?: string; body?: string; replies?: QuestionReplies }
 
 export function addSessionBoardEntry(
   this: OrchestrationDb,
-  entry: {
-    kind: SessionBoardKind
-    asker: SessionBoardAsker
-    title: string
-    body: string
-    ask?: BotItemAsk
-  }
+  entry: { kind: SessionBoardKind; asker: SessionBoardAsker; title: string; body: string } & Pick<
+    SessionBoardWords,
+    'replies'
+  >
 ): SessionBoardEntry {
   const id = generateId(entry.kind)
   const now = Date.now()
@@ -80,7 +50,7 @@ export function addSessionBoardEntry(
       asker.orcaSessionId,
       entry.title,
       entry.body,
-      entry.ask ? JSON.stringify(entry.ask) : null,
+      entry.replies ? JSON.stringify(entry.replies) : null,
       now,
       now
     )
@@ -96,37 +66,22 @@ export function getSessionBoardEntry(
   return row ? toEntry(row as SessionBoardRow) : undefined
 }
 
-// What an asker still sees of its own entries: a question stays until it removes it, a note until the
-// owner reads it.
-const ASKER_STATES: Record<SessionBoardKind, readonly SessionBoardState[]> = {
-  question: ['open', 'answered'],
-  note: ['open']
-}
-const ASKER_STATES_WITH_CLOSED: Record<SessionBoardKind, readonly SessionBoardState[]> = {
-  question: ['open', 'answered', 'removed'],
-  note: ['open', 'read', 'removed']
-}
-
-/** The asker's own entries of a kind; `all` adds the ones that are closed: removed, and read notes. */
+/** The asker's own entries of a kind; `all` adds the closed ones its asker no longer sees. */
 export function listSessionBoardEntriesForAsker(
   this: OrchestrationDb,
   kind: SessionBoardKind,
   asker: SessionBoardAsker,
   { all = false }: { all?: boolean } = {}
 ): SessionBoardEntry[] {
-  const states = (all ? ASKER_STATES_WITH_CLOSED : ASKER_STATES)[kind]
+  const spec = SESSION_BOARD_KIND_SPECS[kind]
+  const states = all ? spec.states : spec.askerStates
   return selectEntries(this, { kind, states, session: asker }).map(toEntry)
 }
 
-// The owner may delete a settled entry from the archive, so a removal names that end first.
-const GONE_FROM_ARCHIVE: Record<SessionBoardKind, string> = {
-  question: 'it may already be answered and deleted from the Inbox archive; nothing more to do.',
-  note: 'it may already be read and deleted from the Inbox archive; nothing more to do.'
-}
-
 function entryNotFound(kind: SessionBoardKind, id: string, removing = false): OrchestrationError {
+  // The owner may delete a settled entry from the archive, so a removal names that end first.
   const message = removing
-    ? `No ${kind} ${id} in your Inbox entries: ${GONE_FROM_ARCHIVE[kind]}`
+    ? `No ${kind} ${id} in your Inbox entries: it may already be ${SESSION_BOARD_KIND_SPECS[kind].settled} and deleted from the Inbox archive; nothing more to do.`
     : `No ${kind} ${id} of yours was found.`
   return new OrchestrationError(`${kind}_not_found`, message, { effectsApplied: false })
 }
@@ -150,7 +105,8 @@ function ownEntryRow(
   return row
 }
 
-/** The asker's own entry, now removed; removing it again changes nothing. */
+/** The asker's own entry, now removed; when it already left the feed, when and by whom stays. Removing it
+ *  again changes nothing. */
 export function removeSessionBoardEntry(
   this: OrchestrationDb,
   kind: SessionBoardKind,
@@ -164,7 +120,8 @@ export function removeSessionBoardEntry(
     this.db
       .prepare(
         `UPDATE session_board_entries
-         SET state = 'removed', close_note = ?, updated_at = ?, closed_at = ?
+         SET state = 'removed', close_note = ?, updated_at = ?,
+             closed_at = COALESCE(closed_at, ?), closed_by = COALESCE(closed_by, 'agent')
          WHERE id = ?`
       )
       .run(note ?? null, now, now, id)
@@ -172,16 +129,13 @@ export function removeSessionBoardEntry(
   return this.getSessionBoardEntry(id)!
 }
 
-/**
- * New words for the asker's own entry while the owner has not dealt with it. Options replace the whole ask,
- * and a question's one decision always carries its title, so a new title follows into an ask it has.
- */
+/** New words for the asker's own entry while the owner has not dealt with it; replies replace them all. */
 export function updateSessionBoardEntry(
   this: OrchestrationDb,
   kind: SessionBoardKind,
   id: string,
   asker: SessionBoardAsker,
-  change: { title?: string; body?: string; ask?: BotItemAsk }
+  change: SessionBoardWords
 ): SessionBoardEntry {
   const row = ownEntryRow(this, kind, id, asker)
   if (row.state !== 'open') {
@@ -191,32 +145,35 @@ export function updateSessionBoardEntry(
       { effectsApplied: false }
     )
   }
-  const title = change.title ?? row.title
-  const ask = change.ask ?? (change.title === undefined ? null : parseAsk(row.ask_json))
-  const first = ask?.questions[0]
-  if (first && (change.ask || first.prompt === row.title)) {
-    first.prompt = title
-  }
   this.db
     .prepare(
       `UPDATE session_board_entries SET title = ?, body = ?, ask_json = ?, updated_at = ? WHERE id = ?`
     )
-    .run(title, change.body ?? row.body, ask ? JSON.stringify(ask) : row.ask_json, Date.now(), id)
+    .run(
+      change.title ?? row.title,
+      change.body ?? row.body,
+      change.replies ? JSON.stringify(change.replies) : row.ask_json,
+      Date.now(),
+      id
+    )
   return this.getSessionBoardEntry(id)!
 }
 
-/** First answer wins: a waiting question takes it, the same text again is a no-op, any other is refused. */
+/** First answer wins and closes the question: a waiting question takes it, the same text again is a
+ *  no-op, any other is refused. */
 export function answerSessionBoardQuestion(
   this: OrchestrationDb,
   id: string,
   text: string
-): { entry: SessionBoardEntry; first: boolean } {
+): { entry: QuestionEntry; first: boolean } {
+  const now = Date.now()
   const claimed = this.db
     .prepare(
-      `UPDATE session_board_entries SET state = 'answered', answer_text = ?, updated_at = ?
+      `UPDATE session_board_entries
+       SET state = 'answered', answer_text = ?, updated_at = ?, closed_at = ?, closed_by = 'owner'
        WHERE id = ? AND kind = 'question' AND state = 'open'`
     )
-    .run(text, Date.now(), id)
+    .run(text, now, now, id)
   const entry = this.getSessionBoardEntry(id)
   if (!entry || entry.kind !== 'question') {
     throw new OrchestrationError('question_not_found', `No question ${id} was found.`, {

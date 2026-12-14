@@ -1,6 +1,10 @@
 // Synthetic Inbox cards across several days, every card kind, for the card layout fixture.
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
+import type {
+  NoteEntry,
+  QuestionEntry,
+  SessionBoardEntry
+} from '../../../../shared/session-board/session-board-entry'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
 import { archivedAt } from './SessionBoardArchiveCard'
@@ -15,22 +19,34 @@ const today = new Date()
 const NOON = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 11, 40).getTime()
 const at = (daysBack: number, hours = 0): number => NOON - daysBack * DAY + hours * HOUR
 
-const entry = (
-  fields: Partial<SessionBoardEntry> & Pick<SessionBoardEntry, 'id'>
-): SessionBoardEntry => ({
-  kind: 'note',
+const shared = {
   worktreeId: DOCS,
   paneKey: null,
   orcaSessionId: null,
   title: '',
   body: '',
-  ask: null,
-  state: 'open',
-  answerText: null,
-  closeNote: null,
   createdAt: at(0),
   updatedAt: at(0),
   closedAt: null,
+  closedBy: null
+}
+
+const entry = (fields: Partial<NoteEntry> & Pick<NoteEntry, 'id'>): NoteEntry => ({
+  ...shared,
+  kind: 'note',
+  state: 'open',
+  ...fields
+})
+
+const questionEntry = (
+  fields: Partial<QuestionEntry> & Pick<QuestionEntry, 'id'>
+): QuestionEntry => ({
+  ...shared,
+  kind: 'question',
+  state: 'open',
+  ask: null,
+  answerText: null,
+  closeNote: null,
   ...fields
 })
 
@@ -94,7 +110,7 @@ export const longTitle = entry({
   createdAt: at(3, 1)
 })
 
-export const question = entry({
+export const question = questionEntry({
   id: 'question-days',
   kind: 'question',
   worktreeId: APP,
@@ -115,7 +131,7 @@ export const question = entry({
 const OLD = new Date(today.getFullYear() - 1, 10, 28, 9, 15).getTime()
 
 export const archived: SessionBoardEntry[] = [
-  entry({
+  questionEntry({
     id: 'question-archived',
     kind: 'question',
     worktreeId: APP,
@@ -143,7 +159,6 @@ const closedPage: SessionBoardEntry[] = [
   {
     ...longTitle,
     state: 'removed',
-    closeNote: null,
     closedAt: at(4),
     updatedAt: at(4)
   },

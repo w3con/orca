@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
 import type { RpcContext } from '../../core'
-import { QUESTION_DISMISSED_NOTE } from '../../../../../shared/session-board/session-board-entry'
+import { isDismissedQuestion } from '../../../../../shared/session-board/session-board-entry'
 import { questionAnswerMailId } from './session-question-answer-delivery'
 import { SESSION_QUESTION_METHODS } from './session-question-methods'
 
@@ -292,27 +292,17 @@ describe('session question methods', () => {
       expect(answerMails()).toHaveLength(1)
     })
 
-    it('archives a question without answering it, with no mail, and keeps an agent from forging that archive', async () => {
+    it('archives a question without answering it, once, with no mail', async () => {
       const question = await ask(PANE_A, 'Merge now?')
       const note = await tell(PANE_A, 'Branch is green')
       const owner = context('owner')
 
-      await expect(
-        Promise.resolve().then(() =>
-          call(
-            'questions.remove',
-            { id: question.id, note: QUESTION_DISMISSED_NOTE },
-            asAgentIn(PANE_A)
-          )
-        )
-      ).rejects.toThrow('reserved')
       await call('questions.owner.dismiss', { id: question.id }, owner)
       await call('questions.owner.dismiss', { id: question.id }, owner)
 
-      expect(db.getSessionBoardEntry(question.id)).toMatchObject({
-        state: 'removed',
-        closeNote: QUESTION_DISMISSED_NOTE
-      })
+      const dismissed = db.getSessionBoardEntry(question.id)!
+      expect(dismissed).toMatchObject({ state: 'removed', closedBy: 'owner' })
+      expect(isDismissedQuestion(dismissed)).toBe(true)
       await expect(
         Promise.resolve().then(() => call('questions.owner.dismiss', { id: note.id }, owner))
       ).rejects.toMatchObject({ code: 'question_not_found' })

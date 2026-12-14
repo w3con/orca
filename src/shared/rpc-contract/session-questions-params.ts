@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BotItemAskSchema } from '../bots/bot-item-ask'
+import { BOT_ITEM_ASK_LIMITS, OptionSchema as BotItemAskOptionSchema } from '../bots/bot-item-ask'
 import {
   SESSION_BOARD_ARCHIVE_LIMIT_MAX,
   SESSION_BOARD_LIMITS
@@ -13,6 +13,33 @@ import {
 } from './rpc-param-primitives'
 
 const entryId = (kind: 'question' | 'note') => requiredString(`Name the ${kind} by its id.`)
+
+/** A question's quick replies, one decision whose question is the title; checked as an ask's decision is. */
+export const QuestionRepliesSchema = lazyZodSchema(() =>
+  z
+    .object({
+      options: z
+        .array(BotItemAskOptionSchema)
+        .max(
+          BOT_ITEM_ASK_LIMITS.options,
+          `A decision takes up to ${BOT_ITEM_ASK_LIMITS.options} options.`
+        ),
+      /** Index into `options`. */
+      recommended: z.number().int().min(0).optional()
+    })
+    .refine(
+      (replies) =>
+        replies.recommended === undefined || replies.recommended < replies.options.length,
+      'The recommended option is not one of its options.'
+    )
+    .refine(
+      (replies) =>
+        new Set(replies.options.map((option) => option.label)).size === replies.options.length,
+      'Each option of a decision needs its own label.'
+    )
+)
+
+export type QuestionReplies = z.infer<typeof QuestionRepliesSchema>
 
 const TitleLength = (what: string, detailFlag: string) =>
   z
@@ -35,19 +62,19 @@ export const QuestionsAdd = lazyZodSchema(() =>
   z.object({
     title: requiredString('Missing --title').pipe(TitleLength('the question', '--context')),
     context: OptionalString.pipe(TextLength('context')),
-    ask: BotItemAskSchema.optional()
+    // The quick replies; the question they answer is the title.
+    ask: QuestionRepliesSchema.optional()
   })
 )
 
-// An update names only what changes. `ask` replaces the whole ask, and its first decision takes the
-// question's title, so a caller that keeps the title may send any prompt.
+// An update names only what changes; `ask` replaces all the quick replies.
 export const QuestionsUpdate = lazyZodSchema(() =>
   z.object({
     id: entryId('question'),
     title: OptionalString.pipe(TitleLength('the question', '--context').optional()),
     // An empty context clears it.
     context: OptionalPlainString.pipe(TextLength('context')),
-    ask: BotItemAskSchema.optional()
+    ask: QuestionRepliesSchema.optional()
   })
 )
 

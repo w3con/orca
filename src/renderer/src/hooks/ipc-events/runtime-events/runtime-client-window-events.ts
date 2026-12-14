@@ -31,16 +31,11 @@ export function emitRuntimeClientWindowEvent(
     return true
   }
   if (event.type === 'sessionBoardChanged') {
-    const { worktreeId, paneKey, orcaSessionId } = event
     // A paired web window's own board is its server's, read as this window's local host.
     const hostId = isPairedWebClientWindow()
       ? LOCAL_EXECUTION_HOST_ID
       : toRuntimeExecutionHostId(environmentId)
-    emitSessionBoardChangedWindowEvent(hostId, {
-      worktreeId,
-      paneKey,
-      orcaSessionId
-    })
+    emitSessionBoardChangedWindowEvent(hostId, { worktreeId: event.worktreeId })
     return true
   }
   if (event.type === 'mcpServersChanged') {

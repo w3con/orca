@@ -1,10 +1,11 @@
 // Synthetic Inbox entries and places for the Inbox fixtures.
 import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import {
-  QUESTION_DISMISSED_NOTE,
-  type SessionBoardChat,
-  type SessionBoardEntry
+import type {
+  NoteEntry,
+  QuestionEntry,
+  SessionBoardChat,
+  SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
 import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -20,7 +21,7 @@ const WS_COS = folderWorkspaceKey(fixtureCos.folderWorkspaceId)
 const AT = new Date(2026, 10, 20, 15, 56).getTime()
 const minutes = (n: number): number => AT + n * 60_000
 
-const base: SessionBoardEntry = {
+const base: QuestionEntry = {
   id: 'question-1',
   kind: 'question',
   worktreeId: WS_A,
@@ -34,10 +35,11 @@ const base: SessionBoardEntry = {
   closeNote: null,
   createdAt: minutes(0),
   updatedAt: minutes(0),
-  closedAt: null
+  closedAt: null,
+  closedBy: null
 }
 
-export const options: SessionBoardEntry = {
+export const options: QuestionEntry = {
   ...base,
   body: 'The `orders` table has **4M rows**. A single `ALTER TABLE` locks writes for a few minutes; the batched variant takes about an hour.\n\n- Lock window matters for checkout\n- Batched needs a backfill job',
   ask: {
@@ -55,29 +57,34 @@ export const options: SessionBoardEntry = {
   }
 }
 
-export const noReplies: SessionBoardEntry = {
+export const noReplies: QuestionEntry = {
   ...base,
   id: 'question-2',
   title: 'What should the retry limit be for the webhook sender?'
 }
 
-const note: SessionBoardEntry = {
-  ...base,
+const note: NoteEntry = {
   id: 'note-1',
   kind: 'note',
+  worktreeId: WS_A,
+  paneKey: null,
+  orcaSessionId: null,
+  state: 'open',
+  closedAt: null,
+  closedBy: null,
   title: 'The branch is green again',
   body: 'The flaky `checkout` spec was a clock race. Fixed in `a1b2c3d`; CI passes on **all three** platforms.',
   createdAt: minutes(-12),
   updatedAt: minutes(-12)
 }
 
-const closed = (entry: Partial<SessionBoardEntry>, at: number): SessionBoardEntry => ({
-  ...base,
-  ...entry,
-  createdAt: at - 30,
-  updatedAt: minutes(at),
-  closedAt: minutes(at)
-})
+const closed = (
+  entry: Partial<QuestionEntry> | (Partial<NoteEntry> & Pick<NoteEntry, 'kind'>),
+  at: number
+): SessionBoardEntry => {
+  const times = { createdAt: at - 30, updatedAt: minutes(at), closedAt: minutes(at) }
+  return entry.kind === 'note' ? { ...note, ...entry, ...times } : { ...base, ...entry, ...times }
+}
 
 export const archiveEntries: SessionBoardEntry[] = [
   closed(
@@ -104,7 +111,7 @@ export const archiveEntries: SessionBoardEntry[] = [
       id: 'question-a3',
       state: 'removed',
       title: 'Which logging level should the worker use?',
-      closeNote: QUESTION_DISMISSED_NOTE
+      closedBy: 'owner'
     },
     -70
   ),

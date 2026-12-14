@@ -4,6 +4,7 @@ import { OrcaRuntimeWithPtyForegroundProcessReads } from '../../client/runtime-c
 import { getWorkerTerminalAutoReleaseScheduler } from '../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
+  ANY_WORKSPACE_CHANGE,
   sessionBoardRetentionDays,
   type SessionBoardChange
 } from '../../../../shared/session-board/session-board-entry'
@@ -37,8 +38,7 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
   protected sessionBoardRetention(): SessionBoardRetention {
     return {
       days: () => sessionBoardRetentionDays(this.store?.getSettings?.()?.inboxArchiveRetentionDays),
-      deleted: () =>
-        this.notifySessionBoardChanged({ worktreeId: null, paneKey: null, orcaSessionId: null })
+      deleted: () => this.notifySessionBoardChanged(ANY_WORKSPACE_CHANGE)
     }
   }
 

@@ -5,7 +5,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
+import type {
+  QuestionEntry,
+  SessionBoardEntry
+} from '../../../../shared/session-board/session-board-entry'
 import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
 import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
@@ -14,7 +17,7 @@ import { boardTargetHostId } from './session-board-hosts'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 import { answerQuestion, dismissQuestion, useOwnerAction } from './session-board-owner-calls'
 
-function useQuestionShape(entry: SessionBoardEntry) {
+function useQuestionShape(entry: QuestionEntry) {
   return useMemo(() => {
     const asked = botItemQuestionShape({
       ask: entry.ask ?? { questions: [{ prompt: entry.title, options: [] }] }
@@ -31,7 +34,7 @@ export function SessionQuestionCard({
   session,
   onSettled
 }: {
-  entry: SessionBoardEntry
+  entry: QuestionEntry
   target: RuntimeClientTarget
   /** Where the question came from, as the Inbox labels its source; shown as the card's author. */
   session: string

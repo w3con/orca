@@ -77,7 +77,7 @@ const NOTICES: Record<string, Census> = {
   },
   sessionBoardChanged: {
     fields: ['worktree'],
-    args: (n) => [{ worktreeId: n.worktree, paneKey: null, orcaSessionId: null }]
+    args: (n) => [{ worktreeId: n.worktree }]
   }
 }
 const ACTS: Record<string, Census> = {

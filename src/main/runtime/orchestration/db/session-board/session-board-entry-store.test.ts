@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../orchestration-db'
+import { isDismissedQuestion } from '../../../../../shared/session-board/session-board-entry'
 import type { SessionBoardAsker } from './session-board-entry-rows'
 
 const PANE = 'tab_a:11111111-1111-4111-8111-111111111111'
@@ -58,7 +59,7 @@ describe('session board entry store', () => {
       asker: terminalAsker,
       title: 'Merge now?',
       body: 'The reviewer is out.',
-      ask: { questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
+      replies: { options: [{ label: 'Yes' }, { label: 'No' }] }
     })
 
     upgraded.resetAll()
@@ -80,8 +81,92 @@ describe('session board entry store', () => {
       closeNote: null,
       createdAt: question.createdAt,
       updatedAt: question.createdAt,
+      closedAt: null,
+      closedBy: null
+    })
+  })
+
+  it('gives rows from before closed_by who closed them and when, once, as the column arrives', () => {
+    const path = databasePath()
+    openDb(path)
+    open.pop()!.close()
+    const old = new Database(path)
+    old.exec(`DROP TABLE session_board_entries;
+      CREATE TABLE session_board_entries (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, worktree_id TEXT, pane_key TEXT, orca_session_id TEXT,
+        title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ask_json TEXT,
+        state TEXT NOT NULL DEFAULT 'open', answer_text TEXT, close_note TEXT,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER)`)
+    const insert = old.prepare(
+      `INSERT INTO session_board_entries
+         (id, kind, pane_key, title, ask_json, state, answer_text, close_note, created_at, updated_at, closed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 100, ?, ?)`
+    )
+    const legacyAsk = JSON.stringify({
+      questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }], recommended: 0 }]
+    })
+    insert.run(
+      'q_dismissed',
+      'question',
+      PANE,
+      'Ship?',
+      null,
+      'removed',
+      null,
+      'Your owner archived this question without answering.',
+      300,
+      300
+    )
+    insert.run(
+      'q_answered',
+      'question',
+      PANE,
+      'Merge now?',
+      legacyAsk,
+      'answered',
+      'Wait',
+      null,
+      200,
+      null
+    )
+    insert.run(
+      'q_withdrawn',
+      'question',
+      PANE,
+      'Reset?',
+      null,
+      'removed',
+      null,
+      'recorded',
+      400,
+      400
+    )
+    insert.run('n_open', 'note', PANE, 'Green', null, 'open', null, null, 100, null)
+    old.close()
+
+    const upgraded = openDb(path)
+    expect(upgraded.getSessionBoardEntry('q_dismissed')).toMatchObject({
+      closedBy: 'owner',
+      closeNote: null,
+      closedAt: 300
+    })
+    expect(isDismissedQuestion(upgraded.getSessionBoardEntry('q_dismissed')!)).toBe(true)
+    expect(upgraded.getSessionBoardEntry('q_answered')).toMatchObject({
+      closedBy: 'owner',
+      closedAt: 200,
+      ask: { questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }], recommended: 0 }] }
+    })
+    expect(upgraded.getSessionBoardEntry('q_withdrawn')).toMatchObject({
+      closedBy: 'agent',
+      closeNote: 'recorded'
+    })
+    expect(upgraded.getSessionBoardEntry('n_open')).toMatchObject({
+      closedBy: null,
       closedAt: null
     })
+    // The answer's backfilled close is what retention reads.
+    expect(upgraded.deleteSessionBoardArchivedBefore(250)).toBe(1)
+    expect(upgraded.getSessionBoardEntry('q_answered')).toBeUndefined()
   })
 
   it('lists an asker only its own questions, and keeps removed ones as history', () => {
@@ -123,7 +208,7 @@ describe('session board entry store', () => {
     ).toThrowError(expect.objectContaining({ code: 'question_not_found' }))
 
     const removed = db.removeSessionBoardEntry('question', mine.id, moved, 'recorded')
-    expect(removed).toMatchObject({ state: 'removed', closeNote: 'recorded' })
+    expect(removed).toMatchObject({ state: 'removed', closeNote: 'recorded', closedBy: 'agent' })
     expect(removed.closedAt).not.toBeNull()
     expect(db.listSessionBoardEntriesForAsker('question', terminalAsker)).toEqual([])
     expect(
@@ -216,55 +301,49 @@ describe('session board entry store', () => {
     expect(board).toMatchObject({ archiveLimit: 2, archiveTruncated: true })
   })
 
-  it('deletes only archived entries: by id, and by age only those closed before the cutoff', () => {
+  it('deletes by id only archived entries, never one still waiting', () => {
     const db = openDb(':memory:')
-    const DAY = 86_400_000
-    const now = Date.UTC(2026, 5, 1)
-    const add = (title: string, closedDaysAgo: number | null) => {
-      const note = db.addSessionBoardEntry({ kind: 'note', asker: terminalAsker, title, body: '' })
-      if (closedDaysAgo !== null) {
-        db.markSessionBoardNoteRead(note.id)
-      }
-      const at = now - (closedDaysAgo ?? 400) * DAY
-      db.db
-        .prepare(
-          'UPDATE session_board_entries SET created_at = ?, updated_at = ?, closed_at = ? WHERE id = ?'
-        )
-        .run(at, at, closedDaysAgo === null ? null : at, note.id)
-      return note.id
-    }
-    const waiting = add('Still waiting', null)
-    const old = add('Read long ago', 120)
-    const recent = add('Read last week', 7)
-    const undated = add('Closed before closed_at', 120)
-    db.db.prepare('UPDATE session_board_entries SET closed_at = NULL WHERE id = ?').run(undated)
+    const add = (title: string) =>
+      db.addSessionBoardEntry({ kind: 'note', asker: terminalAsker, title, body: '' }).id
+    const waiting = add('Still waiting')
+    const read = add('Read')
+    db.markSessionBoardNoteRead(read)
 
-    expect(db.deleteSessionBoardArchivedBefore(now - 90 * DAY)).toBe(2)
-    expect([waiting, old, recent, undated].map((id) => db.getSessionBoardEntry(id)?.id)).toEqual([
-      waiting,
-      undefined,
-      recent,
-      undefined
-    ])
-
-    expect(db.deleteSessionBoardArchivedEntries([waiting, recent])).toBe(1)
+    expect(db.deleteSessionBoardArchivedEntries([waiting, read])).toBe(1)
     expect(db.getSessionBoardEntry(waiting)).toMatchObject({ state: 'open' })
-    expect(db.getSessionBoardEntry(recent)).toBeUndefined()
+    expect(db.getSessionBoardEntry(read)).toBeUndefined()
   })
 
-  it('changes a question only while it is waiting', () => {
+  it('keeps a question changing only while it waits, and its answer as when it closed', () => {
     const db = openDb(':memory:')
     const question = db.addSessionBoardEntry({
       kind: 'question',
       asker: terminalAsker,
       title: 'Merge now?',
-      body: ''
+      body: '',
+      replies: { options: [{ label: 'Yes' }, { label: 'No' }], recommended: 1 }
+    })
+    // The replies answer the title, whatever it becomes.
+    expect(
+      db.updateSessionBoardEntry('question', question.id, terminalAsker, { title: 'Merge today?' })
+    ).toMatchObject({
+      ask: { questions: [{ prompt: 'Merge today?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
     })
 
-    db.answerSessionBoardQuestion(question.id, 'Wait')
+    expect(db.answerSessionBoardQuestion(question.id, 'Wait').entry).toMatchObject({
+      closedBy: 'owner',
+      closedAt: expect.any(Number)
+    })
     expect(() =>
       db.updateSessionBoardEntry('question', question.id, terminalAsker, { title: 'Too late' })
     ).toThrowError(expect.objectContaining({ code: 'question_not_open' }))
-    expect(db.getSessionBoardEntry(question.id)).toMatchObject({ title: 'Merge now?' })
+    expect(db.getSessionBoardEntry(question.id)).toMatchObject({ title: 'Merge today?' })
+
+    // The agent removing the answered question later keeps when, and by whom, it closed.
+    db.db.prepare('UPDATE session_board_entries SET closed_at = 1000 WHERE id = ?').run(question.id)
+    const removed = db.removeSessionBoardEntry('question', question.id, terminalAsker, 'recorded')
+    expect(removed).toMatchObject({ state: 'removed', closedAt: 1000, closedBy: 'owner' })
+    expect(isDismissedQuestion(removed)).toBe(false)
+    expect(db.deleteSessionBoardArchivedBefore(2000)).toBe(1)
   })
 })

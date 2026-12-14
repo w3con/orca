@@ -1,10 +1,11 @@
 // What the owner's Orca reads of the session board: the feed and archive, the badge count, and reading notes.
-import {
-  QUESTION_DISMISSED_NOTE,
-  type SessionBoardCount,
-  type SessionBoardEntry,
-  type SessionBoardKind,
-  type SessionBoardOwnerList
+import type {
+  NoteEntry,
+  QuestionEntry,
+  SessionBoardCount,
+  SessionBoardEntry,
+  SessionBoardKind,
+  SessionBoardOwnerList
 } from '../../../../../shared/session-board/session-board-entry'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -71,11 +72,11 @@ export function countSessionBoardOpenEntries(
 export function markSessionBoardNoteRead(
   this: OrchestrationDb,
   id: string
-): { entry: SessionBoardEntry; changed: boolean } {
+): { entry: NoteEntry; changed: boolean } {
   const now = Date.now()
   const marked = this.db
     .prepare(
-      `UPDATE session_board_entries SET state = 'read', updated_at = ?, closed_at = ?
+      `UPDATE session_board_entries SET state = 'read', updated_at = ?, closed_at = ?, closed_by = 'owner'
        WHERE id = ? AND kind = 'note' AND state = 'open'`
     )
     .run(now, now, id)
@@ -101,7 +102,7 @@ export function markSessionBoardNotesRead(
   const now = Date.now()
   const rows = this.db
     .prepare(
-      `UPDATE session_board_entries SET state = 'read', updated_at = ?, closed_at = ?
+      `UPDATE session_board_entries SET state = 'read', updated_at = ?, closed_at = ?, closed_by = 'owner'
        WHERE kind = 'note' AND state = 'open' AND id IN (SELECT value FROM json_each(?))
        RETURNING *`
     )
@@ -111,21 +112,21 @@ export function markSessionBoardNotesRead(
 }
 
 /**
- * A question the owner archives without answering is removed with a fixed close note, so it never mails the
- * agent. Dismissing a removed question changes nothing; an answered question or a note is refused.
+ * A question the owner archives without answering is removed by them, so it never mails the agent.
+ * Dismissing a removed question changes nothing; an answered question or a note is refused.
  */
 export function dismissSessionBoardQuestion(
   this: OrchestrationDb,
   id: string
-): { entry: SessionBoardEntry; changed: boolean } {
+): { entry: QuestionEntry; changed: boolean } {
   const now = Date.now()
   const dismissed = this.db
     .prepare(
       `UPDATE session_board_entries
-       SET state = 'removed', close_note = ?, updated_at = ?, closed_at = ?
+       SET state = 'removed', updated_at = ?, closed_at = ?, closed_by = 'owner'
        WHERE id = ? AND kind = 'question' AND state = 'open'`
     )
-    .run(QUESTION_DISMISSED_NOTE, now, now, id)
+    .run(now, now, id)
   const entry = this.getSessionBoardEntry(id)
   if (!entry || entry.kind !== 'question') {
     throw new OrchestrationError('question_not_found', `No question ${id} was found.`, {
@@ -158,13 +159,13 @@ export function deleteSessionBoardArchivedEntries(
   )
 }
 
-/** Deletes archived entries closed (or, lacking that, last changed) before `cutoff`; returns how many went. */
+/** Deletes archived entries closed before `cutoff`; returns how many went. */
 export function deleteSessionBoardArchivedBefore(this: OrchestrationDb, cutoff: number): number {
   return Number(
     this.db
       .prepare(
         `DELETE FROM session_board_entries
-       WHERE ${ARCHIVED} AND COALESCE(closed_at, updated_at) < ?`
+       WHERE ${ARCHIVED} AND closed_at < ?`
       )
       .run(cutoff).changes
   )

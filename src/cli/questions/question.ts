@@ -1,23 +1,29 @@
 // `orca question …` and `orca note …`: what an agent asks or tells its owner. The host verifies the calling
-// session, so no session flag is sent.
-import type { SessionBoardEntry } from '../../shared/session-board/session-board-entry'
-import type { CommandHandler } from '../dispatch/dispatch'
+// session, so no session flag is sent. Each kind is one row at the end; its RPC namespace is its shared spec.
+import {
+  SESSION_BOARD_KIND_SPECS,
+  type SessionBoardEntry,
+  type SessionBoardKind
+} from '../../shared/session-board/session-board-entry'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
-import { singleAskFromFlags } from '../bots/bot-item-ask-flags'
+import { askRepliesFromFlags } from '../bots/bot-item-ask-flags'
 import {
   INBOX_FORMAT_HINT,
   needsInboxFormatHint
 } from '../../shared/session-board/inbox-plain-text'
 
-type QuestionView = { question: SessionBoardEntry }
-type QuestionListView = { questions: SessionBoardEntry[] }
-type NoteView = { note: SessionBoardEntry }
-type NoteListView = { notes: SessionBoardEntry[] }
-
-// New options need a prompt the schema accepts; the host sets it to the question's own title.
-const TITLE_KEPT = 'the question'
+type CliKind<K extends SessionBoardKind> = {
+  kind: K
+  /** The flag the entry's text comes in. */
+  textFlag: string
+  /** Takes `--option`/`--recommended` quick replies. */
+  replies: boolean
+  /** Takes a `--note` on remove. */
+  removeNote: boolean
+}
 
 // Accepted as sent; a long plain text only earns a one-line nudge on stderr, after the id.
 function hintIfPlain(text: string | undefined): void {
@@ -30,100 +36,83 @@ function optional(name: string, value: string | undefined): Record<string, strin
   return value === undefined ? {} : { [name]: value }
 }
 
-function formatQuestion({ question }: QuestionView): string {
-  return `${question.id}  ${question.state}  ${question.title}`
+function formatEntry(entry: SessionBoardEntry): string {
+  return `${entry.id}  ${entry.state}  ${entry.title}`
 }
 
-function formatQuestionList({ questions }: QuestionListView): string {
-  if (questions.length === 0) {
-    return 'No questions.'
+function formatListed(entry: SessionBoardEntry): string {
+  return entry.kind === 'question' && entry.answerText !== null
+    ? `${formatEntry(entry)}\n  Answer: ${entry.answerText}`
+    : formatEntry(entry)
+}
+
+function kindHandlers<K extends SessionBoardKind>({
+  kind,
+  textFlag,
+  replies,
+  removeNote
+}: CliKind<K>): Record<string, CommandHandler> {
+  const { plural } = SESSION_BOARD_KIND_SPECS[kind]
+  type One = Record<K, SessionBoardEntry>
+  type All = Record<(typeof SESSION_BOARD_KIND_SPECS)[K]['plural'], SessionBoardEntry[]>
+  const askOf = (flags: HandlerContext['flags']) => {
+    const ask = replies ? askRepliesFromFlags(flags) : undefined
+    return ask ? { ask } : {}
   }
-  return questions
-    .map((question) =>
-      [
-        formatQuestion({ question }),
-        ...(question.answerText === null ? [] : [`  Answer: ${question.answerText}`])
-      ].join('\n')
-    )
-    .join('\n')
-}
-
-function formatNote({ note }: NoteView): string {
-  return `${note.id}  ${note.state}  ${note.title}`
-}
-
-export const QUESTION_HANDLERS: Record<string, CommandHandler> = {
-  'question add': async ({ client, flags, cwd, json }) => {
-    const title = getRequiredStringFlag(flags, 'title')
-    const ask = singleAskFromFlags(flags, title)
-    const context = await readTextOrFileFlag(flags, cwd, 'context', false)
-    const response = await client.call<QuestionView>('questions.add', {
-      title,
-      ...optional('context', context),
-      ...(ask ? { ask } : {})
-    })
-    printResult(response, json, ({ question }) => question.id)
-    hintIfPlain(context)
-  },
-  'question update': async ({ client, flags, cwd, json }) => {
-    const title = getOptionalStringFlag(flags, 'title')
-    const ask = singleAskFromFlags(flags, title ?? TITLE_KEPT)
-    const response = await client.call<QuestionView>('questions.update', {
-      id: getRequiredStringFlag(flags, 'id'),
-      ...optional('title', title),
-      ...optional('context', await readTextOrFileFlag(flags, cwd, 'context', false)),
-      ...(ask ? { ask } : {})
-    })
-    printResult(response, json, formatQuestion)
-  },
-  'question remove': async ({ client, flags, cwd, json }) => {
-    const response = await client.call<QuestionView>('questions.remove', {
-      id: getRequiredStringFlag(flags, 'id'),
-      ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false))
-    })
-    printResult(response, json, formatQuestion)
-  },
-  'question list': async ({ client, flags, json }) => {
-    const response = await client.call<QuestionListView>(
-      'questions.list',
-      flags.has('all') ? { all: true } : {}
-    )
-    printResult(response, json, formatQuestionList)
-  }
-}
-
-export const NOTE_HANDLERS: Record<string, CommandHandler> = {
-  'note add': async ({ client, flags, cwd, json }) => {
-    const title = getRequiredStringFlag(flags, 'title')
-    const body = await readTextOrFileFlag(flags, cwd, 'body', false)
-    const response = await client.call<NoteView>('notes.add', {
-      title,
-      ...optional('body', body)
-    })
-    printResult(response, json, ({ note }) => note.id)
-    hintIfPlain(body)
-  },
-  'note update': async ({ client, flags, cwd, json }) => {
-    const response = await client.call<NoteView>('notes.update', {
-      id: getRequiredStringFlag(flags, 'id'),
-      ...optional('title', getOptionalStringFlag(flags, 'title')),
-      ...optional('body', await readTextOrFileFlag(flags, cwd, 'body', false))
-    })
-    printResult(response, json, formatNote)
-  },
-  'note remove': async ({ client, flags, json }) => {
-    const response = await client.call<NoteView>('notes.remove', {
-      id: getRequiredStringFlag(flags, 'id')
-    })
-    printResult(response, json, formatNote)
-  },
-  'note list': async ({ client, flags, json }) => {
-    const response = await client.call<NoteListView>(
-      'notes.list',
-      flags.has('all') ? { all: true } : {}
-    )
-    printResult(response, json, ({ notes }) =>
-      notes.length === 0 ? 'No notes.' : notes.map((note) => formatNote({ note })).join('\n')
-    )
+  return {
+    [`${kind} add`]: async ({ client, flags, cwd, json }) => {
+      const title = getRequiredStringFlag(flags, 'title')
+      const ask = askOf(flags)
+      const text = await readTextOrFileFlag(flags, cwd, textFlag, false)
+      const response = await client.call<One>(`${plural}.add`, {
+        title,
+        ...optional(textFlag, text),
+        ...ask
+      })
+      printResult(response, json, (result) => result[kind].id)
+      hintIfPlain(text)
+    },
+    [`${kind} update`]: async ({ client, flags, cwd, json }) => {
+      const title = getOptionalStringFlag(flags, 'title')
+      const ask = askOf(flags)
+      const response = await client.call<One>(`${plural}.update`, {
+        id: getRequiredStringFlag(flags, 'id'),
+        ...optional('title', title),
+        ...optional(textFlag, await readTextOrFileFlag(flags, cwd, textFlag, false)),
+        ...ask
+      })
+      printResult(response, json, (result) => formatEntry(result[kind]))
+    },
+    [`${kind} remove`]: async ({ client, flags, cwd, json }) => {
+      const response = await client.call<One>(`${plural}.remove`, {
+        id: getRequiredStringFlag(flags, 'id'),
+        ...(removeNote ? optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)) : {})
+      })
+      printResult(response, json, (result) => formatEntry(result[kind]))
+    },
+    [`${kind} list`]: async ({ client, flags, json }) => {
+      const response = await client.call<All>(
+        `${plural}.list`,
+        flags.has('all') ? { all: true } : {}
+      )
+      printResult(response, json, (result) => {
+        const entries: SessionBoardEntry[] = result[plural]
+        return entries.length === 0 ? `No ${plural}.` : entries.map(formatListed).join('\n')
+      })
+    }
   }
 }
+
+export const QUESTION_HANDLERS = kindHandlers({
+  kind: 'question',
+  textFlag: 'context',
+  replies: true,
+  removeNote: true
+})
+
+export const NOTE_HANDLERS = kindHandlers({
+  kind: 'note',
+  textFlag: 'body',
+  replies: false,
+  removeNote: false
+})

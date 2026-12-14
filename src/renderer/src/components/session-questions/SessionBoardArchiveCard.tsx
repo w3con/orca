@@ -1,7 +1,8 @@
 import { Trash2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import {
-  QUESTION_DISMISSED_NOTE,
+  isDismissedQuestion,
+  type QuestionEntry,
   type SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
 import { cn } from '@/lib/class-names'
@@ -17,7 +18,7 @@ export function archivedAt(entry: SessionBoardEntry): number {
   return entry.closedAt ?? entry.updatedAt
 }
 
-function QuestionOutcome({ entry }: { entry: SessionBoardEntry }): React.JSX.Element {
+function QuestionOutcome({ entry }: { entry: QuestionEntry }): React.JSX.Element {
   const t = useTranslate()
   if (entry.answerText) {
     return (
@@ -27,7 +28,7 @@ function QuestionOutcome({ entry }: { entry: SessionBoardEntry }): React.JSX.Ele
       </p>
     )
   }
-  if (entry.closeNote === QUESTION_DISMISSED_NOTE) {
+  if (isDismissedQuestion(entry)) {
     return (
       <p className={LINE}>
         {t('sessionQuestions.archiveDismissed', 'Archived without an answer.')}

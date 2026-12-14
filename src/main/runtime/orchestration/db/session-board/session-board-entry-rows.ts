@@ -1,6 +1,13 @@
 // Reading the session board: its row shape and the one query every list of it goes through.
-import { BotItemAskSchema, type BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
+import {
+  QuestionRepliesSchema,
+  type QuestionReplies
+} from '../../../../../shared/rpc-contract/session-questions-params'
 import type {
+  NoteState,
+  QuestionState,
+  SessionBoardCloser,
   SessionBoardEntry,
   SessionBoardKind,
   SessionBoardState
@@ -20,6 +27,7 @@ export type SessionBoardRow = {
   orca_session_id: string | null
   title: string
   body: string
+  /** A question's quick replies: `{options, recommended}`; rows written before that hold a whole ask. */
   ask_json: string | null
   state: SessionBoardState
   answer_text: string | null
@@ -27,6 +35,7 @@ export type SessionBoardRow = {
   created_at: number
   updated_at: number
   closed_at: number | null
+  closed_by: SessionBoardCloser | null
 }
 
 /** Who wrote an entry: the pane it runs in, or the chat session it is. */
@@ -42,35 +51,57 @@ export type SessionBoardFilter = {
   worktreeId?: string
 }
 
-export function parseAsk(json: string | null): BotItemAsk | null {
+/** A question's stored quick replies, or null; an older row's whole ask gives its first decision's. */
+function parseReplies(json: string | null): QuestionReplies | null {
   if (!json) {
     return null
   }
   try {
-    const parsed = BotItemAskSchema.safeParse(JSON.parse(json))
+    const stored: unknown = JSON.parse(json)
+    const legacy =
+      stored &&
+      typeof stored === 'object' &&
+      'questions' in stored &&
+      Array.isArray(stored.questions)
+        ? stored.questions[0]
+        : stored
+    const parsed = QuestionRepliesSchema.safeParse(legacy)
     return parsed.success ? parsed.data : null
   } catch {
     return null
   }
 }
 
+/** The quick replies as the one decision they answer, which is the title. */
+function askOf(title: string, replies: QuestionReplies | null): BotItemAsk | null {
+  return replies ? { questions: [{ prompt: title, ...replies }] } : null
+}
+
 export function toEntry(row: SessionBoardRow): SessionBoardEntry {
-  return {
+  const shared = {
     id: row.id,
-    kind: row.kind,
     worktreeId: row.worktree_id,
     paneKey: row.pane_key,
     orcaSessionId: row.orca_session_id,
     title: row.title,
     body: row.body,
-    ask: parseAsk(row.ask_json),
-    state: row.state,
-    answerText: row.answer_text,
-    closeNote: row.close_note,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    closedAt: row.closed_at
+    closedAt: row.closed_at,
+    closedBy: row.closed_by
   }
+  // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the table's CHECK and every write keep each kind to its own states.
+  return row.kind === 'question'
+    ? {
+        ...shared,
+        kind: 'question',
+        state: row.state as QuestionState,
+        ask: askOf(row.title, parseReplies(row.ask_json)),
+        answerText: row.answer_text,
+        closeNote: row.close_note
+      }
+    : { ...shared, kind: 'note', state: row.state as NoteState }
+  // oxlint-enable typescript/consistent-type-assertions
 }
 
 export type SessionRef = Pick<SessionBoardAsker, 'paneKey' | 'orcaSessionId'>

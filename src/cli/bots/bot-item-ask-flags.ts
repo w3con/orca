@@ -63,11 +63,10 @@ function recommendedIndex(value: string, optionCount: number): number {
   return index - 1
 }
 
-/** `--option` and `--recommended` as the quick replies of one decision named by `prompt`; undefined with no --option. */
-export function singleAskFromFlags(
-  flags: HandlerContext['flags'],
-  prompt: string
-): { questions: AskQuestion[] } | undefined {
+/** `--option` and `--recommended` as one decision's quick replies; undefined with no --option. */
+export function askRepliesFromFlags(
+  flags: HandlerContext['flags']
+): Omit<AskQuestion, 'prompt' | 'multi'> | undefined {
   const options = getRepeatedStringFlag(flags, 'option').map(askOption)
   if (options.length === 0) {
     return flags.has('recommended')
@@ -76,15 +75,10 @@ export function singleAskFromFlags(
   }
   const recommended = getOptionalStringFlag(flags, 'recommended')
   return {
-    questions: [
-      {
-        prompt,
-        options,
-        ...(recommended === undefined
-          ? {}
-          : { recommended: recommendedIndex(recommended, options.length) })
-      }
-    ]
+    options,
+    ...(recommended === undefined
+      ? {}
+      : { recommended: recommendedIndex(recommended, options.length) })
   }
 }
 
