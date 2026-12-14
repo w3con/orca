@@ -5,12 +5,16 @@ import type { AppState } from '@/store/types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { useSyncExternalStore } from 'react'
 import {
   listedSharedBotHostEnvironmentIds,
+  sharedBotHostsHydrated,
+  subscribeSharedBotHosts,
   useSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { botHostTarget } from '@/lib/bot-hosts'
+import { recomputeOn } from '@/lib/recompute-on'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -107,16 +111,19 @@ export function useSessionBoardHosts(): readonly SessionBoardHost[] {
   const environments = useAppStore((state) => state.runtimeEnvironments) ?? NO_ENVIRONMENTS
   const overrides = useAppStore((state) => state.settings?.hostSettingOverrides)
   const statuses = useRuntimeStatusByEnvironmentId()
-  // Subscribed so a share arriving or ending re-checks every server.
-  useSharedBotHosts()
-  return keepHosts(
-    computeSessionBoardHosts(
-      {
-        runtimeEnvironments: environments,
-        runtimeStatusByEnvironmentId: statuses,
-        labelOverrides: getHostDisplayLabelOverrides({ hostSettingOverrides: overrides })
-      },
-      { webClient: isPairedWebClientWindow() }
+  // Subscribed so a share arriving or ending, or main's first answer (even "no sharing"), re-checks every server.
+  const shared = useSharedBotHosts()
+  const listed = useSyncExternalStore(subscribeSharedBotHosts, sharedBotHostsHydrated)
+  return recomputeOn([shared, listed], () =>
+    keepHosts(
+      computeSessionBoardHosts(
+        {
+          runtimeEnvironments: environments,
+          runtimeStatusByEnvironmentId: statuses,
+          labelOverrides: getHostDisplayLabelOverrides({ hostSettingOverrides: overrides })
+        },
+        { webClient: isPairedWebClientWindow() }
+      )
     )
   )
 }
