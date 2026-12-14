@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -93,8 +95,6 @@ export function InboxFeedView({
     <div className="flex min-h-0 flex-1 flex-col">
       <InboxPageHeader
         page="feed"
-        archiveCount={archived > 0 ? `${archived}${archiveTruncated ? '+' : ''}` : undefined}
-        onOpenArchive={onOpenArchive}
         actions={
           <>
             {markAll.ids.length > 0 ? (
@@ -141,6 +141,15 @@ export function InboxFeedView({
           </p>
         )}
       </div>
+      {archived > 0 || archiveTruncated ? (
+        <div className="flex shrink-0 justify-center border-t border-sidebar-border px-2 py-1.5">
+          <Button variant="ghost-muted" size="xs" onClick={onOpenArchive}>
+            {t('sessionQuestions.archive', 'Archive')}
+            <span className="tabular-nums">{`${archived}${archiveTruncated ? '+' : ''}`}</span>
+            <ChevronRight />
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }
