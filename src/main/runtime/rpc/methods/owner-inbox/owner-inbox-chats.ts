@@ -1,18 +1,18 @@
-// The chats board entries came from, as `board.owner.list` names them: each session's chat root after a
+// The chats inbox entries came from, as `inbox.owner.list` names them: each session's chat root after a
 // /clear, and each chat's name and start, so the Inbox tells one agent's chats apart.
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type {
-  SessionBoardChat,
-  SessionBoardEntry
-} from '../../../../../shared/session-board/session-board-entry'
+  OwnerInboxChat,
+  OwnerInboxEntry
+} from '../../../../../shared/owner-inbox/owner-inbox-entry'
 import { createCanonicalOrcaSessionResolver } from '../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 
 /** Read only while the chat host runs; nothing is known of chats until then, and its start has every
  *  Inbox read again. */
-export function sessionBoardChatsOf(entries: readonly SessionBoardEntry[]): {
+export function ownerInboxChatsOf(entries: readonly OwnerInboxEntry[]): {
   chatRoots: Record<string, string>
-  chats: Record<string, SessionBoardChat>
+  chats: Record<string, OwnerInboxChat>
 } {
   const sessions = new Set(
     entries.flatMap(({ orcaSessionId }) =>
@@ -20,7 +20,7 @@ export function sessionBoardChatsOf(entries: readonly SessionBoardEntry[]): {
     )
   )
   const chatRoots: Record<string, string> = {}
-  const chats: Record<string, SessionBoardChat> = {}
+  const chats: Record<string, OwnerInboxChat> = {}
   const records = sessions.size > 0 ? readAgentSessionRecordStore() : null
   if (!records) {
     return { chatRoots, chats }

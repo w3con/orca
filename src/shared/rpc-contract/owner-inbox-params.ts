@@ -1,10 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_ITEM_ASK_LIMITS, OptionSchema as BotItemAskOptionSchema } from '../bots/bot-item-ask'
-import {
-  SESSION_BOARD_ARCHIVE_LIMIT_MAX,
-  SESSION_BOARD_LIMITS
-} from '../session-board/session-board-entry'
+import { OWNER_INBOX_ARCHIVE_LIMIT_MAX, OWNER_INBOX_LIMITS } from '../owner-inbox/owner-inbox-entry'
 import {
   OptionalBoolean,
   OptionalPlainString,
@@ -45,16 +42,16 @@ const TitleLength = (what: string, detailFlag: string) =>
   z
     .string()
     .max(
-      SESSION_BOARD_LIMITS.title,
-      `The title is ${what}, up to ${SESSION_BOARD_LIMITS.title} characters; put the detail in ${detailFlag}.`
+      OWNER_INBOX_LIMITS.title,
+      `The title is ${what}, up to ${OWNER_INBOX_LIMITS.title} characters; put the detail in ${detailFlag}.`
     )
 
 const TextLength = (what: string) =>
   z
     .string()
     .max(
-      SESSION_BOARD_LIMITS.body,
-      `The ${what} is over ${SESSION_BOARD_LIMITS.body} characters; put the detail in a file and name it.`
+      OWNER_INBOX_LIMITS.body,
+      `The ${what} is over ${OWNER_INBOX_LIMITS.body} characters; put the detail in a file and name it.`
     )
     .optional()
 
@@ -84,7 +81,7 @@ export const QuestionsRemove = lazyZodSchema(() =>
     note: OptionalString.pipe(
       z
         .string()
-        .max(SESSION_BOARD_LIMITS.body, `The note is over ${SESSION_BOARD_LIMITS.body} characters.`)
+        .max(OWNER_INBOX_LIMITS.body, `The note is over ${OWNER_INBOX_LIMITS.body} characters.`)
         .optional()
     )
   })
@@ -92,16 +89,16 @@ export const QuestionsRemove = lazyZodSchema(() =>
 
 export const QuestionsList = lazyZodSchema(() => z.object({ all: OptionalBoolean }))
 
-export const QuestionsOwnerAnswer = lazyZodSchema(() =>
+export const InboxOwnerAnswer = lazyZodSchema(() =>
   z.object({
     id: entryId('question'),
     text: requiredString('An answer needs its text.').pipe(
-      z.string().max(SESSION_BOARD_LIMITS.answer)
+      z.string().max(OWNER_INBOX_LIMITS.answer)
     )
   })
 )
 
-export const QuestionsOwnerDismiss = lazyZodSchema(() => z.object({ id: entryId('question') }))
+export const InboxOwnerDismiss = lazyZodSchema(() => z.object({ id: entryId('question') }))
 
 export const NotesAdd = lazyZodSchema(() =>
   z.object({
@@ -123,28 +120,26 @@ export const NotesRemove = lazyZodSchema(() => z.object({ id: entryId('note') })
 
 export const NotesList = lazyZodSchema(() => z.object({ all: OptionalBoolean }))
 
-export const NotesOwnerMarkRead = lazyZodSchema(() => z.object({ id: entryId('note') }))
+export const InboxOwnerMarkNoteRead = lazyZodSchema(() => z.object({ id: entryId('note') }))
 
-export const BoardOwnerList = lazyZodSchema(() =>
+export const InboxOwnerList = lazyZodSchema(() =>
   z.object({
     paneKey: OptionalString,
     orcaSessionId: OptionalString,
     worktreeId: OptionalString,
     // 0 reads the feed alone.
-    archiveLimit: z.number().int().min(0).max(SESSION_BOARD_ARCHIVE_LIMIT_MAX).optional()
+    archiveLimit: z.number().int().min(0).max(OWNER_INBOX_ARCHIVE_LIMIT_MAX).optional()
   })
 )
 
-const BoardOwnerIds = () =>
+const InboxOwnerIds = () =>
   z.object({
     ids: z
       .array(requiredString('Name each entry by its id.'))
       .min(1)
-      .max(SESSION_BOARD_ARCHIVE_LIMIT_MAX)
+      .max(OWNER_INBOX_ARCHIVE_LIMIT_MAX)
   })
 
-export const BoardOwnerDelete = lazyZodSchema(BoardOwnerIds)
+export const InboxOwnerDelete = lazyZodSchema(InboxOwnerIds)
 
-export const BoardOwnerMarkRead = lazyZodSchema(BoardOwnerIds)
-
-export const BoardOwnerCount = lazyZodSchema(() => z.object({ worktreeId: OptionalString }))
+export const InboxOwnerMarkRead = lazyZodSchema(InboxOwnerIds)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RpcContext } from '../../core'
-import { askerOf } from './session-question-asker'
+import { askerOf } from './owner-inbox-asker'
 
 const PANE_A = 'tab_a:11111111-1111-4111-8111-111111111111'
 const PANE_B = 'tab_b:22222222-2222-4222-8222-222222222222'

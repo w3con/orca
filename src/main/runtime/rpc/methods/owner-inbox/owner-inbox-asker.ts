@@ -1,8 +1,8 @@
 // Who is asking: the agent session the host verified, never a name the request carries.
-import type { SessionBoardAsker } from '../../../orchestration/db/session-board/session-board-entry-rows'
+import type { OwnerInboxAsker } from '../../../orchestration/db/owner-inbox/owner-inbox-entry-rows'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../core'
-import { handTypedTerminalAskerOf } from './session-question-hand-typed-asker'
+import { handTypedTerminalAskerOf } from './owner-inbox-hand-typed-asker'
 
 const AGENT_SESSIONS_ONLY =
   'Questions and notes come only from an agent running in an Orca terminal pane or chat. Run this command from inside the agent (for example, Claude started in an Orca terminal), not from a plain shell. WSL terminals are not supported yet.'
@@ -13,7 +13,7 @@ export async function askerOf(
     RpcContext,
     'runtime' | 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'
   >
-): Promise<SessionBoardAsker> {
+): Promise<OwnerInboxAsker> {
   const session = sessionCallerOf(context.orchestrationCaller)
   if (session) {
     return {

@@ -1,17 +1,17 @@
-// Reading the session board: its row shape and the one query every list of it goes through.
+// Reading the owner inbox: its row shape and the one query every list of it goes through.
 import type { BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
 import {
   QuestionRepliesSchema,
   type QuestionReplies
-} from '../../../../../shared/rpc-contract/session-questions-params'
+} from '../../../../../shared/rpc-contract/owner-inbox-params'
 import type {
   NoteState,
   QuestionState,
-  SessionBoardCloser,
-  SessionBoardEntry,
-  SessionBoardKind,
-  SessionBoardState
-} from '../../../../../shared/session-board/session-board-entry'
+  OwnerInboxCloser,
+  OwnerInboxEntry,
+  OwnerInboxKind,
+  OwnerInboxState
+} from '../../../../../shared/owner-inbox/owner-inbox-entry'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
   isEquivalentPaneKey,
@@ -19,9 +19,9 @@ import {
   REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
 } from '../pane-key-match'
 
-export type SessionBoardRow = {
+export type OwnerInboxRow = {
   id: string
-  kind: SessionBoardKind
+  kind: OwnerInboxKind
   worktree_id: string | null
   pane_key: string | null
   orca_session_id: string | null
@@ -29,23 +29,23 @@ export type SessionBoardRow = {
   body: string
   /** A question's quick replies: `{options, recommended}`; rows written before that hold a whole ask. */
   ask_json: string | null
-  state: SessionBoardState
+  state: OwnerInboxState
   answer_text: string | null
   close_note: string | null
   created_at: number
   updated_at: number
   closed_at: number | null
-  closed_by: SessionBoardCloser | null
+  closed_by: OwnerInboxCloser | null
 }
 
 /** Who wrote an entry: the pane it runs in, or the chat session it is. */
-export type SessionBoardAsker = {
+export type OwnerInboxAsker = {
   worktreeId: string | null
   paneKey: string | null
   orcaSessionId: string | null
 }
 
-export type SessionBoardFilter = {
+export type OwnerInboxFilter = {
   paneKey?: string
   orcaSessionId?: string
   worktreeId?: string
@@ -77,7 +77,7 @@ function askOf(title: string, replies: QuestionReplies | null): BotItemAsk | nul
   return replies ? { questions: [{ prompt: title, ...replies }] } : null
 }
 
-export function toEntry(row: SessionBoardRow): SessionBoardEntry {
+export function toEntry(row: OwnerInboxRow): OwnerInboxEntry {
   const shared = {
     id: row.id,
     worktreeId: row.worktree_id,
@@ -104,9 +104,9 @@ export function toEntry(row: SessionBoardRow): SessionBoardEntry {
   // oxlint-enable typescript/consistent-type-assertions
 }
 
-export type SessionRef = Pick<SessionBoardAsker, 'paneKey' | 'orcaSessionId'>
+export type SessionRef = Pick<OwnerInboxAsker, 'paneKey' | 'orcaSessionId'>
 
-export function ownedBy(row: SessionBoardRow, session: SessionRef): boolean {
+export function ownedBy(row: OwnerInboxRow, session: SessionRef): boolean {
   return (
     (session.paneKey !== null &&
       row.pane_key !== null &&
@@ -118,8 +118,8 @@ export function ownedBy(row: SessionBoardRow, session: SessionRef): boolean {
 export function selectEntries(
   db: OrchestrationDb,
   query: {
-    kind?: SessionBoardKind
-    states: readonly SessionBoardState[]
+    kind?: OwnerInboxKind
+    states: readonly OwnerInboxState[]
     worktreeId?: string
     // Absent: any session. Present with neither key: no session.
     session?: SessionRef
@@ -127,7 +127,7 @@ export function selectEntries(
     newestFirst?: boolean
     limit?: number
   }
-): SessionBoardRow[] {
+): OwnerInboxRow[] {
   const where = [`state IN (${query.states.map(() => '?').join(', ')})`]
   const args: (string | number)[] = [...query.states]
   if (query.kind !== undefined) {
@@ -162,8 +162,8 @@ export function selectEntries(
        ORDER BY ${query.newestFirst ? 'updated_at DESC, rowid DESC' : 'created_at, rowid'}${cutInSql ? ' LIMIT ?' : ''}`
     )
     .all(...args, ...(cutInSql ? [query.limit!] : []))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow.
-  const found = rows as SessionBoardRow[]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow.
+  const found = rows as OwnerInboxRow[]
   // The suffix only narrows; a pane key is the same pane when its leaf is.
   const owned = session ? found.filter((row) => ownedBy(row, session)) : found
   return query.limit === undefined ? owned : owned.slice(0, query.limit)

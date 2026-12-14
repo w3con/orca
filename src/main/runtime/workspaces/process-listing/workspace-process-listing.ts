@@ -23,7 +23,7 @@ import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { worktreePsView } from './worktree-ps-viewer'
-import { ANY_WORKSPACE_CHANGE } from '../../../../shared/session-board/session-board-entry'
+import { ANY_WORKSPACE_CHANGE } from '../../../../shared/owner-inbox/owner-inbox-entry'
 
 export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
@@ -298,7 +298,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         onStructuredHostInstalled: () => {
           this.redriveRestoredStructuredMail()
           // The Inbox names chats from the host's records, so its readers read again.
-          this.notifySessionBoardChanged(ANY_WORKSPACE_CHANGE)
+          this.notifyOwnerInboxChanged(ANY_WORKSPACE_CHANGE)
         }
       },
       request

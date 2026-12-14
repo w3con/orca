@@ -1,12 +1,12 @@
 // Fallback for agents started by hand in an Orca terminal (no launch token): a recognized agent in the
 // foreground of the pane the caller names, on this computer.
-import type { SessionBoardAsker } from '../../../orchestration/db/session-board/session-board-entry-rows'
+import type { OwnerInboxAsker } from '../../../orchestration/db/owner-inbox/owner-inbox-entry-rows'
 import type { RpcContext } from '../../core'
 
 export async function handTypedTerminalAskerOf(
   runtime: RpcContext['runtime'],
   evidence: RpcContext['orchestrationCompatibilityEvidence']
-): Promise<SessionBoardAsker | null> {
+): Promise<OwnerInboxAsker | null> {
   const terminalHandle =
     typeof evidence?.terminalHandle === 'string' ? evidence.terminalHandle.trim() : ''
   const paneKey = typeof evidence?.paneKey === 'string' ? evidence.paneKey.trim() : ''

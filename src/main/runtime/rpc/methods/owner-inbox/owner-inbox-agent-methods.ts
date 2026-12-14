@@ -10,18 +10,18 @@ import {
   QuestionsList,
   QuestionsRemove,
   QuestionsUpdate
-} from '../../../../../shared/rpc-contract/session-questions-params'
+} from '../../../../../shared/rpc-contract/owner-inbox-params'
 import {
-  SESSION_BOARD_KIND_SPECS,
-  type SessionBoardEntry,
-  type SessionBoardKind
-} from '../../../../../shared/session-board/session-board-entry'
-import type { SessionBoardWords } from '../../../orchestration/db/session-board/session-board-entry-store'
+  OWNER_INBOX_KIND_SPECS,
+  type OwnerInboxEntry,
+  type OwnerInboxKind
+} from '../../../../../shared/owner-inbox/owner-inbox-entry'
+import type { OwnerInboxWords } from '../../../orchestration/db/owner-inbox/owner-inbox-entry-store'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../core'
-import { askerOf } from './session-question-asker'
+import { askerOf } from './owner-inbox-asker'
 
 type AgentKind<Add, Update, Remove> = {
-  kind: SessionBoardKind
+  kind: OwnerInboxKind
   params: {
     add: ZodType<Add>
     update: ZodType<Update>
@@ -29,13 +29,13 @@ type AgentKind<Add, Update, Remove> = {
     list: ZodType<{ all?: boolean }>
   }
   /** What the kind's params name besides the title. */
-  words: (params: Add | Update) => Omit<SessionBoardWords, 'title'>
+  words: (params: Add | Update) => Omit<OwnerInboxWords, 'title'>
   removeNote?: (params: Remove) => string | undefined
 }
 
-/** Tells readers of the entry's workspace the board changed; returns the entry. */
-export function changed<E extends SessionBoardEntry>(context: RpcContext, entry: E): E {
-  context.runtime.notifySessionBoardChanged({ worktreeId: entry.worktreeId })
+/** Tells readers of the entry's workspace the inbox changed; returns the entry. */
+export function changed<E extends OwnerInboxEntry>(context: RpcContext, entry: E): E {
+  context.runtime.notifyOwnerInboxChanged({ worktreeId: entry.worktreeId })
   return entry
 }
 
@@ -45,7 +45,7 @@ function agentMethods<
   Remove extends { id: string }
 >(spec: AgentKind<Add, Update, Remove>) {
   const { kind } = spec
-  const { plural } = SESSION_BOARD_KIND_SPECS[kind]
+  const { plural } = OWNER_INBOX_KIND_SPECS[kind]
   const db = (context: RpcContext) => context.runtime.getOrchestrationDb()
   return [
     defineMethod({
@@ -55,7 +55,7 @@ function agentMethods<
       handler: async (params: Add, context: RpcContext) => {
         const asker = await askerOf(context)
         const { body, replies } = spec.words(params)
-        const entry = db(context).addSessionBoardEntry({
+        const entry = db(context).addOwnerInboxEntry({
           kind,
           asker,
           title: params.title,
@@ -78,7 +78,7 @@ function agentMethods<
             'Name what to change: the title, the text, or the options.'
           )
         }
-        const entry = db(context).updateSessionBoardEntry(kind, params.id, asker, change)
+        const entry = db(context).updateOwnerInboxEntry(kind, params.id, asker, change)
         return { [kind]: changed(context, entry) }
       }
     }),
@@ -88,7 +88,7 @@ function agentMethods<
       params: spec.params.remove,
       handler: async (params: Remove, context: RpcContext) => {
         const asker = await askerOf(context)
-        const entry = db(context).removeSessionBoardEntry(
+        const entry = db(context).removeOwnerInboxEntry(
           kind,
           params.id,
           asker,
@@ -102,7 +102,7 @@ function agentMethods<
       ...notShared('workspace'),
       params: spec.params.list,
       handler: async (params: { all?: boolean }, context: RpcContext) => ({
-        [plural]: db(context).listSessionBoardEntriesForAsker(kind, await askerOf(context), {
+        [plural]: db(context).listOwnerInboxEntriesForAsker(kind, await askerOf(context), {
           all: params.all === true
         })
       })
@@ -110,7 +110,7 @@ function agentMethods<
   ]
 }
 
-export const SESSION_BOARD_AGENT_METHODS = [
+export const OWNER_INBOX_AGENT_METHODS = [
   agentMethods({
     kind: 'question',
     params: {

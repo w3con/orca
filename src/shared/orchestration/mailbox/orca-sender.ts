@@ -1,7 +1,7 @@
 // The senders only Orca writes as. A caller naming one is refused, so each kind of Orca's own mail is
 // one row here: its `orcaAuthored` mark, its sender, and whether a reply to that sender reaches anyone.
 import { BOT_ITEM_MAIL_SENDER } from '../../bots/bot-item-mail-sender'
-import { QUESTION_MAIL_SENDER } from '../../session-board/session-board-entry'
+import { QUESTION_MAIL_SENDER } from '../../owner-inbox/owner-inbox-entry'
 
 export const BOT_SIDE_CHAT_NOTICE_SENDER = 'orca:side-chat'
 

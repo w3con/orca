@@ -112,7 +112,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
         {
           filename,
           sharedCheckpoints: this.orchestrationCheckpoints,
-          boardRetention: this.sessionBoardRetention()
+          inboxRetention: this.ownerInboxRetention()
         }
       )
       this.orchestrationDbMaintenance = maintenance

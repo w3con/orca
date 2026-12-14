@@ -1,23 +1,21 @@
-// What the owner's Orca reads of the session board: the feed and archive, the badge count, and reading notes.
+// What the owner's Orca reads of the owner inbox: the feed and archive, reading notes, and deleting archived entries.
 import type {
   NoteEntry,
   QuestionEntry,
-  SessionBoardCount,
-  SessionBoardEntry,
-  SessionBoardKind,
-  SessionBoardOwnerList
-} from '../../../../../shared/session-board/session-board-entry'
+  OwnerInboxEntry,
+  OwnerInboxList
+} from '../../../../../shared/owner-inbox/owner-inbox-entry'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
   selectEntries,
   toEntry,
-  type SessionBoardFilter,
-  type SessionBoardRow,
+  type OwnerInboxFilter,
+  type OwnerInboxRow,
   type SessionRef
-} from './session-board-entry-rows'
+} from './owner-inbox-entry-rows'
 
-function sessionOf(filter: SessionBoardFilter): SessionRef | undefined {
+function sessionOf(filter: OwnerInboxFilter): SessionRef | undefined {
   return filter.paneKey !== undefined || filter.orcaSessionId !== undefined
     ? { paneKey: filter.paneKey ?? null, orcaSessionId: filter.orcaSessionId ?? null }
     : undefined
@@ -28,11 +26,11 @@ function sessionOf(filter: SessionBoardFilter): SessionRef | undefined {
  * an answer and notes not yet read, oldest first. The archive is what they dealt with, or the agent took
  * back, newest first and cut to `archiveLimit`.
  */
-export function listSessionBoardForOwner(
+export function listOwnerInbox(
   this: OrchestrationDb,
-  filter: SessionBoardFilter,
+  filter: OwnerInboxFilter,
   archiveLimit: number
-): SessionBoardOwnerList {
+): OwnerInboxList {
   const where = { worktreeId: filter.worktreeId, session: sessionOf(filter) }
   const feed = selectEntries(this, { ...where, states: ['open'] }).map(toEntry)
   // One more than the limit shows whether older entries were left out.
@@ -50,26 +48,8 @@ export function listSessionBoardForOwner(
   }
 }
 
-/** Questions waiting and notes unread across all sessions; scoped to one workspace when worktreeId is given. */
-export function countSessionBoardOpenEntries(
-  this: OrchestrationDb,
-  worktreeId?: string
-): SessionBoardCount {
-  const found = this.db
-    .prepare(
-      worktreeId
-        ? `SELECT kind, COUNT(*) AS n FROM session_board_entries WHERE worktree_id = ? AND state = 'open' GROUP BY kind`
-        : `SELECT kind, COUNT(*) AS n FROM session_board_entries WHERE state = 'open' GROUP BY kind`
-    )
-    .all(...(worktreeId ? [worktreeId] : []))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query above selects exactly these two columns.
-  const rows = found as { kind: SessionBoardKind; n: number }[]
-  const counts = new Map(rows.map((row) => [row.kind, row.n]))
-  return { openQuestions: counts.get('question') ?? 0, unreadNotes: counts.get('note') ?? 0 }
-}
-
 /** A note the owner reads is closed. Reading it again changes nothing; a question or a removed note is refused. */
-export function markSessionBoardNoteRead(
+export function markOwnerInboxNoteRead(
   this: OrchestrationDb,
   id: string
 ): { entry: NoteEntry; changed: boolean } {
@@ -80,7 +60,7 @@ export function markSessionBoardNoteRead(
        WHERE id = ? AND kind = 'note' AND state = 'open'`
     )
     .run(now, now, id)
-  const entry = this.getSessionBoardEntry(id)
+  const entry = this.getOwnerInboxEntry(id)
   if (!entry || entry.kind !== 'note') {
     throw new OrchestrationError('note_not_found', `No note ${id} was found.`, {
       effectsApplied: false
@@ -95,10 +75,10 @@ export function markSessionBoardNoteRead(
 }
 
 /** Reads the unread notes among `ids` into the archive; questions and closed entries stay as they are. Returns the notes read. */
-export function markSessionBoardNotesRead(
+export function markOwnerInboxNotesRead(
   this: OrchestrationDb,
   ids: readonly string[]
-): SessionBoardEntry[] {
+): OwnerInboxEntry[] {
   const now = Date.now()
   const rows = this.db
     .prepare(
@@ -107,15 +87,15 @@ export function markSessionBoardNotesRead(
        RETURNING *`
     )
     .all(now, now, JSON.stringify(ids))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RETURNING * of the table this store owns returns SessionBoardRow.
-  return (rows as SessionBoardRow[]).map(toEntry)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RETURNING * of the table this store owns returns OwnerInboxRow.
+  return (rows as OwnerInboxRow[]).map(toEntry)
 }
 
 /**
  * A question the owner archives without answering is removed by them, so it never mails the agent.
  * Dismissing a removed question changes nothing; an answered question or a note is refused.
  */
-export function dismissSessionBoardQuestion(
+export function dismissOwnerInboxQuestion(
   this: OrchestrationDb,
   id: string
 ): { entry: QuestionEntry; changed: boolean } {
@@ -127,7 +107,7 @@ export function dismissSessionBoardQuestion(
        WHERE id = ? AND kind = 'question' AND state = 'open'`
     )
     .run(now, now, id)
-  const entry = this.getSessionBoardEntry(id)
+  const entry = this.getOwnerInboxEntry(id)
   if (!entry || entry.kind !== 'question') {
     throw new OrchestrationError('question_not_found', `No question ${id} was found.`, {
       effectsApplied: false
@@ -145,7 +125,7 @@ export function dismissSessionBoardQuestion(
 const ARCHIVED = `state <> 'open'`
 
 /** Deletes the archived entries among `ids`, the owner's Inbox records only; returns how many went. */
-export function deleteSessionBoardArchivedEntries(
+export function deleteOwnerInboxArchivedEntries(
   this: OrchestrationDb,
   ids: readonly string[]
 ): number {
@@ -160,7 +140,7 @@ export function deleteSessionBoardArchivedEntries(
 }
 
 /** Deletes archived entries closed before `cutoff`; returns how many went. */
-export function deleteSessionBoardArchivedBefore(this: OrchestrationDb, cutoff: number): number {
+export function deleteOwnerInboxArchivedBefore(this: OrchestrationDb, cutoff: number): number {
   return Number(
     this.db
       .prepare(
@@ -171,24 +151,22 @@ export function deleteSessionBoardArchivedBefore(this: OrchestrationDb, cutoff: 
   )
 }
 
-export type SessionBoardOwnerStoreMethods = {
-  listSessionBoardForOwner: typeof listSessionBoardForOwner
-  countSessionBoardOpenEntries: typeof countSessionBoardOpenEntries
-  markSessionBoardNoteRead: typeof markSessionBoardNoteRead
-  markSessionBoardNotesRead: typeof markSessionBoardNotesRead
-  dismissSessionBoardQuestion: typeof dismissSessionBoardQuestion
-  deleteSessionBoardArchivedEntries: typeof deleteSessionBoardArchivedEntries
-  deleteSessionBoardArchivedBefore: typeof deleteSessionBoardArchivedBefore
+export type OwnerInboxOwnerStoreMethods = {
+  listOwnerInbox: typeof listOwnerInbox
+  markOwnerInboxNoteRead: typeof markOwnerInboxNoteRead
+  markOwnerInboxNotesRead: typeof markOwnerInboxNotesRead
+  dismissOwnerInboxQuestion: typeof dismissOwnerInboxQuestion
+  deleteOwnerInboxArchivedEntries: typeof deleteOwnerInboxArchivedEntries
+  deleteOwnerInboxArchivedBefore: typeof deleteOwnerInboxArchivedBefore
 }
 
-export function attachSessionBoardOwnerStore(ctor: { prototype: object }): void {
+export function attachOwnerInboxOwnerStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
-    listSessionBoardForOwner,
-    countSessionBoardOpenEntries,
-    markSessionBoardNoteRead,
-    markSessionBoardNotesRead,
-    dismissSessionBoardQuestion,
-    deleteSessionBoardArchivedEntries,
-    deleteSessionBoardArchivedBefore
+    listOwnerInbox,
+    markOwnerInboxNoteRead,
+    markOwnerInboxNotesRead,
+    dismissOwnerInboxQuestion,
+    deleteOwnerInboxArchivedEntries,
+    deleteOwnerInboxArchivedBefore
   })
 }

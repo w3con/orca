@@ -1,21 +1,18 @@
 // `orca question …` and `orca note …`: what an agent asks or tells its owner. The host verifies the calling
 // session, so no session flag is sent. Each kind is one row at the end; its RPC namespace is its shared spec.
 import {
-  SESSION_BOARD_KIND_SPECS,
-  type SessionBoardEntry,
-  type SessionBoardKind
-} from '../../shared/session-board/session-board-entry'
+  OWNER_INBOX_KIND_SPECS,
+  type OwnerInboxEntry,
+  type OwnerInboxKind
+} from '../../shared/owner-inbox/owner-inbox-entry'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
 import { askRepliesFromFlags } from '../bots/bot-item-ask-flags'
-import {
-  INBOX_FORMAT_HINT,
-  needsInboxFormatHint
-} from '../../shared/session-board/inbox-plain-text'
+import { INBOX_FORMAT_HINT, needsInboxFormatHint } from '../../shared/owner-inbox/inbox-plain-text'
 
-type CliKind<K extends SessionBoardKind> = {
+type CliKind<K extends OwnerInboxKind> = {
   kind: K
   /** The flag the entry's text comes in. */
   textFlag: string
@@ -36,25 +33,25 @@ function optional(name: string, value: string | undefined): Record<string, strin
   return value === undefined ? {} : { [name]: value }
 }
 
-function formatEntry(entry: SessionBoardEntry): string {
+function formatEntry(entry: OwnerInboxEntry): string {
   return `${entry.id}  ${entry.state}  ${entry.title}`
 }
 
-function formatListed(entry: SessionBoardEntry): string {
+function formatListed(entry: OwnerInboxEntry): string {
   return entry.kind === 'question' && entry.answerText !== null
     ? `${formatEntry(entry)}\n  Answer: ${entry.answerText}`
     : formatEntry(entry)
 }
 
-function kindHandlers<K extends SessionBoardKind>({
+function kindHandlers<K extends OwnerInboxKind>({
   kind,
   textFlag,
   replies,
   removeNote
 }: CliKind<K>): Record<string, CommandHandler> {
-  const { plural } = SESSION_BOARD_KIND_SPECS[kind]
-  type One = Record<K, SessionBoardEntry>
-  type All = Record<(typeof SESSION_BOARD_KIND_SPECS)[K]['plural'], SessionBoardEntry[]>
+  const { plural } = OWNER_INBOX_KIND_SPECS[kind]
+  type One = Record<K, OwnerInboxEntry>
+  type All = Record<(typeof OWNER_INBOX_KIND_SPECS)[K]['plural'], OwnerInboxEntry[]>
   const askOf = (flags: HandlerContext['flags']) => {
     const ask = replies ? askRepliesFromFlags(flags) : undefined
     return ask ? { ask } : {}
@@ -96,7 +93,7 @@ function kindHandlers<K extends SessionBoardKind>({
         flags.has('all') ? { all: true } : {}
       )
       printResult(response, json, (result) => {
-        const entries: SessionBoardEntry[] = result[plural]
+        const entries: OwnerInboxEntry[] = result[plural]
         return entries.length === 0 ? `No ${plural}.` : entries.map(formatListed).join('\n')
       })
     }

@@ -1,37 +1,37 @@
 // What the owner is asked, or told, from an agent session: one row per question or note, kept after the
 // agent removes it. Reset leaves these rows: they are the owner's, not orchestration work.
-import type { QuestionReplies } from '../../../../../shared/rpc-contract/session-questions-params'
+import type { QuestionReplies } from '../../../../../shared/rpc-contract/owner-inbox-params'
 import {
-  SESSION_BOARD_KIND_SPECS,
+  OWNER_INBOX_KIND_SPECS,
   type QuestionEntry,
-  type SessionBoardEntry,
-  type SessionBoardKind
-} from '../../../../../shared/session-board/session-board-entry'
+  type OwnerInboxEntry,
+  type OwnerInboxKind
+} from '../../../../../shared/owner-inbox/owner-inbox-entry'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
-  attachSessionBoardOwnerStore,
-  type SessionBoardOwnerStoreMethods
-} from './session-board-owner-store'
+  attachOwnerInboxOwnerStore,
+  type OwnerInboxOwnerStoreMethods
+} from './owner-inbox-owner-store'
 import {
   ownedBy,
   selectEntries,
   toEntry,
-  type SessionBoardAsker,
-  type SessionBoardRow
-} from './session-board-entry-rows'
+  type OwnerInboxAsker,
+  type OwnerInboxRow
+} from './owner-inbox-entry-rows'
 
 /** An entry's words as its agent writes them; only a question has quick replies. */
-export type SessionBoardWords = { title?: string; body?: string; replies?: QuestionReplies }
+export type OwnerInboxWords = { title?: string; body?: string; replies?: QuestionReplies }
 
-export function addSessionBoardEntry(
+export function addOwnerInboxEntry(
   this: OrchestrationDb,
-  entry: { kind: SessionBoardKind; asker: SessionBoardAsker; title: string; body: string } & Pick<
-    SessionBoardWords,
+  entry: { kind: OwnerInboxKind; asker: OwnerInboxAsker; title: string; body: string } & Pick<
+    OwnerInboxWords,
     'replies'
   >
-): SessionBoardEntry {
+): OwnerInboxEntry {
   const id = generateId(entry.kind)
   const now = Date.now()
   const { asker } = entry
@@ -54,34 +54,31 @@ export function addSessionBoardEntry(
       now,
       now
     )
-  return this.getSessionBoardEntry(id)!
+  return this.getOwnerInboxEntry(id)!
 }
 
-export function getSessionBoardEntry(
-  this: OrchestrationDb,
-  id: string
-): SessionBoardEntry | undefined {
+export function getOwnerInboxEntry(this: OrchestrationDb, id: string): OwnerInboxEntry | undefined {
   const row = this.db.prepare('SELECT * FROM session_board_entries WHERE id = ?').get(id)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow or nothing.
-  return row ? toEntry(row as SessionBoardRow) : undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow or nothing.
+  return row ? toEntry(row as OwnerInboxRow) : undefined
 }
 
 /** The asker's own entries of a kind; `all` adds the closed ones its asker no longer sees. */
-export function listSessionBoardEntriesForAsker(
+export function listOwnerInboxEntriesForAsker(
   this: OrchestrationDb,
-  kind: SessionBoardKind,
-  asker: SessionBoardAsker,
+  kind: OwnerInboxKind,
+  asker: OwnerInboxAsker,
   { all = false }: { all?: boolean } = {}
-): SessionBoardEntry[] {
-  const spec = SESSION_BOARD_KIND_SPECS[kind]
+): OwnerInboxEntry[] {
+  const spec = OWNER_INBOX_KIND_SPECS[kind]
   const states = all ? spec.states : spec.askerStates
   return selectEntries(this, { kind, states, session: asker }).map(toEntry)
 }
 
-function entryNotFound(kind: SessionBoardKind, id: string, removing = false): OrchestrationError {
+function entryNotFound(kind: OwnerInboxKind, id: string, removing = false): OrchestrationError {
   // The owner may delete a settled entry from the archive, so a removal names that end first.
   const message = removing
-    ? `No ${kind} ${id} in your Inbox entries: it may already be ${SESSION_BOARD_KIND_SPECS[kind].settled} and deleted from the Inbox archive; nothing more to do.`
+    ? `No ${kind} ${id} in your Inbox entries: it may already be ${OWNER_INBOX_KIND_SPECS[kind].settled} and deleted from the Inbox archive; nothing more to do.`
     : `No ${kind} ${id} of yours was found.`
   return new OrchestrationError(`${kind}_not_found`, message, { effectsApplied: false })
 }
@@ -89,16 +86,16 @@ function entryNotFound(kind: SessionBoardKind, id: string, removing = false): Or
 /** The asker's own entry of a kind. Another session's reads as absent, so ids leak nothing. */
 function ownEntryRow(
   db: OrchestrationDb,
-  kind: SessionBoardKind,
+  kind: OwnerInboxKind,
   id: string,
-  asker: SessionBoardAsker,
+  asker: OwnerInboxAsker,
   removing = false
-): SessionBoardRow {
+): OwnerInboxRow {
   const found = db.db
     .prepare('SELECT * FROM session_board_entries WHERE id = ? AND kind = ?')
     .get(id, kind)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns SessionBoardRow or nothing.
-  const row = found as SessionBoardRow | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow or nothing.
+  const row = found as OwnerInboxRow | undefined
   if (!row || !ownedBy(row, asker)) {
     throw entryNotFound(kind, id, removing)
   }
@@ -107,13 +104,13 @@ function ownEntryRow(
 
 /** The asker's own entry, now removed; when it already left the feed, when and by whom stays. Removing it
  *  again changes nothing. */
-export function removeSessionBoardEntry(
+export function removeOwnerInboxEntry(
   this: OrchestrationDb,
-  kind: SessionBoardKind,
+  kind: OwnerInboxKind,
   id: string,
-  asker: SessionBoardAsker,
+  asker: OwnerInboxAsker,
   note: string | undefined
-): SessionBoardEntry {
+): OwnerInboxEntry {
   const row = ownEntryRow(this, kind, id, asker, true)
   if (row.state !== 'removed') {
     const now = Date.now()
@@ -126,17 +123,17 @@ export function removeSessionBoardEntry(
       )
       .run(note ?? null, now, now, id)
   }
-  return this.getSessionBoardEntry(id)!
+  return this.getOwnerInboxEntry(id)!
 }
 
 /** New words for the asker's own entry while the owner has not dealt with it; replies replace them all. */
-export function updateSessionBoardEntry(
+export function updateOwnerInboxEntry(
   this: OrchestrationDb,
-  kind: SessionBoardKind,
+  kind: OwnerInboxKind,
   id: string,
-  asker: SessionBoardAsker,
-  change: SessionBoardWords
-): SessionBoardEntry {
+  asker: OwnerInboxAsker,
+  change: OwnerInboxWords
+): OwnerInboxEntry {
   const row = ownEntryRow(this, kind, id, asker)
   if (row.state !== 'open') {
     throw new OrchestrationError(
@@ -156,12 +153,12 @@ export function updateSessionBoardEntry(
       Date.now(),
       id
     )
-  return this.getSessionBoardEntry(id)!
+  return this.getOwnerInboxEntry(id)!
 }
 
 /** First answer wins and closes the question: a waiting question takes it, the same text again is a
  *  no-op, any other is refused. */
-export function answerSessionBoardQuestion(
+export function answerOwnerInboxQuestion(
   this: OrchestrationDb,
   id: string,
   text: string
@@ -174,7 +171,7 @@ export function answerSessionBoardQuestion(
        WHERE id = ? AND kind = 'question' AND state = 'open'`
     )
     .run(text, now, now, id)
-  const entry = this.getSessionBoardEntry(id)
+  const entry = this.getOwnerInboxEntry(id)
   if (!entry || entry.kind !== 'question') {
     throw new OrchestrationError('question_not_found', `No question ${id} was found.`, {
       effectsApplied: false
@@ -193,23 +190,23 @@ export function answerSessionBoardQuestion(
   )
 }
 
-export type SessionBoardEntryStoreMethods = SessionBoardOwnerStoreMethods & {
-  addSessionBoardEntry: typeof addSessionBoardEntry
-  getSessionBoardEntry: typeof getSessionBoardEntry
-  listSessionBoardEntriesForAsker: typeof listSessionBoardEntriesForAsker
-  removeSessionBoardEntry: typeof removeSessionBoardEntry
-  updateSessionBoardEntry: typeof updateSessionBoardEntry
-  answerSessionBoardQuestion: typeof answerSessionBoardQuestion
+export type OwnerInboxEntryStoreMethods = OwnerInboxOwnerStoreMethods & {
+  addOwnerInboxEntry: typeof addOwnerInboxEntry
+  getOwnerInboxEntry: typeof getOwnerInboxEntry
+  listOwnerInboxEntriesForAsker: typeof listOwnerInboxEntriesForAsker
+  removeOwnerInboxEntry: typeof removeOwnerInboxEntry
+  updateOwnerInboxEntry: typeof updateOwnerInboxEntry
+  answerOwnerInboxQuestion: typeof answerOwnerInboxQuestion
 }
 
-export function attachSessionBoardEntryStore(ctor: { prototype: object }): void {
-  attachSessionBoardOwnerStore(ctor)
+export function attachOwnerInboxEntryStore(ctor: { prototype: object }): void {
+  attachOwnerInboxOwnerStore(ctor)
   Object.assign(ctor.prototype, {
-    addSessionBoardEntry,
-    getSessionBoardEntry,
-    listSessionBoardEntriesForAsker,
-    removeSessionBoardEntry,
-    updateSessionBoardEntry,
-    answerSessionBoardQuestion
+    addOwnerInboxEntry,
+    getOwnerInboxEntry,
+    listOwnerInboxEntriesForAsker,
+    removeOwnerInboxEntry,
+    updateOwnerInboxEntry,
+    answerOwnerInboxQuestion
   })
 }

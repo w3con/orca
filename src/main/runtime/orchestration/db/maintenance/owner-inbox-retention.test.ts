@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../orchestration-db'
-import type { SessionBoardRetention } from './orchestration-db-maintenance'
+import type { OwnerInboxRetention } from './orchestration-db-maintenance'
 
 const DAY = 86_400_000
 const NOW = Date.UTC(2026, 5, 1)
@@ -11,7 +11,7 @@ class Runtime extends OrcaRuntimeService {
     super(null)
   }
 
-  protected override sessionBoardRetention(): SessionBoardRetention {
+  protected override ownerInboxRetention(): OwnerInboxRetention {
     return { days: () => this.days, deleted: () => {} }
   }
 }
@@ -42,9 +42,9 @@ async function prunedAfterStart(days: number | null, readDaysAgo: number[]) {
   const db = new OrchestrationDb(':memory:')
   const add = (title: string, closedDaysAgo: number | null) => {
     const asker = { worktreeId: 'wt_1', paneKey: null, orcaSessionId: null }
-    const note = db.addSessionBoardEntry({ kind: 'note', asker, title, body: '' })
+    const note = db.addOwnerInboxEntry({ kind: 'note', asker, title, body: '' })
     if (closedDaysAgo !== null) {
-      db.markSessionBoardNoteRead(note.id)
+      db.markOwnerInboxNoteRead(note.id)
     }
     const at = NOW - (closedDaysAgo ?? 400) * DAY
     db.db
@@ -64,7 +64,7 @@ async function prunedAfterStart(days: number | null, readDaysAgo: number[]) {
   asCold(runtime).orchestrationDbServicesStarted = false
   runtime.getOrchestrationDb()
   await vi.advanceTimersByTimeAsync(61_000)
-  return ids.map((id) => db.getSessionBoardEntry(id) !== undefined)
+  return ids.map((id) => db.getOwnerInboxEntry(id) !== undefined)
 }
 
 it('the runtime maintenance pass deletes archived entries past the retention, never open ones', async () => {

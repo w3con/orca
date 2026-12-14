@@ -1,10 +1,10 @@
-// The session board's table. Created only, so it needs no user_version change and older builds ignore it.
+// The owner inbox's table. Created only, so it needs no user_version change and older builds ignore it.
 import type { OrchestrationDb } from '../orchestration-db'
 import { REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL } from '../pane-key-match'
 
 const CLOSED_BY_COLUMN = `closed_by TEXT CHECK(closed_by IN ('agent', 'owner'))`
 
-const SESSION_BOARD_SCHEMA_SQL = `
+const OWNER_INBOX_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS session_board_entries (
   id               TEXT PRIMARY KEY,
   kind             TEXT NOT NULL CHECK(kind IN ('question', 'note')),
@@ -48,8 +48,8 @@ UPDATE session_board_entries
 COMMIT;
 `
 
-export function installSessionBoardSchema(db: OrchestrationDb): void {
-  db.db.exec(SESSION_BOARD_SCHEMA_SQL)
+export function installOwnerInboxSchema(db: OrchestrationDb): void {
+  db.db.exec(OWNER_INBOX_SCHEMA_SQL)
   if (!db.hasColumn('session_board_entries', 'closed_by')) {
     db.db.exec(ADD_CLOSED_BY_SQL)
   }
