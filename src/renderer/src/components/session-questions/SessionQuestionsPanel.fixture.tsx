@@ -254,6 +254,27 @@ export const freeTextOpen = defineFixture({
   }
 })
 
+/** Unread notes on the feed: the read-all action left of the filter, named by its tooltip. */
+export const markAllReadHover = defineFixture({
+  width: 360,
+  render: () => view(feedEntries, { withBot: true }),
+  interact: async (frame) => {
+    const button = frame.querySelector<HTMLButtonElement>('button[aria-label^="Mark "]')
+    button?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    await new Promise((resolve) => setTimeout(resolve, 900))
+  }
+})
+
+/** Questions and a bot's ask only: no note to read, so no read-all action. */
+export const questionsOnly = defineFixture({
+  width: 360,
+  render: () =>
+    view(
+      feedEntries.filter((entry) => entry.kind === 'question'),
+      { withBot: true }
+    )
+})
+
 export const nothingWaiting = defineFixture({
   width: 360,
   render: () => view([])

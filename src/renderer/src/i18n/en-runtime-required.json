@@ -3825,7 +3825,9 @@
       "deleteAll_other": "Delete all {{count}}",
       "deleteConfirm_one": "Delete {{count}} · {{source}}?",
       "deleteConfirm_other": "Delete {{count}} · {{source}}?"
-    }
+    },
+    "markAllRead_one": "Mark {{count}} note read",
+    "markAllRead_other": "Mark {{count}} notes read"
   },
   "sessionSearch": {
     "panel": {

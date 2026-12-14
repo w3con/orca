@@ -46,6 +46,10 @@ function createNativeChatMessageTimeFormatter(locale: string | undefined, timeZo
       }
       return date.getFullYear() === now.getFullYear() ? day.format(date) : dayWithYear.format(date)
     },
+    /** The time alone, for a list whose day headings already name the day. */
+    formatTime(date: Date): string {
+      return time.format(date)
+    },
     formatFull(date: Date): string {
       return full.format(date)
     }

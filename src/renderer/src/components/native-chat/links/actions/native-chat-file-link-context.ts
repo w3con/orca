@@ -103,6 +103,26 @@ export function createNativeChatFileLinkContextSelector(tabId: string) {
   }
 }
 
+/** A workspace's own file-link context, for text no chat tab owns (the Inbox): paths resolve from its folder. */
+export function createWorkspaceFileLinkContextSelector(worktreeId: string) {
+  let inputs: unknown[] | null = null
+  let context: NativeChatFileLinkContext | null = null
+  return (state: NativeChatFileLinkState & FileLinkContextInputState) => {
+    const next = FILE_LINK_CONTEXT_INPUT_KEYS.map((key) => state[key])
+    if (!inputs || next.some((input, index) => input !== inputs?.[index])) {
+      inputs = next
+      // No tab: the workspace's directory, not a chat's pinned folder.
+      const resolved = resolveNativeChatFileLinkContextForOwner(state, '', worktreeId)
+      context = resolved && {
+        worktreeId: resolved.worktreeId,
+        worktreePath: resolved.worktreePath,
+        runtimeEnvironmentId: resolved.runtimeEnvironmentId
+      }
+    }
+    return context
+  }
+}
+
 export function resolveNativeChatFileLinkContextForOwner(
   state: Omit<NativeChatFileLinkState, 'tabsByWorktree'>,
   terminalTabId: string,

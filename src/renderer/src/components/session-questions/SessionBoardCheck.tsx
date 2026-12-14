@@ -16,7 +16,7 @@ export function SessionBoardCheck({
 }): React.JSX.Element {
   const id = useId()
   return (
-    <div className="mt-2.5 flex items-center gap-2">
+    <div className="flex items-center gap-2">
       <Checkbox
         id={id}
         checked={checked}

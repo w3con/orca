@@ -34006,6 +34006,8 @@
     "answerLabel": "Your answer",
     "send": "Send",
     "markRead": "Mark read",
+    "markAllRead_one": "Mark {{count}} note read",
+    "markAllRead_other": "Mark {{count}} notes read",
     "archiveUnanswered": "Archive without answering",
     "noWorkspace": "No workspace",
     "archive": "Archive",
@@ -34049,6 +34051,10 @@
       "cancelUnanswered": "Cancel without answering",
       "openInBot": "Open in bot"
     },
-    "sources": "Sources"
+    "sources": "Sources",
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    }
   }
 }

@@ -108,13 +108,16 @@ export const BoardOwnerList = lazyZodSchema(() =>
   })
 )
 
-export const BoardOwnerDelete = lazyZodSchema(() =>
+const BoardOwnerIds = () =>
   z.object({
     ids: z
       .array(requiredString('Name each entry by its id.'))
       .min(1)
       .max(SESSION_BOARD_ARCHIVE_LIMIT_MAX)
   })
-)
+
+export const BoardOwnerDelete = lazyZodSchema(BoardOwnerIds)
+
+export const BoardOwnerMarkRead = lazyZodSchema(BoardOwnerIds)
 
 export const BoardOwnerCount = lazyZodSchema(() => z.object({ worktreeId: OptionalString }))

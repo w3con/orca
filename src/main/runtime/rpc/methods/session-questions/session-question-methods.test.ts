@@ -139,6 +139,54 @@ describe('session question methods', () => {
     })
   })
 
+  describe('reading notes in a batch', () => {
+    it('reads only the open notes named, leaving questions and closed entries as they were', async () => {
+      const unread = await tell(PANE_A, 'Branch is green')
+      const unreadElsewhere = await tell(PANE_B, 'Deploy finished')
+      const notNamed = await tell(PANE_A, 'Not in this batch')
+      const read = await tell(PANE_A, 'Already read')
+      const takenBack = await tell(PANE_A, 'Taken back')
+      const question = await ask(PANE_A, 'Merge now?')
+      const owner = context('owner')
+      await call('notes.owner.markRead', { id: read.id }, owner)
+      await call('notes.remove', { id: takenBack.id }, asAgentIn(PANE_A))
+      const readBefore = db.getSessionBoardEntry(read.id)
+
+      const ids = [unread.id, unreadElsewhere.id, read.id, takenBack.id, question.id, 'no_such_id']
+      const result = z
+        .object({ notes: z.array(z.object({ id: z.string(), state: z.string() })) })
+        .parse(await call('board.owner.markRead', { ids }, owner))
+
+      expect(result.notes.map(({ id, state }) => [id, state]).toSorted()).toEqual(
+        [
+          [unread.id, 'read'],
+          [unreadElsewhere.id, 'read']
+        ].toSorted()
+      )
+      expect(db.getSessionBoardEntry(unread.id)).toMatchObject({ state: 'read' })
+      expect(db.getSessionBoardEntry(unreadElsewhere.id)).toMatchObject({ state: 'read' })
+      expect(db.getSessionBoardEntry(notNamed.id)).toMatchObject({ state: 'open' })
+      expect(db.getSessionBoardEntry(read.id)).toEqual(readBefore)
+      expect(db.getSessionBoardEntry(takenBack.id)).toMatchObject({ state: 'removed' })
+      expect(db.getSessionBoardEntry(question.id)).toMatchObject({
+        state: 'open',
+        answerText: null
+      })
+    })
+
+    it('refuses an agent and reads nothing', async () => {
+      const note = await tell(PANE_A, 'Branch is green')
+
+      await expect(
+        Promise.resolve().then(() =>
+          call('board.owner.markRead', { ids: [note.id] }, asAgentIn(PANE_A))
+        )
+      ).rejects.toThrow('Only your owner answers questions and reads notes, in Orca.')
+
+      expect(db.getSessionBoardEntry(note.id)).toMatchObject({ state: 'open' })
+    })
+  })
+
   describe('hand-typed agent in a terminal pane (no launch token)', () => {
     const TERM = 'term_hand'
     const INCARNATION = 'pty_h:inc_h'

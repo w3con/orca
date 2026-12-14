@@ -742,6 +742,7 @@
     "board.owner.count",
     "board.owner.delete",
     "board.owner.list",
+    "board.owner.markRead",
     "bots.access.decide",
     "bots.access.list",
     "bots.access.redeem",

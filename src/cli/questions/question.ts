@@ -6,6 +6,10 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
 import { singleAskFromFlags } from '../bots/bot-item-ask-flags'
+import {
+  INBOX_FORMAT_HINT,
+  needsInboxFormatHint
+} from '../../shared/session-board/inbox-plain-text'
 
 type QuestionView = { question: SessionBoardEntry }
 type QuestionListView = { questions: SessionBoardEntry[] }
@@ -14,6 +18,13 @@ type NoteListView = { notes: SessionBoardEntry[] }
 
 // New options need a prompt the schema accepts; the host sets it to the question's own title.
 const TITLE_KEPT = 'the question'
+
+// Accepted as sent; a long plain text only earns a one-line nudge on stderr, after the id.
+function hintIfPlain(text: string | undefined): void {
+  if (needsInboxFormatHint(text)) {
+    process.stderr.write(`${INBOX_FORMAT_HINT}\n`)
+  }
+}
 
 function optional(name: string, value: string | undefined): Record<string, string> {
   return value === undefined ? {} : { [name]: value }
@@ -45,12 +56,14 @@ export const QUESTION_HANDLERS: Record<string, CommandHandler> = {
   'question add': async ({ client, flags, cwd, json }) => {
     const title = getRequiredStringFlag(flags, 'title')
     const ask = singleAskFromFlags(flags, title)
+    const context = await readTextOrFileFlag(flags, cwd, 'context', false)
     const response = await client.call<QuestionView>('questions.add', {
       title,
-      ...optional('context', await readTextOrFileFlag(flags, cwd, 'context', false)),
+      ...optional('context', context),
       ...(ask ? { ask } : {})
     })
     printResult(response, json, ({ question }) => question.id)
+    hintIfPlain(context)
   },
   'question update': async ({ client, flags, cwd, json }) => {
     const title = getOptionalStringFlag(flags, 'title')
@@ -81,11 +94,14 @@ export const QUESTION_HANDLERS: Record<string, CommandHandler> = {
 
 export const NOTE_HANDLERS: Record<string, CommandHandler> = {
   'note add': async ({ client, flags, cwd, json }) => {
+    const title = getRequiredStringFlag(flags, 'title')
+    const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     const response = await client.call<NoteView>('notes.add', {
-      title: getRequiredStringFlag(flags, 'title'),
-      ...optional('body', await readTextOrFileFlag(flags, cwd, 'body', false))
+      title,
+      ...optional('body', body)
     })
     printResult(response, json, ({ note }) => note.id)
+    hintIfPlain(body)
   },
   'note update': async ({ client, flags, cwd, json }) => {
     const response = await client.call<NoteView>('notes.update', {

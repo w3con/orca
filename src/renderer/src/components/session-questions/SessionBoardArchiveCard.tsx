@@ -4,13 +4,17 @@ import {
   QUESTION_DISMISSED_NOTE,
   type SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
-import { BotItemActivityCard } from '../bots/items/BotItemActivityCard'
-import { BotItemMarkdown } from '../bots/items/BotItemMarkdown'
+import { cn } from '@/lib/class-names'
+import { INBOX_CARD_LINE, InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardAvatar } from './SessionBoardAvatar'
-import { SessionBoardNoteHeading } from './SessionBoardNoteHeading'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 
-const LINE = 'text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere]'
+const LINE = cn(INBOX_CARD_LINE, 'text-muted-foreground')
+
+/** When an archived entry was closed: what the archive is ordered by, its day headings and its cards' time. */
+export function archivedAt(entry: SessionBoardEntry): number {
+  return entry.closedAt ?? entry.updatedAt
+}
 
 function QuestionOutcome({ entry }: { entry: SessionBoardEntry }): React.JSX.Element {
   const t = useTranslate()
@@ -57,7 +61,7 @@ export function SessionBoardArchiveCard({
   onDelete: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const at = entry.closedAt ?? entry.updatedAt
+  const at = archivedAt(entry)
   const action = (
     <SessionBoardCloseButton
       icon={Trash2}
@@ -66,39 +70,30 @@ export function SessionBoardArchiveCard({
       onClose={onDelete}
     />
   )
-  if (entry.kind === 'question') {
-    return (
-      <BotItemActivityCard
-        quiet
-        role="article"
-        aria-label={entry.title}
-        avatar={<SessionBoardAvatar kind="question" />}
-        name={session}
-        at={at}
-        action={action}
-      >
-        <p className={`${LINE} mb-1`}>{entry.title}</p>
-        <QuestionOutcome entry={entry} />
-      </BotItemActivityCard>
-    )
-  }
   return (
-    <BotItemActivityCard
+    <InboxCard
       quiet
       role="article"
       aria-label={entry.title}
-      avatar={<SessionBoardAvatar kind="note" />}
-      name={entry.title}
-      heading={<SessionBoardNoteHeading title={entry.title} session={session} />}
+      avatar={<SessionBoardAvatar kind={entry.kind} />}
+      source={session}
       at={at}
       action={action}
+      title={entry.title}
+      workspaceId={entry.worktreeId}
     >
-      {entry.body.trim() ? <BotItemMarkdown text={entry.body} /> : null}
-      {entry.state === 'removed' ? (
-        <p className={`${LINE} mt-1`}>
-          {t('sessionQuestions.archiveNoteTakenBack', 'The agent took this note back.')}
-        </p>
-      ) : null}
-    </BotItemActivityCard>
+      {entry.kind === 'question' ? (
+        <QuestionOutcome entry={entry} />
+      ) : (
+        <>
+          {entry.body.trim() ? <InboxMarkdown text={entry.body} /> : null}
+          {entry.state === 'removed' ? (
+            <p className={LINE}>
+              {t('sessionQuestions.archiveNoteTakenBack', 'The agent took this note back.')}
+            </p>
+          ) : null}
+        </>
+      )}
+    </InboxCard>
   )
 }

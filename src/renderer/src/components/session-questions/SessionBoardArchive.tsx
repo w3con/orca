@@ -10,8 +10,8 @@ import {
 import { InboxSourceChips, useSelectedSource } from './InboxSourceChips'
 import { InboxSourceFilterMenu, inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxPageHeader } from './InboxPageHeader'
-import { SessionBoardArchiveCard } from './SessionBoardArchiveCard'
-import { SessionBoardList } from './SessionBoardList'
+import { archivedAt, SessionBoardArchiveCard } from './SessionBoardArchiveCard'
+import { InboxDayList } from './InboxDayList'
 import { useInboxArchiveDelete } from './use-inbox-archive-delete'
 
 /** Counts of `items` by source, named as the feed names them, so a source reads the same on both pages. */
@@ -94,8 +94,10 @@ export function InboxArchiveView({
         onSelect={setSelected}
       />
       {shown.length > 0 ? (
-        <SessionBoardList>
-          {shown.map((item) => (
+        <InboxDayList
+          items={shown}
+          at={(item) => archivedAt(item.entry)}
+          render={(item) => (
             <SessionBoardArchiveCard
               key={item.key}
               entry={item.entry}
@@ -103,8 +105,8 @@ export function InboxArchiveView({
               deleting={deleting.has(item.entry.id)}
               onDelete={() => remove([item.entry.id])}
             />
-          ))}
-        </SessionBoardList>
+          )}
+        />
       ) : (
         <p className="px-2 py-3 text-center text-xs text-muted-foreground">
           {t('sessionQuestions.archiveEmpty', 'The archive is empty.')}
