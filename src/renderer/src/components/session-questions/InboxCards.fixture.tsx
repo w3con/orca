@@ -10,6 +10,7 @@ import { SessionNoteCard } from './SessionNoteCard'
 import { SessionQuestionCard } from './SessionQuestionCard'
 import { buildBoardFeedItems, inboxFeedContent } from './all-owner-feed-items'
 import { lookupAt } from './inbox-feed-entries-fixture'
+import { useInboxArchiveDelete } from './use-inbox-archive-delete'
 import { onLocalHost } from './inbox-server-entries-fixture'
 import {
   archivePage,
@@ -23,6 +24,7 @@ import {
 } from './inbox-cards-fixture'
 
 const noop = (): void => {}
+const done = (): Promise<void> => Promise.resolve()
 
 // No host in a fixture: the cards' own paths count as existing files, and a click goes nowhere.
 const FIXTURE_FILES = new Set([
@@ -46,7 +48,6 @@ function FileLinks({ children }: { children: React.ReactNode }): React.JSX.Eleme
     </NativeChatFileLinkExistenceContext>
   )
 }
-const LOCAL = { kind: 'local' } as const
 
 type Card =
   | { key: string; kind: 'bot'; at: number }
@@ -76,7 +77,15 @@ const cards: Card[] = [
 
 function renderCard(card: Card): React.JSX.Element {
   if (card.kind === 'bot') {
-    return <BotNeedsYouItemCard bot={cosBot} item={botReference} at={card.at} />
+    return (
+      <BotNeedsYouItemCard
+        bot={cosBot}
+        item={botReference}
+        at={card.at}
+        onAnswer={done}
+        onCancel={done}
+      />
+    )
   }
   if (card.kind === 'archived') {
     return (
@@ -92,12 +101,13 @@ function renderCard(card: Card): React.JSX.Element {
   return card.entry.kind === 'question' ? (
     <SessionQuestionCard
       entry={card.entry}
-      target={LOCAL}
+      hostId="local"
       session="Platform / App · login-flow"
-      onSettled={noop}
+      onAnswer={done}
+      onDismiss={done}
     />
   ) : (
-    <SessionNoteCard entry={card.entry} target={LOCAL} session="Docs" onSettled={noop} />
+    <SessionNoteCard entry={card.entry} hostId="local" session="Docs" onRead={done} />
   )
 }
 
@@ -125,30 +135,34 @@ export const allKindsOlder = defineFixture({
   )
 })
 
+const NO_FILTER = {
+  level: 'project',
+  absent: [],
+  onLevelChange: noop,
+  onSourceShownChange: noop
+} as const
+
+function ArchiveDays(): React.JSX.Element {
+  const items = buildBoardFeedItems(onLocalHost(archivePage), lookupAt('project'))
+  const content = inboxFeedContent([], items, new Set())
+  const deletes = useInboxArchiveDelete(content.archiveAll, () => Promise.resolve([]))
+  return (
+    <div className="bg-sidebar">
+      <InboxArchiveView
+        content={content}
+        filter={NO_FILTER}
+        deletes={deletes}
+        truncated={false}
+        canShowOlder={false}
+        onShowOlder={noop}
+        onBack={noop}
+      />
+    </div>
+  )
+}
+
 /** The archive page under its day headings, by when each entry was closed. */
 export const archiveDays = defineFixture({
   width: 360,
-  render: () => {
-    const items = buildBoardFeedItems(onLocalHost(archivePage), lookupAt('project'))
-    const content = inboxFeedContent([], items, new Set())
-    return (
-      <div className="bg-sidebar">
-        <InboxArchiveView
-          archive={content.archive}
-          archiveAll={content.archiveAll}
-          sources={content.sources}
-          hidden={content.hidden}
-          absent={[]}
-          level="project"
-          truncated={false}
-          canShowOlder={false}
-          onShowOlder={noop}
-          onBack={noop}
-          onDelete={() => Promise.resolve([])}
-          onLevelChange={noop}
-          onSourceShownChange={noop}
-        />
-      </div>
-    )
-  }
+  render: () => <ArchiveDays />
 })

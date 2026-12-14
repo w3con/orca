@@ -4,20 +4,16 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import type { BoardFeedItem, FeedItem } from './all-owner-feed-items'
-import {
-  boardHostFailureText,
-  groupByBoardHost,
-  markNotesRead,
-  onEachBoardHost
-} from './session-board-owner-calls'
+
+/** Hosts that refused to read their notes, and their refusals as one text; null when every host read them. */
+export type InboxNotesReadFailure = { text: string; hostIds: ReadonlySet<ExecutionHostId> } | null
 
 /** Reading every unread note the feed shows, on each host that holds one: their count, and the run with any
  *  host's refusal kept to show inline while that host's notes still wait (the other hosts' are read all the same). */
 export function useInboxMarkAllRead(
   shown: readonly FeedItem[],
-  onSettled: (hostId: ExecutionHostId, entry: SessionBoardEntry) => void
+  readNotes: (notes: readonly BoardFeedItem[]) => Promise<InboxNotesReadFailure>
 ): { count: number; running: boolean; error: string | null; run: () => void } {
   const [running, setRunning] = useState(false)
   const [failure, setFailure] = useState<{ text: string; keys: ReadonlySet<string> } | null>(null)
@@ -34,15 +30,15 @@ export function useInboxMarkAllRead(
     const clicked = unread
     setRunning(true)
     setFailure(null)
-    void onEachBoardHost(groupByBoardHost(clicked), markNotesRead)
-      .then(({ done, failed }) => {
-        done.forEach(({ host, value }) => value.forEach((note) => onSettled(host.hostId, note)))
-        if (failed.length > 0) {
-          const refused = new Set(failed.map(({ host }) => host.hostId))
+    void readNotes(clicked)
+      .then((refused) => {
+        if (refused) {
           setFailure({
-            text: boardHostFailureText(failed),
+            text: refused.text,
             keys: new Set(
-              clicked.filter((item) => refused.has(item.host.hostId)).map((item) => item.key)
+              clicked
+                .filter((item) => refused.hostIds.has(item.host.hostId))
+                .map((item) => item.key)
             )
           })
         }

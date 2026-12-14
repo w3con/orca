@@ -12,11 +12,16 @@ import type {
   SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
 import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
+import {
+  inboxSourceKey,
+  inboxSourceKeyOnHost
+} from '../../../../shared/session-board/inbox-source-key'
 import type { BotOnHost } from '@/lib/bot-hosts'
-import type { BotNeedsYouEntry } from './use-bot-needs-you-items'
+import type { BotNeedsYouEntry } from './inbox-bot-needs-you'
 import type { SessionBoardHost } from './session-board-hosts'
-import type { HostedBoardEntry } from './use-all-workspaces-board'
-import { tellItemHostsApart, tellSourceHostsApart } from './inbox-host-labels'
+import type { HostedBoardEntry } from './inbox-board-store'
+import { tellItemHostsApart } from './inbox-host-labels'
+import { inboxSourceCounts, type InboxSourceCount } from './inbox-source-counts'
 
 /** What a bot source's avatar needs. */
 export type InboxSourceBot = Pick<Bot, 'id' | 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> &
@@ -85,11 +90,11 @@ function onBoardHost(
 ): FeedSource {
   return host.hostId === LOCAL_EXECUTION_HOST_ID
     ? source
-    : { ...source, key: `${source.key}\0${host.hostId}`, host: host.name ?? host.hostId }
-}
-
-export function workspaceSourceKey(worktreeId: string): string {
-  return `workspace:${worktreeId}`
+    : {
+        ...source,
+        key: inboxSourceKeyOnHost(source.key, host.hostId),
+        host: host.name ?? host.hostId
+      }
 }
 
 /** The agent session an entry came from: its chat's session id, else its pane. */
@@ -103,11 +108,11 @@ export function boardEntrySessionId(
 }
 
 // A bot's chats are sessions in its home, so a chat's items and its board entries share this key.
-const sessionSourceKey = (sessionId: string): string => `session:${sessionId}`
+const sessionSourceKey = (id: string): string => inboxSourceKey({ kind: 'session', id })
 
 // A local bot keeps its plain key, so hidden filters saved before servers joined still match.
 const botSource = (bot: InboxSourceBot): FeedSource => ({
-  key: bot.hostId === LOCAL_EXECUTION_HOST_ID ? `bot:${bot.id}` : `bot:${bot.id}\0${bot.hostId}`,
+  key: inboxSourceKey({ kind: 'bot', id: bot.id, hostId: bot.hostId }),
   label: bot.name,
   bot
 })
@@ -127,10 +132,17 @@ export function boardEntrySource(
         place?.workspace ??
           (worktreeId
             ? {
-                key: workspaceSourceKey(worktreeId),
+                key: inboxSourceKey({
+                  kind: 'workspace',
+                  id: worktreeId,
+                  hostId: LOCAL_EXECUTION_HOST_ID
+                }),
                 label: getWorktreePathBasenameFromId(worktreeId) ?? lookup.noWorkspaceLabel
               }
-            : { key: 'none', label: lookup.noWorkspaceLabel }),
+            : {
+                key: inboxSourceKey({ kind: 'none', hostId: LOCAL_EXECUTION_HOST_ID }),
+                label: lookup.noWorkspaceLabel
+              }),
         host
       )
   if (lookup.level === 'agent') {
@@ -218,70 +230,6 @@ export function buildAllFeedItems(
   return items.sort((a, b) => b.sortAt - a.sortAt)
 }
 
-export type InboxSourceCount = { source: FeedSource; count: number }
-
-type CountedSource = InboxSourceCount & { place: string; firstAt: number }
-
-// Only Agent-level sources are sessions; a bot avatar already tells a bot's from a workspace's.
-const sameKindLabel = ({ key, label, bot }: FeedSource): string | null =>
-  key.startsWith('session:') ? `${bot ? 'bot' : 'workspace'}\n${label}` : null
-
-/** Sessions of one kind that share a label get `suffix` after it, where it adds something. */
-function tellApart(
-  all: readonly CountedSource[],
-  suffix: (held: CountedSource) => string | null
-): CountedSource[] {
-  const seen = new Set<string>()
-  const shared = new Set<string>()
-  for (const { source } of all) {
-    const label = sameKindLabel(source)
-    if (label !== null) {
-      ;(seen.has(label) ? shared : seen).add(label)
-    }
-  }
-  return all.map((held) => {
-    const label = sameKindLabel(held.source)
-    const extra = label !== null && shared.has(label) ? suffix(held) : null
-    return extra
-      ? { ...held, source: { ...held.source, label: `${held.source.label} · ${extra}` } }
-      : held
-  })
-}
-
-/**
- * Each source in the order it first appears in `counted`, then those only in `listed` at 0. Agent sessions
- * of the same kind (a bot's, or a workspace's) that share a label get their workspace after it, and any
- * still alike when each first wrote, by `startLabel`.
- */
-export function inboxSourceCounts(
-  counted: readonly FeedItem[],
-  listed: readonly FeedItem[] = [],
-  startLabel?: (at: number) => string
-): InboxSourceCount[] {
-  const counts = new Map<string, CountedSource>()
-  const add = (item: FeedItem, step: number): void => {
-    const held = counts.get(item.source.key)
-    if (held) {
-      held.count += step
-      held.firstAt = Math.min(held.firstAt, item.sortAt)
-    } else {
-      counts.set(item.source.key, {
-        source: item.source,
-        count: step,
-        place: item.label,
-        firstAt: item.sortAt
-      })
-    }
-  }
-  counted.forEach((item) => add(item, 1))
-  listed.forEach((item) => add(item, 0))
-  const placed = tellApart(tellSourceHostsApart([...counts.values()]), ({ source, place }) =>
-    place !== source.label ? place : null
-  )
-  const apart = startLabel ? tellApart(placed, ({ firstAt }) => startLabel(firstAt)) : placed
-  return apart.map(({ source, count }) => ({ source, count }))
-}
-
 /** What the Inbox shows of a feed and its archive while `hidden` source keys are left out. */
 export type InboxFeedContent = {
   /** Every source in the feed or the archive, hidden or not, with what waits in it. */
@@ -293,20 +241,27 @@ export type InboxFeedContent = {
   archiveAll: readonly BoardFeedItem[]
 }
 
+/** The items a filter shows: none of a hidden source. */
+export function shownInboxItems<T extends FeedItem>(
+  items: readonly T[],
+  hidden: ReadonlySet<string>
+): T[] {
+  return items.filter((item) => !hidden.has(item.source.key))
+}
+
 export function inboxFeedContent(
   items: readonly FeedItem[],
   archive: readonly BoardFeedItem[],
   hidden: ReadonlySet<string>,
   startLabel?: (at: number) => string
 ): InboxFeedContent {
-  const shown = (item: FeedItem): boolean => !hidden.has(item.source.key)
   const named = tellItemHostsApart([...items, ...archive])
   const namedArchive = archive.map(named)
   return {
     sources: inboxSourceCounts(items, archive, startLabel),
     hidden,
-    items: items.map(named).filter(shown),
-    archive: namedArchive.filter(shown),
+    items: shownInboxItems(items.map(named), hidden),
+    archive: shownInboxItems(namedArchive, hidden),
     archiveAll: namedArchive
   }
 }

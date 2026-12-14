@@ -1,21 +1,15 @@
 import { useMemo, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  QuestionEntry,
-  SessionBoardEntry
-} from '../../../../shared/session-board/session-board-entry'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { QuestionEntry } from '../../../../shared/session-board/session-board-entry'
 import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
 import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
+import { InboxAnswerField } from './InboxAnswerField'
 import { SessionBoardAvatar } from './SessionBoardAvatar'
-import { boardTargetHostId } from './session-board-hosts'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
-import { answerQuestion, dismissQuestion, useOwnerAction } from './session-board-owner-calls'
+import { useOwnerAction } from './use-owner-action'
 
 function useQuestionShape(entry: QuestionEntry) {
   return useMemo(() => {
@@ -30,25 +24,29 @@ function useQuestionShape(entry: QuestionEntry) {
 /** An open question: its context, quick replies and free text, and a cross that archives it unanswered. */
 export function SessionQuestionCard({
   entry,
-  target,
+  hostId,
   session,
-  onSettled
+  onAnswer,
+  onDismiss
 }: {
   entry: QuestionEntry
-  target: RuntimeClientTarget
+  /** The computer whose board holds the question. */
+  hostId: ExecutionHostId
   /** Where the question came from, as the Inbox labels its source; shown as the card's author. */
   session: string
-  onSettled: (entry: SessionBoardEntry) => void
+  onAnswer: (text: string) => Promise<unknown>
+  /** Archives it unanswered. */
+  onDismiss: () => Promise<unknown>
 }): React.JSX.Element {
   const t = useTranslate()
   const shape = useQuestionShape(entry)
   const [draft, setDraft] = useState<string | null>(null)
-  const { doing, error, run } = useOwnerAction<'answer' | 'archive'>(onSettled)
+  const { doing, error, run } = useOwnerAction<'answer' | 'archive'>()
 
   const answer = (text: string): void => {
     const words = text.trim()
     if (words && doing === null) {
-      run('answer', () => answerQuestion(target, entry.id, words))
+      run('answer', () => onAnswer(words))
     }
   }
 
@@ -63,12 +61,12 @@ export function SessionQuestionCard({
       at={entry.createdAt}
       title={entry.title}
       workspaceId={entry.worktreeId}
-      hostId={boardTargetHostId(target)}
+      hostId={hostId}
       action={
         <SessionBoardCloseButton
           label={t('sessionQuestions.archiveUnanswered', 'Archive without answering')}
           disabled={doing !== null}
-          onClose={() => run('archive', () => dismissQuestion(target, entry.id))}
+          onClose={() => run('archive', onDismiss)}
         />
       }
     >
@@ -87,28 +85,7 @@ export function SessionQuestionCard({
           }}
         />
         {draft !== null ? (
-          <div className="mt-2 flex flex-col gap-2">
-            <Textarea
-              autoFocus
-              value={draft}
-              aria-label={t('sessionQuestions.answerLabel', 'Your answer')}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey && !isImeOwnedKeyboardEvent(event)) {
-                  event.preventDefault()
-                  answer(draft)
-                }
-              }}
-            />
-            <Button
-              size="xs"
-              className="self-end"
-              disabled={!draft.trim()}
-              onClick={() => answer(draft)}
-            >
-              {t('sessionQuestions.send', 'Send')}
-            </Button>
-          </div>
+          <InboxAnswerField value={draft} onChange={setDraft} onSend={answer} />
         ) : null}
       </fieldset>
       {error ? (

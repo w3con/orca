@@ -3,7 +3,7 @@ import type { SessionBoardEntry } from '../../../../shared/session-board/session
 import type { InboxPlace, InboxSourceLookup } from './all-owner-feed-items'
 import { feedEntries, noReplies } from './inbox-feed-entries-fixture'
 import { LOCAL_BOARD_HOST, type SessionBoardHost } from './session-board-hosts'
-import type { HostedBoardEntry } from './use-all-workspaces-board'
+import type { HostedBoardEntry } from './inbox-board-store'
 
 export const onLocalHost = (entries: readonly SessionBoardEntry[]): HostedBoardEntry[] =>
   entries.map((entry) => ({ host: LOCAL_BOARD_HOST, entry }))

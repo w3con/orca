@@ -10,6 +10,7 @@ import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window
 import { emitSessionBoardChangedWindowEvent } from '@/lib/session-board-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
+import { installSessionBoardHostListing } from '@/components/session-questions/session-board-hosts'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { installSharedBotHomeCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog'
 import { installSharedBotNewChatSwap } from '@/runtime/hosts/shared-bot-hosts/shared-bot-new-chat-swap'
@@ -109,6 +110,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
+  unsubs.push(installSessionBoardHostListing(useAppStore, isPairedWebClientWindow()))
   const stopSessionWorkerNotices = window.api.runtime.onOrchestrationSessionWorkersChanged?.(
     ({ sessionId }) => noteOrchestrationSessionWorkersChanged(null, sessionId)
   )

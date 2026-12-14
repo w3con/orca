@@ -1,18 +1,11 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
-import {
-  inboxSourceCounts,
-  type BoardFeedItem,
-  type FeedSource,
-  type InboxSourceCount
-} from './all-owner-feed-items'
-import { InboxSourceChips, useSelectedSource } from './InboxSourceChips'
-import { InboxSourceFilterMenu, inboxFilterRows } from './InboxSourceFilterMenu'
-import { InboxPageHeader } from './InboxPageHeader'
+import type { BoardFeedItem, InboxFeedContent } from './all-owner-feed-items'
+import { inboxSourceCounts, type InboxSourceCount } from './inbox-source-counts'
+import { inboxFilterRows } from './InboxSourceFilterMenu'
+import { InboxPage, useChipSelection, type InboxFilterControls } from './InboxPage'
 import { archivedAt, SessionBoardArchiveCard } from './SessionBoardArchiveCard'
-import { InboxDayList } from './InboxDayList'
-import { useInboxArchiveDelete, type InboxArchiveDeleter } from './use-inbox-archive-delete'
+import type { InboxArchiveDeletes } from './use-inbox-archive-delete'
 
 /** Counts of `items` by source, named as the feed names them, so a source reads the same on both pages. */
 function countsNamedAs(
@@ -28,39 +21,26 @@ function countsNamedAs(
 
 /** The Inbox's archive page: what the owner dealt with, or an agent took back, newest first, by source. */
 export function InboxArchiveView({
-  archive,
-  archiveAll,
-  sources,
-  hidden,
-  absent,
-  level,
+  content,
+  filter,
+  deletes,
   truncated,
   canShowOlder,
   onShowOlder,
-  onBack,
-  onDelete,
-  onLevelChange,
-  onSourceShownChange
+  onBack
 }: {
-  /** Archived entries of the sources shown. */
-  archive: readonly BoardFeedItem[]
-  /** Archived entries of every source, hidden ones too, for the filter's deletes. */
-  archiveAll: readonly BoardFeedItem[]
-  sources: readonly InboxSourceCount[]
-  hidden: ReadonlySet<string>
-  absent: readonly FeedSource[]
-  level: InboxSourceLevel
+  /** `archive`: archived entries of the sources shown; `archiveAll`: hidden ones too, for the filter's deletes. */
+  content: Pick<InboxFeedContent, 'archive' | 'archiveAll' | 'sources' | 'hidden'>
+  filter: InboxFilterControls
+  deletes: InboxArchiveDeletes
   truncated: boolean
   canShowOlder: boolean
   onShowOlder: () => void
   onBack: () => void
-  /** Deletes the Inbox entries only. */
-  onDelete: InboxArchiveDeleter
-  onLevelChange: (level: InboxSourceLevel) => void
-  onSourceShownChange: (sourceKey: string, shown: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { deleting, gone, remove, idsOf } = useInboxArchiveDelete(archiveAll, onDelete)
+  const { archive, archiveAll, sources, hidden } = content
+  const { deleting, gone, remove } = deletes
   const kept = gone.size > 0 ? archive.filter((item) => !gone.has(item.key)) : archive
   const rows = inboxFilterRows(
     countsNamedAs(
@@ -69,57 +49,33 @@ export function InboxArchiveView({
     ),
     sources,
     hidden,
-    absent
+    filter.absent
   )
-  const chips = rows.shown
-  const [selected, setSelected] = useSelectedSource(chips)
-  const shown = selected ? kept.filter((item) => item.source.key === selected) : kept
+  const selection = useChipSelection(rows.shown, kept)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <InboxPageHeader
-        page="archive"
-        onBack={onBack}
-        actions={
-          <InboxSourceFilterMenu
-            level={level}
-            shown={rows.shown}
-            hidden={rows.hidden}
-            onLevelChange={onLevelChange}
-            onSourceShownChange={onSourceShownChange}
-            archive={{ idsOf, onDelete: remove }}
-          />
-        }
-      >
-        <InboxSourceChips
-          chips={chips}
-          total={kept.length}
-          selected={selected}
-          onSelect={setSelected}
+    <InboxPage
+      page="archive"
+      onBack={onBack}
+      rows={rows}
+      filter={filter}
+      deletes={deletes}
+      selection={selection}
+      total={kept.length}
+      at={(item) => archivedAt(item.entry)}
+      render={(item) => (
+        <SessionBoardArchiveCard
+          key={item.key}
+          entry={item.entry}
+          hostId={item.host.hostId}
+          session={item.label}
+          deleting={deleting.has(item.key)}
+          onDelete={() => remove([item.key])}
         />
-      </InboxPageHeader>
-      <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-2">
-        {shown.length > 0 ? (
-          <InboxDayList
-            items={shown}
-            at={(item) => archivedAt(item.entry)}
-            render={(item) => (
-              <SessionBoardArchiveCard
-                key={item.key}
-                entry={item.entry}
-                hostId={item.host.hostId}
-                session={item.label}
-                deleting={deleting.has(item.key)}
-                onDelete={() => remove([item.key])}
-              />
-            )}
-          />
-        ) : (
-          <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-            {t('sessionQuestions.archiveEmpty', 'The archive is empty.')}
-          </p>
-        )}
-        {truncated ? (
+      )}
+      empty={t('sessionQuestions.archiveEmpty', 'The archive is empty.')}
+      footer={
+        truncated ? (
           <div className="flex items-center gap-2 px-2 text-2xs text-muted-foreground">
             <p>{t('sessionQuestions.archiveTruncated', 'Older entries are not shown.')}</p>
             {canShowOlder ? (
@@ -128,8 +84,8 @@ export function InboxArchiveView({
               </Button>
             ) : null}
           </div>
-        ) : null}
-      </div>
-    </div>
+        ) : null
+      }
+    />
   )
 }

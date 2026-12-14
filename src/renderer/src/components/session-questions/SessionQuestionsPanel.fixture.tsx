@@ -7,8 +7,7 @@ import {
   DEFAULT_INBOX_SOURCE_FILTER,
   hiddenInboxSources,
   withInboxSourceShown,
-  type InboxSourceFilter,
-  type InboxSourceLevel
+  type InboxSourceFilter
 } from '../../../../shared/session-board/inbox-source-filter'
 import { InboxFeedView } from './SessionQuestionsPanel'
 import { InboxArchiveView } from './SessionBoardArchive'
@@ -30,7 +29,10 @@ import {
   options
 } from './inbox-feed-entries-fixture'
 import { onLocalHost, serverEntries, withServerPlaces } from './inbox-server-entries-fixture'
-import type { HostedBoardEntry } from './use-all-workspaces-board'
+import type { HostedBoardEntry } from './inbox-board-store'
+import { ACTIONS } from './inbox-owner-actions-fixture'
+import type { InboxFilterControls } from './InboxPage'
+import { useInboxArchiveDelete } from './use-inbox-archive-delete'
 
 const noop = (): void => {}
 
@@ -97,39 +99,33 @@ function Inbox({
     hiddenInboxSources(filter),
     inboxStartLabel
   )
-  const absent = [...content.hidden].flatMap((key) => (key === GONE.key ? [GONE] : []))
-  const onLevelChange = (level: InboxSourceLevel): void => setFilter({ ...filter, level })
-  const onSourceShownChange = (key: string, shown: boolean): void =>
-    setFilter(withInboxSourceShown(filter, key, shown))
+  const deletes = useInboxArchiveDelete(content.archiveAll, ACTIONS.deleteArchived)
+  const controls: InboxFilterControls = {
+    level: filter.level,
+    absent: [...content.hidden].flatMap((key) => (key === GONE.key ? [GONE] : [])),
+    onLevelChange: (level) => setFilter({ ...filter, level }),
+    onSourceShownChange: (key, shown) => setFilter(withInboxSourceShown(filter, key, shown))
+  }
   return (
     <div className="bg-sidebar">
       {page === 'archive' ? (
         <InboxArchiveView
-          archive={content.archive}
-          archiveAll={content.archiveAll}
-          sources={content.sources}
-          hidden={content.hidden}
-          absent={absent}
-          level={filter.level}
+          content={content}
+          filter={controls}
+          deletes={deletes}
           truncated={truncated}
           canShowOlder
           onShowOlder={noop}
           onBack={() => setPage('feed')}
-          onDelete={() => Promise.resolve([])}
-          onLevelChange={onLevelChange}
-          onSourceShownChange={onSourceShownChange}
         />
       ) : (
         <InboxFeedView
           content={content}
-          level={filter.level}
-          absent={absent}
+          filter={controls}
+          deletes={deletes}
+          actions={ACTIONS}
           archiveTruncated={truncated}
-          onSettleBoard={noop}
-          onLevelChange={onLevelChange}
-          onSourceShownChange={onSourceShownChange}
           onOpenArchive={() => setPage('archive')}
-          onDelete={() => Promise.resolve([])}
         />
       )}
     </div>
