@@ -126,7 +126,10 @@ function readHost(read: HostRead): void {
     { background: true }
   )
     .then((list) => {
-      read.list = list
+      // A notice during the read means this answer may predate an owner action already settled.
+      if (!read.again || read.list === null) {
+        read.list = list
+      }
     })
     .catch((error) => {
       console.warn(`Failed to read the owner inbox on ${read.host.hostId}:`, error)
@@ -136,10 +139,13 @@ function readHost(read: HostRead): void {
       if (!live()) {
         return
       }
-      // A failed read still lets the Inbox show what else it holds rather than nothing.
-      read.finishedAt = limit
-      publish()
-      if (read.again) {
+      const stale = read.again
+      if (!stale || read.finishedAt === null) {
+        // A failed read still lets the Inbox show what else it holds rather than nothing.
+        read.finishedAt = limit
+        publish()
+      }
+      if (stale) {
         readHost(read)
       }
     })
