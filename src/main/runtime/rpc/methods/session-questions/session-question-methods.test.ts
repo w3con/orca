@@ -26,6 +26,7 @@ describe('session question methods', () => {
   function context(caller: 'owner' | 'agent', evidence?: OrchestrationCompatibilityEvidence) {
     const runtime = {
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
       // A pane's launch secret is the terminal's own proof; here the evidence names the pane.
       verifyOrchestrationCompatibilityCaller: (proof?: OrchestrationCompatibilityEvidence) =>
         proof?.paneKey
@@ -85,11 +86,15 @@ describe('session question methods', () => {
       const question = await ask(PANE_A, 'Merge now?')
 
       const note = await tell(PANE_A, 'Branch is green')
+      const archived = await tell(PANE_A, 'Deploy finished')
+      await call('notes.owner.markRead', { id: archived.id }, context('owner'))
 
       for (const [name, params] of [
         ['board.owner.list', {}],
         ['board.owner.count', {}],
         ['notes.owner.markRead', { id: note.id }],
+        ['board.owner.markRead', { ids: [note.id] }],
+        ['board.owner.delete', { ids: [archived.id] }],
         ['questions.owner.answer', { id: question.id, text: 'yes' }],
         ['questions.owner.dismiss', { id: question.id }]
       ] as const) {
@@ -103,6 +108,7 @@ describe('session question methods', () => {
         answerText: null
       })
       expect(db.getSessionBoardEntry(note.id)).toMatchObject({ state: 'open' })
+      expect(db.getSessionBoardEntry(archived.id)).toMatchObject({ state: 'read' })
       expect(answerMails()).toEqual([])
     })
 
@@ -172,18 +178,6 @@ describe('session question methods', () => {
         state: 'open',
         answerText: null
       })
-    })
-
-    it('refuses an agent and reads nothing', async () => {
-      const note = await tell(PANE_A, 'Branch is green')
-
-      await expect(
-        Promise.resolve().then(() =>
-          call('board.owner.markRead', { ids: [note.id] }, asAgentIn(PANE_A))
-        )
-      ).rejects.toThrow('Only your owner answers questions and reads notes, in Orca.')
-
-      expect(db.getSessionBoardEntry(note.id)).toMatchObject({ state: 'open' })
     })
   })
 
@@ -291,6 +285,10 @@ describe('session question methods', () => {
           call('questions.owner.answer', { id: question.id, text: 'Now' }, owner)
         )
       ).rejects.toMatchObject({ code: 'answer_conflict' })
+      await expect(
+        Promise.resolve().then(() => call('questions.owner.dismiss', { id: question.id }, owner))
+      ).rejects.toMatchObject({ code: 'question_not_open' })
+      expect(db.getSessionBoardEntry(question.id)).toMatchObject({ state: 'answered' })
       expect(answerMails()).toHaveLength(1)
     })
 

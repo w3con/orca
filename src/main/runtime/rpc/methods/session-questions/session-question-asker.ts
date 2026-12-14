@@ -64,7 +64,7 @@ async function handTypedTerminalAskerOf(
   if (runtime.getAgentStatusRowsForPane(paneKey).length === 0) {
     return null
   }
-  // Main proof: the PTY foreground is a recognized agent; the orca CLI itself is filtered out.
+  // Heuristic: a recognized agent is the target pane's foreground; this checks the pane, not the caller.
   const agent = await runtime.identifyLiveTerminalAgent(terminalHandle)
   if (!agent) {
     return null

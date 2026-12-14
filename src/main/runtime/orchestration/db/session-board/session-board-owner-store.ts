@@ -112,7 +112,7 @@ export function markSessionBoardNotesRead(
 
 /**
  * A question the owner archives without answering is removed with a fixed close note, so it never mails the
- * agent. Dismissing it again changes nothing; a note is refused.
+ * agent. Dismissing a removed question changes nothing; an answered question or a note is refused.
  */
 export function dismissSessionBoardQuestion(
   this: OrchestrationDb,
@@ -123,12 +123,17 @@ export function dismissSessionBoardQuestion(
     .prepare(
       `UPDATE session_board_entries
        SET state = 'removed', close_note = ?, updated_at = ?, closed_at = ?
-       WHERE id = ? AND kind = 'question' AND state IN ('open', 'answered')`
+       WHERE id = ? AND kind = 'question' AND state = 'open'`
     )
     .run(QUESTION_DISMISSED_NOTE, now, now, id)
   const entry = this.getSessionBoardEntry(id)
   if (!entry || entry.kind !== 'question') {
     throw new OrchestrationError('question_not_found', `No question ${id} was found.`, {
+      effectsApplied: false
+    })
+  }
+  if (entry.state === 'answered') {
+    throw new OrchestrationError('question_not_open', `The question ${id} is already answered.`, {
       effectsApplied: false
     })
   }

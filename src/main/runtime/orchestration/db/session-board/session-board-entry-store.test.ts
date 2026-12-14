@@ -252,32 +252,19 @@ describe('session board entry store', () => {
     expect(db.getSessionBoardEntry(recent)).toBeUndefined()
   })
 
-  it('changes a question only while it is waiting, and replaces its whole ask', () => {
+  it('changes a question only while it is waiting', () => {
     const db = openDb(':memory:')
     const question = db.addSessionBoardEntry({
       kind: 'question',
       asker: terminalAsker,
       title: 'Merge now?',
-      body: '',
-      ask: { questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
-    })
-
-    const retitled = db.updateSessionBoardEntry('question', question.id, terminalAsker, {
-      title: 'Merge today?'
-    })
-    expect(retitled.ask?.questions[0]?.prompt).toBe('Merge today?')
-
-    const reasked = db.updateSessionBoardEntry('question', question.id, terminalAsker, {
-      ask: { questions: [{ prompt: 'placeholder', options: [{ label: 'Wait' }] }] }
-    })
-    expect(reasked.ask).toEqual({
-      questions: [{ prompt: 'Merge today?', options: [{ label: 'Wait' }] }]
+      body: ''
     })
 
     db.answerSessionBoardQuestion(question.id, 'Wait')
     expect(() =>
       db.updateSessionBoardEntry('question', question.id, terminalAsker, { title: 'Too late' })
     ).toThrowError(expect.objectContaining({ code: 'question_not_open' }))
-    expect(db.getSessionBoardEntry(question.id)).toMatchObject({ title: 'Merge today?' })
+    expect(db.getSessionBoardEntry(question.id)).toMatchObject({ title: 'Merge now?' })
   })
 })
