@@ -49,7 +49,7 @@ async function prunedAfterStart(days: number | null, readDaysAgo: number[]) {
     const at = NOW - (closedDaysAgo ?? 400) * DAY
     db.db
       .prepare(
-        'UPDATE session_board_entries SET created_at = ?, updated_at = ?, closed_at = ? WHERE id = ?'
+        'UPDATE owner_inbox_entries SET created_at = ?, updated_at = ?, closed_at = ? WHERE id = ?'
       )
       .run(at, at, closedDaysAgo === null ? null : at, note.id)
     return note.id

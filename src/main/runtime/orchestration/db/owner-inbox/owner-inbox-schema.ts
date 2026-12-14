@@ -1,11 +1,16 @@
-// The owner inbox's table. Created only, so it needs no user_version change and older builds ignore it.
+// The owner inbox's table. Created or upgraded in place, so it needs no user_version change; an older build
+// makes its own empty table under the legacy name and leaves this one alone.
 import type { OrchestrationDb } from '../orchestration-db'
 import { REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL } from '../pane-key-match'
+
+const TABLE = 'owner_inbox_entries'
+// What builds before the rename called the table.
+const LEGACY_TABLE = 'session_board_entries'
 
 const CLOSED_BY_COLUMN = `closed_by TEXT CHECK(closed_by IN ('agent', 'owner'))`
 
 const OWNER_INBOX_SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS session_board_entries (
+CREATE TABLE IF NOT EXISTS ${TABLE} (
   id               TEXT PRIMARY KEY,
   kind             TEXT NOT NULL CHECK(kind IN ('question', 'note')),
   worktree_id      TEXT,
@@ -22,35 +27,53 @@ CREATE TABLE IF NOT EXISTS session_board_entries (
   closed_at        INTEGER,
   ${CLOSED_BY_COLUMN}
 );
-CREATE INDEX IF NOT EXISTS idx_session_board_entries_worktree_state
-  ON session_board_entries(worktree_id, state);
-CREATE INDEX IF NOT EXISTS idx_session_board_entries_pane_suffix
-  ON session_board_entries(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL});
-CREATE INDEX IF NOT EXISTS idx_session_board_entries_session ON session_board_entries(orca_session_id);
+CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_worktree_state
+  ON ${TABLE}(worktree_id, state);
+CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_pane_suffix
+  ON ${TABLE}(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL});
+CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_session ON ${TABLE}(orca_session_id);
+`
+
+// The rows keep their table; SQLite cannot rename an index, so the schema builds them again by the new names.
+const RENAME_LEGACY_TABLE_SQL = `
+ALTER TABLE ${LEGACY_TABLE} RENAME TO ${TABLE};
+DROP INDEX IF EXISTS idx_session_board_entries_worktree_state;
+DROP INDEX IF EXISTS idx_session_board_entries_pane_suffix;
+DROP INDEX IF EXISTS idx_session_board_entries_session;
 `
 
 /**
- * Gives a table from before closed_by its column, once, in one write. Builds before it marked a question
- * its owner archived unanswered with a fixed close note alone: that becomes the owner's archive. An answer
- * or a read is the owner's, any other removal its agent's. An answer left closed_at unset then, so a closed
- * row lacking it takes its last change, the answer.
+ * Gives a table from before closed_by its column. Builds before it marked a question its owner archived
+ * unanswered with a fixed close note alone: that becomes the owner's archive. An answer or a read is the
+ * owner's, any other removal its agent's. An answer left closed_at unset then, so a closed row lacking it
+ * takes its last change, the answer.
  */
 const ADD_CLOSED_BY_SQL = `
-BEGIN IMMEDIATE;
-ALTER TABLE session_board_entries ADD COLUMN ${CLOSED_BY_COLUMN};
-UPDATE session_board_entries SET closed_by = 'owner', close_note = NULL
+ALTER TABLE ${TABLE} ADD COLUMN ${CLOSED_BY_COLUMN};
+UPDATE ${TABLE} SET closed_by = 'owner', close_note = NULL
   WHERE kind = 'question' AND state = 'removed'
     AND close_note = 'Your owner archived this question without answering.';
-UPDATE session_board_entries
+UPDATE ${TABLE}
   SET closed_by = CASE WHEN state IN ('answered', 'read') OR answer_text IS NOT NULL THEN 'owner' ELSE 'agent' END,
       closed_at = COALESCE(closed_at, updated_at)
   WHERE state <> 'open' AND closed_by IS NULL;
-COMMIT;
 `
 
+function hasTable(db: OrchestrationDb, name: string): boolean {
+  return (
+    db.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !==
+    undefined
+  )
+}
+
+/** Brings an older table up to date once, in one write: renamed from the legacy name, then given closed_by. */
 export function installOwnerInboxSchema(db: OrchestrationDb): void {
-  db.db.exec(OWNER_INBOX_SCHEMA_SQL)
-  if (!db.hasColumn('session_board_entries', 'closed_by')) {
-    db.db.exec(ADD_CLOSED_BY_SQL)
-  }
+  const existing = hasTable(db, TABLE) ? TABLE : hasTable(db, LEGACY_TABLE) ? LEGACY_TABLE : null
+  const upgrade = [
+    existing === LEGACY_TABLE ? RENAME_LEGACY_TABLE_SQL : '',
+    existing && !db.hasColumn(existing, 'closed_by') ? ADD_CLOSED_BY_SQL : ''
+  ].join('')
+  db.db.exec(
+    upgrade ? `BEGIN IMMEDIATE;${upgrade}${OWNER_INBOX_SCHEMA_SQL}COMMIT;` : OWNER_INBOX_SCHEMA_SQL
+  )
 }

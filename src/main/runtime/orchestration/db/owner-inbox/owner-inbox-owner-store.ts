@@ -56,7 +56,7 @@ export function markOwnerInboxNoteRead(
   const now = Date.now()
   const marked = this.db
     .prepare(
-      `UPDATE session_board_entries SET state = 'read', updated_at = ?, closed_at = ?, closed_by = 'owner'
+      `UPDATE owner_inbox_entries SET state = 'read', updated_at = ?, closed_at = ?, closed_by = 'owner'
        WHERE id = ? AND kind = 'note' AND state = 'open'`
     )
     .run(now, now, id)
@@ -82,7 +82,7 @@ export function markOwnerInboxNotesRead(
   const now = Date.now()
   const rows = this.db
     .prepare(
-      `UPDATE session_board_entries SET state = 'read', updated_at = ?, closed_at = ?, closed_by = 'owner'
+      `UPDATE owner_inbox_entries SET state = 'read', updated_at = ?, closed_at = ?, closed_by = 'owner'
        WHERE kind = 'note' AND state = 'open' AND id IN (SELECT value FROM json_each(?))
        RETURNING *`
     )
@@ -102,7 +102,7 @@ export function dismissOwnerInboxQuestion(
   const now = Date.now()
   const dismissed = this.db
     .prepare(
-      `UPDATE session_board_entries
+      `UPDATE owner_inbox_entries
        SET state = 'removed', updated_at = ?, closed_at = ?, closed_by = 'owner'
        WHERE id = ? AND kind = 'question' AND state = 'open'`
     )
@@ -132,7 +132,7 @@ export function deleteOwnerInboxArchivedEntries(
   return Number(
     this.db
       .prepare(
-        `DELETE FROM session_board_entries
+        `DELETE FROM owner_inbox_entries
        WHERE ${ARCHIVED} AND id IN (SELECT value FROM json_each(?))`
       )
       .run(JSON.stringify(ids)).changes
@@ -144,7 +144,7 @@ export function deleteOwnerInboxArchivedBefore(this: OrchestrationDb, cutoff: nu
   return Number(
     this.db
       .prepare(
-        `DELETE FROM session_board_entries
+        `DELETE FROM owner_inbox_entries
        WHERE ${ARCHIVED} AND closed_at < ?`
       )
       .run(cutoff).changes

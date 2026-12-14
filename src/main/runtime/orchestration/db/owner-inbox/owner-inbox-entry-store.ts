@@ -37,7 +37,7 @@ export function addOwnerInboxEntry(
   const { asker } = entry
   this.db
     .prepare(
-      `INSERT INTO session_board_entries (
+      `INSERT INTO owner_inbox_entries (
          id, kind, worktree_id, pane_key, orca_session_id,
          title, body, ask_json, created_at, updated_at
        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -58,7 +58,7 @@ export function addOwnerInboxEntry(
 }
 
 export function getOwnerInboxEntry(this: OrchestrationDb, id: string): OwnerInboxEntry | undefined {
-  const row = this.db.prepare('SELECT * FROM session_board_entries WHERE id = ?').get(id)
+  const row = this.db.prepare('SELECT * FROM owner_inbox_entries WHERE id = ?').get(id)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow or nothing.
   return row ? toEntry(row as OwnerInboxRow) : undefined
 }
@@ -92,7 +92,7 @@ function ownEntryRow(
   removing = false
 ): OwnerInboxRow {
   const found = db.db
-    .prepare('SELECT * FROM session_board_entries WHERE id = ? AND kind = ?')
+    .prepare('SELECT * FROM owner_inbox_entries WHERE id = ? AND kind = ?')
     .get(id, kind)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow or nothing.
   const row = found as OwnerInboxRow | undefined
@@ -116,7 +116,7 @@ export function removeOwnerInboxEntry(
     const now = Date.now()
     this.db
       .prepare(
-        `UPDATE session_board_entries
+        `UPDATE owner_inbox_entries
          SET state = 'removed', close_note = ?, updated_at = ?,
              closed_at = COALESCE(closed_at, ?), closed_by = COALESCE(closed_by, 'agent')
          WHERE id = ?`
@@ -144,7 +144,7 @@ export function updateOwnerInboxEntry(
   }
   this.db
     .prepare(
-      `UPDATE session_board_entries SET title = ?, body = ?, ask_json = ?, updated_at = ? WHERE id = ?`
+      `UPDATE owner_inbox_entries SET title = ?, body = ?, ask_json = ?, updated_at = ? WHERE id = ?`
     )
     .run(
       change.title ?? row.title,
@@ -166,7 +166,7 @@ export function answerOwnerInboxQuestion(
   const now = Date.now()
   const claimed = this.db
     .prepare(
-      `UPDATE session_board_entries
+      `UPDATE owner_inbox_entries
        SET state = 'answered', answer_text = ?, updated_at = ?, closed_at = ?, closed_by = 'owner'
        WHERE id = ? AND kind = 'question' AND state = 'open'`
     )

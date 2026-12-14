@@ -49,7 +49,7 @@ describe('owner inbox entry store', () => {
     const current = openDb(path).db.pragma('user_version', { simple: true })
     open.pop()!.close()
     const old = new Database(path)
-    old.exec('DROP TABLE session_board_entries')
+    old.exec('DROP TABLE owner_inbox_entries')
     old.close()
 
     const upgraded = openDb(path)
@@ -86,17 +86,18 @@ describe('owner inbox entry store', () => {
     })
   })
 
-  it('gives rows from before closed_by who closed them and when, once, as the column arrives', () => {
+  it('renames a table from before closed_by and gives its rows who closed them and when, once', () => {
     const path = databasePath()
     openDb(path)
     open.pop()!.close()
     const old = new Database(path)
-    old.exec(`DROP TABLE session_board_entries;
+    old.exec(`DROP TABLE owner_inbox_entries;
       CREATE TABLE session_board_entries (
         id TEXT PRIMARY KEY, kind TEXT NOT NULL, worktree_id TEXT, pane_key TEXT, orca_session_id TEXT,
         title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ask_json TEXT,
         state TEXT NOT NULL DEFAULT 'open', answer_text TEXT, close_note TEXT,
-        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER)`)
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER);
+      CREATE INDEX idx_session_board_entries_session ON session_board_entries(orca_session_id)`)
     const insert = old.prepare(
       `INSERT INTO session_board_entries
          (id, kind, pane_key, title, ask_json, state, answer_text, close_note, created_at, updated_at, closed_at)
@@ -145,6 +146,18 @@ describe('owner inbox entry store', () => {
     old.close()
 
     const upgraded = openDb(path)
+    const named = (pattern: string): unknown[] =>
+      upgraded.db
+        .prepare('SELECT name FROM sqlite_master WHERE name LIKE ? ORDER BY name')
+        .all(pattern)
+    expect(named('%session_board%')).toEqual([])
+    expect(named('%owner_inbox%')).toEqual([
+      { name: 'idx_owner_inbox_entries_pane_suffix' },
+      { name: 'idx_owner_inbox_entries_session' },
+      { name: 'idx_owner_inbox_entries_worktree_state' },
+      { name: 'owner_inbox_entries' },
+      { name: 'sqlite_autoindex_owner_inbox_entries_1' }
+    ])
     expect(upgraded.getOwnerInboxEntry('q_dismissed')).toMatchObject({
       closedBy: 'owner',
       closeNote: null,
@@ -164,9 +177,13 @@ describe('owner inbox entry store', () => {
       closedBy: null,
       closedAt: null
     })
+    open.pop()!.close()
+    // Opening again finds nothing left to upgrade.
+    const reopened = openDb(path)
+    expect(reopened.getOwnerInboxEntry('q_withdrawn')).toMatchObject({ closedBy: 'agent' })
     // The answer's backfilled close is what retention reads.
-    expect(upgraded.deleteOwnerInboxArchivedBefore(250)).toBe(1)
-    expect(upgraded.getOwnerInboxEntry('q_answered')).toBeUndefined()
+    expect(reopened.deleteOwnerInboxArchivedBefore(250)).toBe(1)
+    expect(reopened.getOwnerInboxEntry('q_answered')).toBeUndefined()
   })
 
   it('lists an asker only its own questions, and keeps removed ones as history', () => {
@@ -334,7 +351,7 @@ describe('owner inbox entry store', () => {
     expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ title: 'Merge today?' })
 
     // The agent removing the answered question later keeps when, and by whom, it closed.
-    db.db.prepare('UPDATE session_board_entries SET closed_at = 1000 WHERE id = ?').run(question.id)
+    db.db.prepare('UPDATE owner_inbox_entries SET closed_at = 1000 WHERE id = ?').run(question.id)
     const removed = db.removeOwnerInboxEntry('question', question.id, terminalAsker, 'recorded')
     expect(removed).toMatchObject({ state: 'removed', closedAt: 1000, closedBy: 'owner' })
     expect(isDismissedQuestion(removed)).toBe(false)

@@ -158,7 +158,7 @@ export function selectEntries(
   const cutInSql = query.limit !== undefined && !session
   const rows = db.db
     .prepare(
-      `SELECT * FROM session_board_entries WHERE ${where.join(' AND ')}
+      `SELECT * FROM owner_inbox_entries WHERE ${where.join(' AND ')}
        ORDER BY ${query.newestFirst ? 'updated_at DESC, rowid DESC' : 'created_at, rowid'}${cutInSql ? ' LIMIT ?' : ''}`
     )
     .all(...args, ...(cutInSql ? [query.limit!] : []))
