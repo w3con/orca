@@ -11,18 +11,20 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
 import type { Translate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import {
-  boardEntrySessionId,
-  workspaceSourceKey,
-  type FeedSource,
-  type InboxPlace
-} from './all-owner-feed-items'
+  inboxSourceKey,
+  parseInboxSourceKey
+} from '../../../../shared/session-board/inbox-source-key'
+import { boardEntrySessionId, type FeedSource, type InboxPlace } from './all-owner-feed-items'
+
+const LOCAL = LOCAL_EXECUTION_HOST_ID
+const workspaceKey = (id: string): string =>
+  inboxSourceKey({ kind: 'workspace', id, hostId: LOCAL })
 
 type SessionRef = Pick<SessionBoardEntry, 'paneKey' | 'orcaSessionId'>
 
@@ -45,7 +47,10 @@ function placeOf(
   const group = groupOf(state, groupId)
   return {
     group: group
-      ? { key: `group:${group.id}`, label: group.name.trim() || project.label }
+      ? {
+          key: inboxSourceKey({ kind: 'group', id: group.id, hostId: LOCAL }),
+          label: group.name.trim() || project.label
+        }
       : project,
     project,
     workspace
@@ -71,8 +76,8 @@ export function selectInboxPlace(
     return placeOf(
       state,
       folder.projectGroupId,
-      { key: `folder:${folder.id}`, label },
-      { key: workspaceSourceKey(worktreeId), label }
+      { key: inboxSourceKey({ kind: 'folder', id: folder.id, hostId: LOCAL }), label },
+      { key: workspaceKey(worktreeId), label }
     )
   }
   const worktree = findWorktreeById(state, worktreeId, hostId)
@@ -82,7 +87,7 @@ export function selectInboxPlace(
   const repo = state.repos.find((entry) => entry.id === worktree.repoId)
   if (!repo) {
     const only = {
-      key: workspaceSourceKey(worktreeId),
+      key: workspaceKey(worktreeId),
       label: getActivityThreadWorkspaceTitle(worktree)
     }
     return { group: only, project: only, workspace: only }
@@ -91,9 +96,9 @@ export function selectInboxPlace(
   return placeOf(
     state,
     repo.projectGroupId,
-    { key: `repo:${repo.id}`, label: project },
+    { key: inboxSourceKey({ kind: 'repo', id: repo.id, hostId: LOCAL }), label: project },
     {
-      key: workspaceSourceKey(worktreeId),
+      key: workspaceKey(worktreeId),
       // Linked worktrees of one project would otherwise share a label.
       label: worktree.isMainWorktree
         ? project
@@ -111,31 +116,25 @@ export function selectInboxSourceKeyLabel(
   bots: readonly Pick<Bot, 'id' | 'name' | 'hostId'>[],
   key: string
 ): string | null {
-  // A paired server's place and bot keys carry its host after a NUL.
-  const [plain, hostId] = key.split('\0')
-  const split = plain.indexOf(':')
-  const kind = plain.slice(0, split)
-  const id = plain.slice(split + 1)
-  switch (kind) {
+  const ref = parseInboxSourceKey(key)
+  switch (ref?.kind) {
     case 'group':
-      return groupOf(state, id)?.name.trim() || null
+      return groupOf(state, ref.id)?.name.trim() || null
     case 'repo': {
-      const repo = state.repos.find((entry) => entry.id === id)
+      const repo = state.repos.find((entry) => entry.id === ref.id)
       return repo ? withGroup(state, repo.projectGroupId, repo.displayName) : null
     }
     case 'folder': {
-      const folder = selectFolderWorkspaces(state).find((entry) => entry.id === id)
+      const folder = selectFolderWorkspaces(state).find((entry) => entry.id === ref.id)
       return folder ? withGroup(state, folder.projectGroupId, folder.name) : null
     }
     case 'workspace':
       return (
-        selectInboxPlace(state, id, normalizeExecutionHostId(hostId) ?? undefined)?.workspace
+        selectInboxPlace(state, ref.id, ref.hostId === LOCAL ? undefined : ref.hostId)?.workspace
           .label ?? null
       )
-    case 'bot': {
-      const host = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-      return bots.find((bot) => bot.id === id && bot.hostId === host)?.name ?? null
-    }
+    case 'bot':
+      return bots.find((bot) => bot.id === ref.id && bot.hostId === ref.hostId)?.name ?? null
     default:
       return null
   }
@@ -152,19 +151,18 @@ export function selectInboxAbsentSourceLabel(
   words: InboxAbsentSourceWords,
   t?: Translate
 ): string {
-  const [plain, rawHost] = key.split('\0')
-  const kind = plain.slice(0, plain.indexOf(':'))
+  const ref = parseInboxSourceKey(key)
   const label =
     selectInboxSourceKeyLabel(state, bots, key) ??
-    (plain === 'none'
+    (ref?.kind === 'none'
       ? words.noWorkspace
-      : kind === 'workspace'
-        ? (getWorktreePathBasenameFromId(plain.slice(kind.length + 1)) ?? words.noWorkspace)
-        : kind === 'session'
+      : ref?.kind === 'workspace'
+        ? (getWorktreePathBasenameFromId(ref.id) ?? words.noWorkspace)
+        : ref?.kind === 'session'
           ? words.session
           : words.unknown)
-  const hostId = normalizeExecutionHostId(rawHost)
-  return hostId && hostId !== LOCAL_EXECUTION_HOST_ID
+  const hostId = ref && ref.kind !== 'session' ? ref.hostId : LOCAL
+  return hostId !== LOCAL
     ? `${label} · ${selectExecutionHostDisplayLabel(state, hostId, { t })}`
     : label
 }

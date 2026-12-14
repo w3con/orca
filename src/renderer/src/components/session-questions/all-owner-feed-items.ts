@@ -12,6 +12,11 @@ import type {
   SessionBoardEntry
 } from '../../../../shared/session-board/session-board-entry'
 import type { InboxSourceLevel } from '../../../../shared/session-board/inbox-source-filter'
+import {
+  inboxSourceKey,
+  inboxSourceKeyOnHost,
+  parseInboxSourceKey
+} from '../../../../shared/session-board/inbox-source-key'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import type { BotNeedsYouEntry } from './use-bot-needs-you-items'
 import type { SessionBoardHost } from './session-board-hosts'
@@ -85,11 +90,11 @@ function onBoardHost(
 ): FeedSource {
   return host.hostId === LOCAL_EXECUTION_HOST_ID
     ? source
-    : { ...source, key: `${source.key}\0${host.hostId}`, host: host.name ?? host.hostId }
-}
-
-export function workspaceSourceKey(worktreeId: string): string {
-  return `workspace:${worktreeId}`
+    : {
+        ...source,
+        key: inboxSourceKeyOnHost(source.key, host.hostId),
+        host: host.name ?? host.hostId
+      }
 }
 
 /** The agent session an entry came from: its chat's session id, else its pane. */
@@ -103,11 +108,11 @@ export function boardEntrySessionId(
 }
 
 // A bot's chats are sessions in its home, so a chat's items and its board entries share this key.
-const sessionSourceKey = (sessionId: string): string => `session:${sessionId}`
+const sessionSourceKey = (id: string): string => inboxSourceKey({ kind: 'session', id })
 
 // A local bot keeps its plain key, so hidden filters saved before servers joined still match.
 const botSource = (bot: InboxSourceBot): FeedSource => ({
-  key: bot.hostId === LOCAL_EXECUTION_HOST_ID ? `bot:${bot.id}` : `bot:${bot.id}\0${bot.hostId}`,
+  key: inboxSourceKey({ kind: 'bot', id: bot.id, hostId: bot.hostId }),
   label: bot.name,
   bot
 })
@@ -127,10 +132,17 @@ export function boardEntrySource(
         place?.workspace ??
           (worktreeId
             ? {
-                key: workspaceSourceKey(worktreeId),
+                key: inboxSourceKey({
+                  kind: 'workspace',
+                  id: worktreeId,
+                  hostId: LOCAL_EXECUTION_HOST_ID
+                }),
                 label: getWorktreePathBasenameFromId(worktreeId) ?? lookup.noWorkspaceLabel
               }
-            : { key: 'none', label: lookup.noWorkspaceLabel }),
+            : {
+                key: inboxSourceKey({ kind: 'none', hostId: LOCAL_EXECUTION_HOST_ID }),
+                label: lookup.noWorkspaceLabel
+              }),
         host
       )
   if (lookup.level === 'agent') {
@@ -224,7 +236,7 @@ type CountedSource = InboxSourceCount & { place: string; firstAt: number }
 
 // Only Agent-level sources are sessions; a bot avatar already tells a bot's from a workspace's.
 const sameKindLabel = ({ key, label, bot }: FeedSource): string | null =>
-  key.startsWith('session:') ? `${bot ? 'bot' : 'workspace'}\n${label}` : null
+  parseInboxSourceKey(key)?.kind === 'session' ? `${bot ? 'bot' : 'workspace'}\n${label}` : null
 
 /** Sessions of one kind that share a label get `suffix` after it, where it adds something. */
 function tellApart(
