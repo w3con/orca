@@ -1,31 +1,37 @@
-import { useCallback, useSyncExternalStore } from 'react'
+// What the Inbox shows, and its tab's count of what waits: both read from the one board and bot store, named
+// at the chosen level, so the count is always the length of the feed the panel shows.
+import { useShallow } from 'zustand/react/shallow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
-import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import type { Bot } from '../../../../shared/bot-types'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import {
   hiddenInboxSources,
   type InboxSourceLevel
 } from '../../../../shared/session-board/inbox-source-filter'
-import { inboxStartLabel, selectInboxPlace, selectInboxSessionName } from './inbox-source-label'
-import { cachedAnswer, keepAnswer, placeInputs } from './inbox-cached-selectors'
-import { useAllWorkspacesBoard, type HostedBoardEntry } from './use-all-workspaces-board'
-import { readBoardHostBots, useBotNeedsYouItems } from './use-bot-needs-you-items'
-import { useSessionBoardHosts } from './session-board-hosts'
+import {
+  inboxStartLabel,
+  pickInboxPlaceState,
+  selectInboxPlace,
+  selectInboxSessionName
+} from './inbox-source-label'
+import { useInboxBoard, type HostedBoardEntry, type InboxBoard } from './inbox-board-store'
+import { useInboxBots, type InboxBots } from './inbox-bot-needs-you'
 import {
   boardItemKey,
   buildAllFeedItems,
   buildBoardFeedItems,
   inboxFeedContent,
+  shownInboxItems,
+  type BoardFeedItem,
+  type FeedItem,
   type InboxFeedContent,
-  type InboxPlace
+  type InboxPlace,
+  type InboxSourceLookup
 } from './all-owner-feed-items'
 
 /** What the Inbox shows at the chosen level, with the board's own state. */
@@ -33,124 +39,73 @@ export type InboxFeed = InboxFeedContent & {
   loaded: boolean
   level: InboxSourceLevel
   archiveTruncated: boolean
-  settle: (hostId: ExecutionHostId, entry: SessionBoardEntry) => void
-}
-
-const NO_BOTS: readonly Bot[] = []
-
-/** Every bot the board hosts list, each carrying its host. */
-export function useBoardHostBots(): readonly Bot[] {
-  const hosts = useSessionBoardHosts()
-  const read = useCallback(() => readBoardHostBots(hosts), [hosts])
-  return useSyncExternalStore(subscribeToBotChanges, read, () => NO_BOTS)
+  /** Every bot the board hosts list. */
+  bots: InboxBots['all']
 }
 
 // This app's own entries name places as before; a server's pick its own among same-id workspaces.
 const placeKey = (hostId: string, worktreeId: string): string => `${hostId}\0${worktreeId}`
 
-function placesAnswer(state: AppState, refs: readonly [ExecutionHostId, string][]): string {
-  return JSON.stringify(
-    refs.map(([hostId, id]) => [
-      placeKey(hostId, id),
-      selectInboxPlace(state, id, hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId)
-    ])
+/** The tab names of the entries' sessions, by item key; read at the Agent level only. */
+function useSessionNames(
+  entries: readonly HostedBoardEntry[],
+  wanted: boolean
+): ReadonlyMap<string, string | null> {
+  const refs = wanted ? entries : []
+  const names = useAppStore(
+    useShallow((state) =>
+      refs.map(({ host, entry }) => selectInboxSessionName(state, entry, host.hostId))
+    )
+  )
+  return new Map(
+    refs.map(({ host, entry }, index) => [boardItemKey(host.hostId, entry.id), names[index]])
   )
 }
 
-function namesAnswer(
-  state: AppState,
-  refs: readonly [string, ExecutionHostId, string | null, string | null, string | null][]
-): string {
-  return JSON.stringify(
-    refs.map(([id, hostId, worktreeId, paneKey, orcaSessionId]) => [
-      id,
-      selectInboxSessionName(state, { worktreeId, paneKey, orcaSessionId }, hostId)
-    ])
-  )
+type InboxItems = {
+  board: InboxBoard
+  bots: InboxBots
+  level: InboxSourceLevel
+  hidden: ReadonlySet<string>
+  items: FeedItem[]
+  archive: BoardFeedItem[]
 }
 
 /**
- * `enabled`: false reads nothing. `archiveLimit`: archived entries to read, 0 for none. Entries of a workspace
- * the store hasn't loaded yet wait for it, so a hidden project never flashes in.
+ * The feed and archive as items at the chosen level. `names`: name Agent-level sources by their tabs (only
+ * labels, never keys, depend on them). Entries of a workspace the store hasn't loaded yet wait for it, so a
+ * hidden project never flashes in.
  */
-export function useInboxFeed({
-  enabled = true,
-  archiveLimit
-}: {
-  enabled?: boolean
-  archiveLimit: number
-}): InboxFeed {
+function useInboxItems(archiveLimit: number, names: boolean): InboxItems {
   const t = useTranslate()
-  const hosts = useSessionBoardHosts()
-  const board = useAllWorkspacesBoard(enabled, archiveLimit)
-  const botEntries = useBotNeedsYouItems(hosts, enabled)
+  const board = useInboxBoard(archiveLimit)
+  const bots = useInboxBots()
   const filter = useAppStore((state) => state.inboxSourceFilter)
   const ready = useAppStore((state) => state.workspaceSessionReady)
-  const hostBots = useBoardHostBots()
+  const placeState = useAppStore(useShallow(pickInboxPlaceState))
   const entries = [...board.entries, ...board.archive]
-  // Built as a fresh string so the compiler knows nothing later can change it.
-  const idsKey = `${JSON.stringify([
-    ...new Map(
-      entries.flatMap(({ host, entry }) =>
-        entry.worktreeId
-          ? [[placeKey(host.hostId, entry.worktreeId), [host.hostId, entry.worktreeId]] as const]
-          : []
-      )
-    ).values()
-  ])}`
-  const placesKey = useAppStore(
-    useCallback(
-      (state: AppState) => {
-        const key = `places\n${idsKey}`
-        const inputs = placeInputs(state)
-        return (
-          cachedAnswer(key, inputs) ??
-          keepAnswer(key, inputs, placesAnswer(state, JSON.parse(idsKey)))
-        )
-      },
-      [idsKey]
-    )
-  )
-  const refsKey = `${JSON.stringify(
-    filter.level === 'agent'
-      ? entries.map(({ host, entry }) => [
-          boardItemKey(host.hostId, entry.id),
-          host.hostId,
-          entry.worktreeId,
-          entry.paneKey,
-          entry.orcaSessionId
-        ])
-      : []
-  )}`
-  const namesKey = useAppStore(
-    useCallback(
-      (state: AppState) => {
-        const key = `names\n${refsKey}`
-        const inputs = [state.unifiedTabsByWorktree, ...placeInputs(state)]
-        return (
-          cachedAnswer(key, inputs) ??
-          keepAnswer(key, inputs, namesAnswer(state, JSON.parse(refsKey)))
-        )
-      },
-      [refsKey]
-    )
-  )
-  const places = new Map<string, InboxPlace | null>(JSON.parse(placesKey))
-  const names = new Map<string, string | null>(JSON.parse(namesKey))
+  const sessionNames = useSessionNames(entries, names && filter.level === 'agent')
+  const places = new Map<string, InboxPlace | null>()
+  for (const { host, entry } of entries) {
+    const key = entry.worktreeId ? placeKey(host.hostId, entry.worktreeId) : null
+    if (entry.worktreeId && key && !places.has(key)) {
+      const hostId = host.hostId === LOCAL_EXECUTION_HOST_ID ? undefined : host.hostId
+      places.set(key, selectInboxPlace(placeState, entry.worktreeId, hostId))
+    }
+  }
   const homeBot = (worktreeId: string, hostId: ExecutionHostId) =>
     botOfHomeWorkspace(
-      hostBots.filter((bot) => bot.hostId === hostId),
+      bots.all.filter((bot) => bot.hostId === hostId),
       worktreeId
     )
-  const lookup = {
+  const lookup: InboxSourceLookup = {
     level: filter.level,
-    place: (worktreeId: string, hostId: ExecutionHostId) =>
-      places.get(placeKey(hostId, worktreeId)) ?? null,
+    place: (worktreeId, hostId) => places.get(placeKey(hostId, worktreeId)) ?? null,
     homeBot,
-    sessionName: (entry: SessionBoardEntry, hostId: ExecutionHostId) =>
-      names.get(boardItemKey(hostId, entry.id)) ?? null,
-    chatRoot: (sessionId: string) => board.chatRoots[sessionId] ?? sessionId,
-    chat: (chatRoot: string) => board.chats[chatRoot] ?? null,
+    sessionName: (entry: SessionBoardEntry, hostId) =>
+      sessionNames.get(boardItemKey(hostId, entry.id)) ?? null,
+    chatRoot: (sessionId) => board.chatRoots[sessionId] ?? sessionId,
+    chat: (chatRoot) => board.chats[chatRoot] ?? null,
     startLabel: inboxStartLabel,
     noWorkspaceLabel: t('sessionQuestions.noWorkspace', 'No workspace')
   }
@@ -159,17 +114,34 @@ export function useInboxFeed({
     !entry.worktreeId ||
     places.get(placeKey(host.hostId, entry.worktreeId)) != null ||
     homeBot(entry.worktreeId, host.hostId) !== null
-  const items = buildAllFeedItems(
-    buildBoardFeedItems(board.entries.filter(placed), lookup),
-    botEntries,
-    lookup
-  )
-  const archive = buildBoardFeedItems(board.archive.filter(placed), lookup)
   return {
-    ...inboxFeedContent(items, archive, hiddenInboxSources(filter), inboxStartLabel),
-    loaded: board.loaded,
+    board,
+    bots,
     level: filter.level,
-    archiveTruncated: board.archiveTruncated,
-    settle: board.settle
+    hidden: hiddenInboxSources(filter),
+    items: buildAllFeedItems(
+      buildBoardFeedItems(board.entries.filter(placed), lookup),
+      bots.needsYou,
+      lookup
+    ),
+    archive: buildBoardFeedItems(board.archive.filter(placed), lookup)
   }
+}
+
+/** The Inbox panel's feed and archive; `archiveLimit`: archived entries to read. */
+export function useInboxFeed(archiveLimit: number): InboxFeed {
+  const { board, bots, level, hidden, items, archive } = useInboxItems(archiveLimit, true)
+  return {
+    ...inboxFeedContent(items, archive, hidden, inboxStartLabel),
+    loaded: board.loaded && (archiveLimit === 0 || board.archiveLoaded),
+    level,
+    archiveTruncated: board.archiveTruncated,
+    bots: bots.all
+  }
+}
+
+/** What the Inbox's tab counts as waiting: the items its feed shows, hidden sources left out. */
+export function useInboxWaitingCount(): number {
+  const { items, hidden } = useInboxItems(0, false)
+  return shownInboxItems(items, hidden).length
 }

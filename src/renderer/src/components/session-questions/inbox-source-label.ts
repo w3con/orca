@@ -1,8 +1,11 @@
 import type { AppState } from '@/store/types'
 import { getIntlLocale } from '@/i18n/i18n'
 import type { Bot } from '../../../../shared/bot-types'
-import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { findWorktreeById, type WorktreeLookupState } from '@/store/github/refresh/worktree-refresh'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -28,18 +31,38 @@ const workspaceKey = (id: string): string =>
 
 type SessionRef = Pick<SessionBoardEntry, 'paneKey' | 'orcaSessionId'>
 
-function groupOf(state: AppState, groupId: string | null | undefined) {
+/** What naming a place reads of the store. */
+export type InboxPlaceState = WorktreeLookupState &
+  Pick<AppState, 'projectGroups' | 'folderWorkspaces'>
+
+/** The store's fields a place's name comes from, for a shallow-compared selection. */
+export function pickInboxPlaceState(state: AppState): InboxPlaceState {
+  return {
+    repos: state.repos,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    folderWorkspaces: selectFolderWorkspaces(state),
+    projectGroups: state.projectGroups,
+    activeWorktreeId: state.activeWorktreeId,
+    activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
+  }
+}
+
+function groupOf(state: Pick<AppState, 'projectGroups'>, groupId: string | null | undefined) {
   return groupId ? state.projectGroups.find((entry) => entry.id === groupId) : undefined
 }
 
-function withGroup(state: AppState, groupId: string | null | undefined, name: string): string {
+function withGroup(
+  state: Pick<AppState, 'projectGroups'>,
+  groupId: string | null | undefined,
+  name: string
+): string {
   const groupName = groupOf(state, groupId)?.name.trim()
   return groupName && groupName !== name ? `${groupName} / ${name}` : name
 }
 
 /** A grouped project's Group level is its group; an ungrouped project's is the project itself. */
 function placeOf(
-  state: AppState,
+  state: Pick<AppState, 'projectGroups'>,
   groupId: string | null | undefined,
   project: FeedSource,
   workspace: FeedSource
@@ -60,7 +83,7 @@ function placeOf(
 /** Names a workspace at each level by its project (and group), so renaming either renames the label. `hostId`
  *  picks a paired server's own among workspaces of the same id. */
 export function selectInboxPlace(
-  state: AppState,
+  state: InboxPlaceState,
   worktreeId: string,
   hostId?: ExecutionHostId
 ): InboxPlace | null {

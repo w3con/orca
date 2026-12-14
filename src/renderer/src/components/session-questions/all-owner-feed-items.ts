@@ -18,9 +18,9 @@ import {
   parseInboxSourceKey
 } from '../../../../shared/session-board/inbox-source-key'
 import type { BotOnHost } from '@/lib/bot-hosts'
-import type { BotNeedsYouEntry } from './use-bot-needs-you-items'
+import type { BotNeedsYouEntry } from './inbox-bot-needs-you'
 import type { SessionBoardHost } from './session-board-hosts'
-import type { HostedBoardEntry } from './use-all-workspaces-board'
+import type { HostedBoardEntry } from './inbox-board-store'
 import { tellItemHostsApart, tellSourceHostsApart } from './inbox-host-labels'
 
 /** What a bot source's avatar needs. */
@@ -305,20 +305,27 @@ export type InboxFeedContent = {
   archiveAll: readonly BoardFeedItem[]
 }
 
+/** The items a filter shows: none of a hidden source. */
+export function shownInboxItems<T extends FeedItem>(
+  items: readonly T[],
+  hidden: ReadonlySet<string>
+): T[] {
+  return items.filter((item) => !hidden.has(item.source.key))
+}
+
 export function inboxFeedContent(
   items: readonly FeedItem[],
   archive: readonly BoardFeedItem[],
   hidden: ReadonlySet<string>,
   startLabel?: (at: number) => string
 ): InboxFeedContent {
-  const shown = (item: FeedItem): boolean => !hidden.has(item.source.key)
   const named = tellItemHostsApart([...items, ...archive])
   const namedArchive = archive.map(named)
   return {
     sources: inboxSourceCounts(items, archive, startLabel),
     hidden,
-    items: items.map(named).filter(shown),
-    archive: namedArchive.filter(shown),
+    items: shownInboxItems(items.map(named), hidden),
+    archive: shownInboxItems(namedArchive, hidden),
     archiveAll: namedArchive
   }
 }

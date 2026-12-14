@@ -1,11 +1,10 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
-import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   SESSION_BOARD_ARCHIVE_LIMIT_MAX,
@@ -25,15 +24,15 @@ import { InboxSourceFilterMenu, inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxPageHeader } from './InboxPageHeader'
 import { InboxMarkAllReadButton, useInboxMarkAllRead } from './InboxMarkAllRead'
 import { useInboxArchiveDelete, type InboxArchiveDeleter } from './use-inbox-archive-delete'
-import { selectInboxAbsentSourceLabel, type InboxAbsentSourceWords } from './inbox-source-label'
+import { selectInboxAbsentSourceLabel } from './inbox-source-label'
 import {
   boardHostFailureText,
   deleteArchivedEntries,
   groupByBoardHost,
   onEachBoardHost
 } from './session-board-owner-calls'
-import { cachedAnswer, keepAnswer, placeInputs } from './inbox-cached-selectors'
-import { useBoardHostBots, useInboxFeed } from './use-inbox-feed'
+import { useInboxFeed, type InboxFeed } from './use-inbox-feed'
+import { settleInboxBoardEntry } from './inbox-board-store'
 import type { FeedItem, FeedSource, InboxFeedContent } from './all-owner-feed-items'
 
 const ARCHIVE_PAGE = 200
@@ -160,50 +159,22 @@ export function InboxFeedView({
   )
 }
 
-function absentLabels(
-  state: AppState,
-  bots: readonly Bot[],
-  keys: readonly string[],
-  words: InboxAbsentSourceWords,
-  t: Translate
-): string {
-  return JSON.stringify(keys.map((key) => selectInboxAbsentSourceLabel(state, bots, key, words, t)))
-}
-
 /** Hidden sources the Inbox holds nothing of now, named as the feed names them. */
-function useAbsentHiddenSources(content: InboxFeedContent): FeedSource[] {
+function useAbsentHiddenSources(feed: InboxFeed): FeedSource[] {
   const t = useTranslate()
-  const bots = useBoardHostBots()
-  const present = new Set(content.sources.map(({ source }) => source.key))
-  const keysKey = JSON.stringify([...content.hidden].filter((key) => !present.has(key)))
-  const labelsKey = useAppStore(
-    useCallback(
-      (state: AppState) => {
-        const key = `absent\n${keysKey}`
-        const inputs = [
-          ...placeInputs(state),
-          bots,
-          t,
-          state.settings,
-          state.runtimeEnvironments,
-          state.runtimeStatusByEnvironmentId
-        ]
-        const words = {
-          noWorkspace: t('sessionQuestions.noWorkspace', 'No workspace'),
-          session: t('sessionQuestions.absentSession', 'Agent session'),
-          unknown: t('sessionQuestions.absentSource', 'No longer in Orca')
-        }
-        return (
-          cachedAnswer(key, inputs) ??
-          keepAnswer(key, inputs, absentLabels(state, bots, JSON.parse(keysKey), words, t))
-        )
-      },
-      [keysKey, bots, t]
+  const present = new Set(feed.sources.map(({ source }) => source.key))
+  const keys = [...feed.hidden].filter((key) => !present.has(key))
+  const words = {
+    noWorkspace: t('sessionQuestions.noWorkspace', 'No workspace'),
+    session: t('sessionQuestions.absentSession', 'Agent session'),
+    unknown: t('sessionQuestions.absentSource', 'No longer in Orca')
+  }
+  const labels = useAppStore(
+    useShallow((state) =>
+      keys.map((key) => selectInboxAbsentSourceLabel(state, feed.bots, key, words, t))
     )
   )
-  const keys: string[] = JSON.parse(keysKey)
-  const labels: string[] = JSON.parse(labelsKey)
-  return keys.map((key, index) => ({ key, label: labels[index] ?? key.replaceAll('\0', ' · ') }))
+  return keys.map((key, index) => ({ key, label: labels[index] }))
 }
 
 /** The right sidebar's Inbox panel: what agent sessions and bots on this computer and the owner's paired servers
@@ -212,7 +183,7 @@ export default function SessionQuestionsPanel(): React.JSX.Element | null {
   const t = useTranslate()
   const [page, setPage] = useState<'feed' | 'archive'>('feed')
   const [archiveLimit, setArchiveLimit] = useState(ARCHIVE_PAGE)
-  const feed = useInboxFeed({ archiveLimit })
+  const feed = useInboxFeed(archiveLimit)
   const absent = useAbsentHiddenSources(feed)
   const filter = useAppStore((state) => state.inboxSourceFilter)
   const setFilter = useAppStore((state) => state.setInboxSourceFilter)
@@ -263,7 +234,7 @@ export default function SessionQuestionsPanel(): React.JSX.Element | null {
           level={feed.level}
           absent={absent}
           archiveTruncated={feed.archiveTruncated}
-          onSettleBoard={feed.settle}
+          onSettleBoard={settleInboxBoardEntry}
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
           onOpenArchive={() => setPage('archive')}

@@ -30,7 +30,7 @@ import {
   options
 } from './inbox-feed-entries-fixture'
 import { onLocalHost, serverEntries, withServerPlaces } from './inbox-server-entries-fixture'
-import type { HostedBoardEntry } from './use-all-workspaces-board'
+import type { HostedBoardEntry } from './inbox-board-store'
 
 const noop = (): void => {}
 
