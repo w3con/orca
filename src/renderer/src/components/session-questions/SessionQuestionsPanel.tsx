@@ -14,7 +14,7 @@ import {
   type InboxSourceLevel
 } from '../../../../shared/session-board/inbox-source-filter'
 import { InboxArchiveView } from './SessionBoardArchive'
-import { SessionBoardList } from './SessionBoardList'
+import { InboxDayList } from './InboxDayList'
 import { SessionNoteCard } from './SessionNoteCard'
 import { SessionQuestionCard } from './SessionQuestionCard'
 import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
@@ -68,7 +68,7 @@ export function InboxFeedView({
 
   const renderItem = (item: FeedItem): React.JSX.Element => {
     if (item.kind === 'bot') {
-      return <BotNeedsYouItemCard key={item.key} bot={item.bot} item={item.item} />
+      return <BotNeedsYouItemCard key={item.key} bot={item.bot} item={item.item} at={item.sortAt} />
     }
     return item.entry.kind === 'question' ? (
       <SessionQuestionCard
@@ -124,7 +124,7 @@ export function InboxFeedView({
         onSelect={setSelected}
       />
       {filtered.length > 0 ? (
-        <SessionBoardList>{filtered.map(renderItem)}</SessionBoardList>
+        <InboxDayList items={filtered} at={(item) => item.sortAt} render={renderItem} />
       ) : (
         <p className="px-2 py-3 text-center text-xs text-muted-foreground">
           {hidesWaiting

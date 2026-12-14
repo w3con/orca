@@ -33382,6 +33382,10 @@
       "cancelUnanswered": "Cancel without answering",
       "openInBot": "Open in bot"
     },
-    "sources": "Sources"
+    "sources": "Sources",
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    }
   }
 }

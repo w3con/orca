@@ -9,14 +9,14 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from '../bots/BotAvatar'
-import { BotItemActivityCard } from '../bots/items/BotItemActivityCard'
-import { BotItemMarkdown } from '../bots/items/BotItemMarkdown'
 import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
 import { setBotItemsStatus } from '../bots/items/bot-item-bulk-writes'
 import { openBotItem } from '../bots/items/bot-item-open'
 import { commentOnBotItem } from '../bots/items/use-bot-items'
+import { InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 
 type LocalBot = Bot & { hostId: typeof LOCAL_EXECUTION_HOST_ID }
@@ -27,7 +27,8 @@ function useBotItemShape(item: BotItem): BotItemQuestionShape | null {
     if (!q) {
       return null
     }
-    return { body: q.text, decisions: q.decisions ?? [] }
+    // The card draws the text itself, above the replies.
+    return { body: '', decisions: q.decisions ?? [] }
   }, [item.question])
 }
 
@@ -52,10 +53,13 @@ function useSentState(item: BotItem): {
 /** A bot needs-you item card for the owner's "All" feed. */
 export function BotNeedsYouItemCard({
   bot,
-  item
+  item,
+  at
 }: {
   bot: LocalBot
   item: BotItem
+  /** The time the feed orders the item by. */
+  at: number
 }): React.JSX.Element {
   const t = useTranslate()
   const shape = useBotItemShape(item)
@@ -66,6 +70,7 @@ export function BotNeedsYouItemCard({
   const [canceling, setCanceling] = useState(false)
 
   const isSingle = shape !== null && shape.decisions.length <= 1 && !sent && !replaced
+  const questionText = item.question?.text.trim() ? item.question.text : null
   const questionId = item.waitingAsk ?? item.question?.eventId
 
   const send = (text: string): void => {
@@ -110,13 +115,15 @@ export function BotNeedsYouItemCard({
   }
 
   return (
-    <BotItemActivityCard
+    <InboxCard
       role="article"
       aria-label={item.title}
       avatar={<BotAvatar bot={bot} className="size-5 rounded text-2xs" />}
-      name={bot.name}
+      source={bot.name}
       tag={<BotItemNeedsYouTag />}
-      at={item.lastActivityAt}
+      at={at}
+      title={item.title}
+      workspaceId={folderWorkspaceKey(bot.folderWorkspaceId)}
       action={
         <SessionBoardCloseButton
           label={t('sessionQuestions.botItem.cancelUnanswered', 'Cancel without answering')}
@@ -135,17 +142,13 @@ export function BotNeedsYouItemCard({
         </p>
       ) : isSingle ? (
         <>
-          {shape.body.trim() ? (
-            <BotItemMarkdown
-              text={shape.body}
-              className="text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4"
-            />
-          ) : null}
+          {questionText ? <InboxMarkdown text={questionText} /> : null}
           <fieldset disabled={sending} className="min-w-0">
             <BotItemQuestionLines
               shape={shape}
               askId={item.question?.eventId ?? item.uid}
               waiting
+              shownTitle={item.title}
               actions={{
                 send,
                 edit: setDraft,
@@ -185,16 +188,11 @@ export function BotNeedsYouItemCard({
         </>
       ) : (
         <>
-          {item.question?.text ? (
-            <BotItemMarkdown
-              text={item.question.text}
-              className="text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4"
-            />
-          ) : null}
+          {questionText ? <InboxMarkdown text={questionText} /> : null}
           <Button
             variant="outline"
             size="sm"
-            className="mt-2"
+            className="self-start"
             onClick={() => openBotItem(bot, item.uid)}
           >
             {t('sessionQuestions.botItem.openInBot', 'Open in bot')}
@@ -202,10 +200,10 @@ export function BotNeedsYouItemCard({
         </>
       )}
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : null}
-    </BotItemActivityCard>
+    </InboxCard>
   )
 }

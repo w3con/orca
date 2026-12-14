@@ -6,10 +6,9 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
-import { BotItemActivityCard } from '../bots/items/BotItemActivityCard'
-import { BotItemMarkdown } from '../bots/items/BotItemMarkdown'
 import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
+import { InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardAvatar } from './SessionBoardAvatar'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 import { answerQuestion, dismissQuestion, useOwnerAction } from './session-board-owner-calls'
@@ -19,8 +18,9 @@ function useQuestionShape(entry: SessionBoardEntry) {
     const asked = botItemQuestionShape({
       ask: entry.ask ?? { questions: [{ prompt: entry.title, options: [] }] }
     })
-    return { body: entry.body, decisions: asked.decisions.slice(0, 1) }
-  }, [entry.ask, entry.body, entry.title])
+    // The card draws the body itself, above the replies.
+    return { body: '', decisions: asked.decisions.slice(0, 1) }
+  }, [entry.ask, entry.title])
 }
 
 /** An open question: its context, quick replies and free text, and a cross that archives it unanswered. */
@@ -49,14 +49,16 @@ export function SessionQuestionCard({
   }
 
   return (
-    <BotItemActivityCard
+    <InboxCard
       role="article"
       aria-label={entry.title}
       data-session-question={entry.id}
       avatar={<SessionBoardAvatar kind="question" />}
-      name={session}
+      source={session}
       tag={<BotItemNeedsYouTag />}
       at={entry.createdAt}
+      title={entry.title}
+      workspaceId={entry.worktreeId}
       action={
         <SessionBoardCloseButton
           label={t('sessionQuestions.archiveUnanswered', 'Archive without answering')}
@@ -65,18 +67,13 @@ export function SessionQuestionCard({
         />
       }
     >
-      {entry.body.trim() ? (
-        <BotItemMarkdown
-          text={entry.body}
-          // The context reads muted over the bold question, as in an item's Activity.
-          className="text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4"
-        />
-      ) : null}
+      {entry.body.trim() ? <InboxMarkdown text={entry.body} /> : null}
       <fieldset disabled={doing !== null} className="min-w-0">
         <BotItemQuestionLines
           shape={shape}
           askId={entry.id}
           waiting
+          shownTitle={entry.title}
           actions={{
             send: answer,
             edit: setDraft,
@@ -110,10 +107,10 @@ export function SessionQuestionCard({
         ) : null}
       </fieldset>
       {error ? (
-        <p role="alert" className="mt-2 text-xs text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : null}
-    </BotItemActivityCard>
+    </InboxCard>
   )
 }

@@ -233,6 +233,7 @@ export const lookupAt = (level: InboxSourceLevel): InboxSourceLookup => ({
 
 export const botItem = makeTestBotItem(77, {
   status: 'needs_you',
+  title: 'Fix the flaky CI tests',
   lastActivityAt: minutes(-5),
   chat: { id: 'chat-cos', kind: 'home', title: 'Home Chat' },
   question: {
@@ -305,6 +306,7 @@ export const botChatEntries: SessionBoardEntry[] = [
 
 export const botChatItem = makeTestBotItem(78, {
   status: 'needs_you',
+  title: 'Quarterly plan: hiring line',
   lastActivityAt: minutes(-3),
   chat: { id: 'chat-cos-plan', kind: 'chat', title: 'Quarterly plan' },
   question: { eventId: 'ev-78', text: 'Keep the hiring line in the plan?', decisions: [] }
