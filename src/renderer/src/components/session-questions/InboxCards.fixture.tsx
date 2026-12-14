@@ -10,6 +10,7 @@ import { SessionNoteCard } from './SessionNoteCard'
 import { SessionQuestionCard } from './SessionQuestionCard'
 import { buildBoardFeedItems, inboxFeedContent } from './all-owner-feed-items'
 import { lookupAt } from './inbox-feed-entries-fixture'
+import { onLocalHost } from './inbox-server-entries-fixture'
 import {
   archivePage,
   archived,
@@ -127,7 +128,7 @@ export const allKindsOlder = defineFixture({
 export const archiveDays = defineFixture({
   width: 360,
   render: () => {
-    const items = buildBoardFeedItems(archivePage, lookupAt('project'))
+    const items = buildBoardFeedItems(onLocalHost(archivePage), lookupAt('project'))
     const content = inboxFeedContent([], items, new Set())
     return (
       <div className="bg-sidebar">
@@ -142,7 +143,7 @@ export const archiveDays = defineFixture({
           canShowOlder={false}
           onShowOlder={noop}
           onBack={noop}
-          onDelete={() => Promise.resolve(false)}
+          onDelete={() => Promise.resolve([])}
           onLevelChange={noop}
           onSourceShownChange={noop}
         />

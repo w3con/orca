@@ -4,7 +4,7 @@ import { sessionCallerOf } from '../../../orchestration/addressing/orchestration
 import { InvalidArgumentError, type RpcContext } from '../../core'
 
 const AGENT_SESSIONS_ONLY =
-  'Questions and notes come only from an agent running in an Orca terminal pane or chat on this computer. Run this command from inside the agent (for example, Claude started in an Orca terminal), not from a plain shell. SSH and WSL terminals are not supported yet.'
+  'Questions and notes come only from an agent running in an Orca terminal pane or chat. Run this command from inside the agent (for example, Claude started in an Orca terminal), not from a plain shell. WSL terminals are not supported yet.'
 
 /** A chat session by its canonical session, a terminal agent by its verified pane. */
 export async function askerOf(

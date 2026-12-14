@@ -1,35 +1,44 @@
-import { useCallback } from 'react'
 import { CheckCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
-import type { FeedItem } from './all-owner-feed-items'
-import { markNotesRead, useOwnerAction } from './session-board-owner-calls'
+import type { BoardFeedItem, FeedItem } from './all-owner-feed-items'
+import {
+  boardHostFailureText,
+  groupByBoardHost,
+  markNotesRead,
+  onEachBoardHost,
+  useOwnerAction
+} from './session-board-owner-calls'
 
-/** Reading every unread note the feed shows: their ids, and the run with its refusal kept to show inline. */
+const settledNothing = (): void => {}
+
+/** Reading every unread note the feed shows, on each host that holds one: their count, and the run with any
+ *  host's refusal kept to show inline (the other hosts' notes are read all the same). */
 export function useInboxMarkAllRead(
   shown: readonly FeedItem[],
-  target: RuntimeClientTarget,
-  onSettled: (entry: SessionBoardEntry) => void
-): { ids: readonly string[]; running: boolean; error: string | null; run: () => void } {
-  const settleAll = useCallback(
-    (notes: readonly SessionBoardEntry[]) => notes.forEach(onSettled),
-    [onSettled]
-  )
-  const { doing, error, run } = useOwnerAction<'readAll', readonly SessionBoardEntry[]>(settleAll)
-  const ids = shown.flatMap((item) =>
-    item.kind === 'board' && item.entry.kind === 'note' && item.entry.state === 'open'
-      ? [item.entry.id]
-      : []
+  onSettled: (hostId: ExecutionHostId, entry: SessionBoardEntry) => void
+): { count: number; running: boolean; error: string | null; run: () => void } {
+  const { doing, error, run } = useOwnerAction<'readAll', void>(settledNothing)
+  const unread = shown.filter(
+    (item): item is BoardFeedItem =>
+      item.kind === 'board' && item.entry.kind === 'note' && item.entry.state === 'open'
   )
   return {
-    ids,
+    count: unread.length,
     running: doing !== null,
     error,
-    // The ids as clicked: a note arriving meanwhile is not read unseen.
-    run: () => run('readAll', () => markNotesRead(target, ids))
+    // The notes as clicked: one arriving meanwhile is not read unseen.
+    run: () =>
+      run('readAll', async () => {
+        const { done, failed } = await onEachBoardHost(groupByBoardHost(unread), markNotesRead)
+        done.forEach(({ host, value }) => value.forEach((note) => onSettled(host.hostId, note)))
+        if (failed.length > 0) {
+          throw new Error(boardHostFailureText(failed))
+        }
+      })
   }
 }
 

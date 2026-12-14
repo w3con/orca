@@ -29,6 +29,8 @@ import {
   noReplies,
   options
 } from './inbox-feed-entries-fixture'
+import { onLocalHost, serverEntries, withServerPlaces } from './inbox-server-entries-fixture'
+import type { HostedBoardEntry } from './use-all-workspaces-board'
 
 const noop = (): void => {}
 
@@ -68,12 +70,14 @@ const confirmSourceDelete = async (frame: HTMLElement): Promise<void> => {
 
 function Inbox({
   entries,
+  remote,
   bots,
   initial,
   truncated,
   page: initialPage
 }: {
   entries: SessionBoardEntry[]
+  remote: HostedBoardEntry[]
   bots: BotItem[]
   initial: InboxSourceFilter
   truncated: boolean
@@ -81,15 +85,15 @@ function Inbox({
 }): React.JSX.Element {
   const [filter, setFilter] = useState(initial)
   const [page, setPage] = useState(initialPage)
-  const lookup = lookupAt(filter.level)
+  const lookup = withServerPlaces(lookupAt(filter.level))
   const items = buildAllFeedItems(
-    buildBoardFeedItems(entries, lookup),
+    buildBoardFeedItems([...onLocalHost(entries), ...remote], lookup),
     bots.length > 0 ? [{ bot: fixtureCos, items: bots }] : [],
     lookup
   )
   const content = inboxFeedContent(
     items,
-    buildBoardFeedItems(archiveEntries, lookup),
+    buildBoardFeedItems(onLocalHost(archiveEntries), lookup),
     hiddenInboxSources(filter),
     inboxStartLabel
   )
@@ -111,7 +115,7 @@ function Inbox({
           canShowOlder
           onShowOlder={noop}
           onBack={() => setPage('feed')}
-          onDelete={() => Promise.resolve(false)}
+          onDelete={() => Promise.resolve([])}
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
         />
@@ -125,7 +129,7 @@ function Inbox({
           onLevelChange={onLevelChange}
           onSourceShownChange={onSourceShownChange}
           onOpenArchive={() => setPage('archive')}
-          onDelete={() => Promise.resolve(false)}
+          onDelete={() => Promise.resolve([])}
         />
       )}
     </div>
@@ -136,19 +140,30 @@ function view(
   entries: SessionBoardEntry[],
   {
     withBot = false,
+    remote = [],
     bots = withBot ? [botItem] : [],
     filter = DEFAULT_INBOX_SOURCE_FILTER,
     truncated = false,
     page = 'feed'
   }: {
     withBot?: boolean
+    remote?: HostedBoardEntry[]
     bots?: BotItem[]
     filter?: InboxSourceFilter
     truncated?: boolean
     page?: 'feed' | 'archive'
   } = {}
 ): React.JSX.Element {
-  return <Inbox entries={entries} bots={bots} initial={filter} truncated={truncated} page={page} />
+  return (
+    <Inbox
+      entries={entries}
+      remote={remote}
+      bots={bots}
+      initial={filter}
+      truncated={truncated}
+      page={page}
+    />
+  )
 }
 
 /** The default Project level: grouped and ungrouped projects, and CoS as one chip for its item and its home session. */
@@ -273,6 +288,13 @@ export const questionsOnly = defineFixture({
       feedEntries.filter((entry) => entry.kind === 'question'),
       { withBot: true }
     )
+})
+
+/** A paired server's entries: its twin of a local workspace carries the server's name, on its card and its
+ *  chip; its own workspace, named like nothing else, doesn't. */
+export const pairedServer = defineFixture({
+  width: 360,
+  render: () => view(feedEntries.slice(0, 2), { remote: serverEntries })
 })
 
 export const nothingWaiting = defineFixture({
