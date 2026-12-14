@@ -23,6 +23,7 @@ import {
 import { useInboxEntries, type HostedInboxEntry, type InboxEntries } from './inbox-entry-store'
 import { useInboxBots, type InboxBots } from './inbox-bot-needs-you'
 import {
+  botSourceKey,
   inboxEntryItemKey,
   buildAllFeedItems,
   buildInboxEntryFeedItems,
@@ -154,6 +155,11 @@ export function useInboxFeed(archiveLimit: number): InboxFeed {
 
 /** What the Inbox's tab counts as waiting: the items its feed shows, hidden sources left out. */
 export function useInboxWaitingCount(): number {
-  const { items, hidden } = useInboxItems(0, false)
-  return shownInboxItems(items, hidden).length
+  const { items, hidden, bots } = useInboxItems(0, false)
+  // A bot whose list is not read yet still counts what its host reports, unless the bot is hidden.
+  const unread = bots.needsYou.reduce(
+    (sum, { bot, unread }) => (hidden.has(botSourceKey(bot)) ? sum : sum + unread),
+    0
+  )
+  return shownInboxItems(items, hidden).length + unread
 }

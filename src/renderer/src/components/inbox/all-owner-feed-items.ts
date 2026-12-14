@@ -114,6 +114,9 @@ const botSource = (bot: InboxSourceBot): FeedSource => ({
   bot
 })
 
+/** A bot's own source key, as its items carry above the Agent level. */
+export const botSourceKey = (bot: InboxSourceBot): string => botSource(bot).key
+
 /** A inbox entry's source at the lookup's level, and its card's source line. */
 export function inboxEntrySource(
   { entry, host }: HostedInboxEntry,
@@ -207,7 +210,7 @@ export function inboxEntryItemKey(hostId: ExecutionHostId, id: string): string {
 /** Merges entry items and bot items into one feed, newest first. */
 export function buildAllFeedItems(
   entryItems: readonly InboxEntryFeedItem[],
-  botEntries: readonly BotNeedsYouEntry[],
+  botEntries: readonly Pick<BotNeedsYouEntry, 'bot' | 'items'>[],
   lookup: InboxBotSourceLookup
 ): FeedItem[] {
   const items: FeedItem[] = [...entryItems]

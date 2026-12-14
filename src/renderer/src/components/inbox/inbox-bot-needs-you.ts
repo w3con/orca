@@ -17,6 +17,8 @@ export type BotNeedsYouEntry = {
   bot: Bot
   /** Its unsnoozed Needs you items; none until its list is read. */
   items: readonly BotItem[]
+  /** Its host's Needs you count while its list is unread (not yet, or failed); 0 once read. */
+  unread: number
 }
 
 export type InboxBots = {
@@ -71,13 +73,17 @@ function sync(): void {
       added.stop = followBotItems(bot, sync)
       held = added
     }
-    return { bot, items: needsYouItems(held, bot) }
+    const items = needsYouItems(held, bot)
+    const unread = held.read === null ? (readBotItemsNeedingOwner(bot) ?? 0) : 0
+    return { bot, items, unread }
   })
   const sameNeedsYou =
     needsYou.length === bots.needsYou.length &&
     needsYou.every(
-      ({ bot, items }, index) =>
-        bot === bots.needsYou[index].bot && items === bots.needsYou[index].items
+      ({ bot, items, unread }, index) =>
+        bot === bots.needsYou[index].bot &&
+        items === bots.needsYou[index].items &&
+        unread === bots.needsYou[index].unread
     )
   const next = {
     all: sameList(all, bots.all) ? bots.all : all,
