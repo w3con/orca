@@ -32,7 +32,11 @@ export function InboxSourceCountSlot({ count }: { count: number }): React.JSX.El
 }
 
 function ChipCount({ count }: { count: number }): React.JSX.Element {
-  return <span className="text-2xs font-normal tabular-nums text-muted-foreground">{count}</span>
+  return (
+    <span className="text-2xs leading-none font-normal tabular-nums text-muted-foreground">
+      {count}
+    </span>
+  )
 }
 
 /** All, then one chip per source with something in it, joined in one strip that scrolls sideways; none while the page is empty. */
