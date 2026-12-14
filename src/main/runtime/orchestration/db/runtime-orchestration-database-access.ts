@@ -109,9 +109,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           isLivePane: (paneKey) => this.hasLiveTerminalForPaneKey(paneKey),
           waitedMailboxes: () => this.messageWaiters.map.keys()
         },
-        filename,
-        this.orchestrationCheckpoints,
-        this.sessionBoardRetention()
+        {
+          filename,
+          sharedCheckpoints: this.orchestrationCheckpoints,
+          boardRetention: this.sessionBoardRetention()
+        }
       )
       this.orchestrationDbMaintenance = maintenance
       try {

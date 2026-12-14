@@ -60,15 +60,25 @@ export class OrchestrationDbMaintenance {
   private prunedAt = Number.NEGATIVE_INFINITY
   // Per session, so each start runs one pass and a long session one a day.
   private boardPrunedAt = Number.NEGATIVE_INFINITY
+  private readonly filename: string | undefined
+  private readonly boardRetention: SessionBoardRetention | undefined
 
   constructor(
     private readonly orchestrationDb: OrchestrationDb,
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
-    private readonly filename?: string,
-    sharedCheckpoints?: OrchestrationCheckpointThread,
-    private readonly boardRetention?: SessionBoardRetention
+    {
+      filename,
+      sharedCheckpoints,
+      boardRetention
+    }: {
+      filename?: string
+      sharedCheckpoints?: OrchestrationCheckpointThread
+      boardRetention?: SessionBoardRetention
+    } = {}
   ) {
+    this.filename = filename
+    this.boardRetention = boardRetention
     if (sharedCheckpoints) {
       this.checkpoints = sharedCheckpoints
       this.ownsCheckpoints = false

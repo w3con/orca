@@ -73,39 +73,25 @@ const LIST = defineMethod({
           context.runtime.bots.list().find((bot) => bot.id === params.botId)
         )
       )
-    if (params.needsYouOnly) {
-      // Unsnoozed needs_you items only: matches the scope botItemNeedsYouCounts counts.
-      const needsYou = await store.list({
-        botId: params.botId,
-        ...chat,
-        statuses: ['needs_you'],
-        activeAtMost: Date.now(),
-        limit: BOT_ITEM_LIMITS.listPageMax
-      })
+    // Unsnoozed needs_you items only, the scope botItemNeedsYouCounts counts; or what a notice named
+    // (an absent one is deleted or out of scope). Either comes with the counts.
+    const listed = params.needsYouOnly
+      ? {
+          statuses: ['needs_you' as const],
+          activeAtMost: Date.now(),
+          limit: BOT_ITEM_LIMITS.listPageMax
+        }
+      : params.uids
+        ? { statuses: BOT_ITEM_STATUSES, uids: params.uids, limit: params.uids.length }
+        : null
+    if (listed) {
+      const found = await store.list({ botId: params.botId, ...chat, ...listed })
       return {
         items: botItemsForClient(
-          await ownerViews(context, params.botId, needsYou.items, params.summary),
+          await ownerViews(context, params.botId, found.items, params.summary),
           context
         ),
-        counts: botItemCountsForClient(needsYou.counts, context),
-        seenEventId: seenEventId()
-      }
-    }
-    if (params.uids) {
-      // What a notice named: those items (an absent one is deleted or out of scope), with the counts.
-      const named = await store.list({
-        botId: params.botId,
-        ...chat,
-        statuses: BOT_ITEM_STATUSES,
-        uids: params.uids,
-        limit: params.uids.length
-      })
-      return {
-        items: botItemsForClient(
-          await ownerViews(context, params.botId, named.items, params.summary),
-          context
-        ),
-        counts: botItemCountsForClient(named.counts, context),
+        counts: botItemCountsForClient(found.counts, context),
         seenEventId: seenEventId()
       }
     }
