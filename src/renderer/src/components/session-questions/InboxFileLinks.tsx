@@ -24,11 +24,13 @@ export function InboxFileLinks({
   const existence = useNativeChatFileLinkExistenceFor(context)
   // No popover to show here, so a click opens the file as the link-click settings allow.
   const onLinkClick = useNativeChatFileLinkClick(context)
+  if (!context) {
+    // No workspace Orca knows: whatever an outer surface provides still applies.
+    return <>{children}</>
+  }
   return (
     <NativeChatFileLinkExistenceContext value={existence}>
-      <NativeChatLinkClickContext value={context ? onLinkClick : undefined}>
-        {children}
-      </NativeChatLinkClickContext>
+      <NativeChatLinkClickContext value={onLinkClick}>{children}</NativeChatLinkClickContext>
     </NativeChatFileLinkExistenceContext>
   )
 }

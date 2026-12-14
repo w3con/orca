@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { inboxDisplayText, needsInboxFormatHint } from './inbox-plain-text'
 
 describe('inboxDisplayText', () => {
-  it('turns a plain multi-line note into a bold lead and bullets', () => {
+  it('turns a plain multi-line note into a lead line and bullets', () => {
     expect(
       inboxDisplayText('Deploy finished\nAll checks passed\n\tLogs are in the run page ')
-    ).toBe('**Deploy finished**\n\n- All checks passed\n- Logs are in the run page')
+    ).toBe('Deploy finished\n\n- All checks passed\n- Logs are in the run page')
   })
 
   it('splits a long English paragraph into a lead sentence and bullets', () => {
@@ -15,7 +15,7 @@ describe('inboxDisplayText', () => {
           'Should I skip the row? 3 more files are waiting behind it… They are smaller.'
       )
     ).toBe(
-      '**The nightly import stopped at row 4120.**\n\n' +
+      'The nightly import stopped at row 4120.\n\n' +
         '- The source file has a broken quote on that line!\n' +
         '- Should I skip the row?\n' +
         '- 3 more files are waiting behind it…\n' +
@@ -30,7 +30,7 @@ describe('inboxDisplayText', () => {
           'Размер вложения больше лимита, т.е. его нужно сжать. Логи, конфиги и т.д. Лежат в архиве.'
       )
     ).toBe(
-      '**Сборка прошла, но отчёт не отправлен, т.к. почтовый сервер отклонил вложение.**\n\n' +
+      'Сборка прошла, но отчёт не отправлен, т.к. почтовый сервер отклонил вложение.\n\n' +
         '- Размер вложения больше лимита, т.е. его нужно сжать.\n' +
         '- Логи, конфиги и т.д. Лежат в архиве.'
     )
@@ -43,7 +43,7 @@ describe('inboxDisplayText', () => {
           'Version 1.4.2 Was the last one under the limit, and nothing else changed between them.'
       )
     ).toBe(
-      '**The bundle grew to 2.8 MB after the update, mostly from fonts, e.g. Inter and its italic cuts.**\n\n' +
+      'The bundle grew to 2.8 MB after the update, mostly from fonts, e.g. Inter and its italic cuts.\n\n' +
         '- Version 1.4.2 Was the last one under the limit, and nothing else changed between them.'
     )
   })
@@ -55,7 +55,7 @@ describe('inboxDisplayText', () => {
           'Open it before Friday, the review starts with the numbers in its first table.'
       )
     ).toBe(
-      '**The report is at /Users/sam/work/v2.8/report.final.md and its copy is ~/backup/report.v2.md.**\n\n' +
+      'The report is at /Users/sam/work/v2.8/report.final.md and its copy is ~/backup/report.v2.md.\n\n' +
         '- Open it before Friday, the review starts with the numbers in its first table.'
     )
   })

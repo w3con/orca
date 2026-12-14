@@ -48,16 +48,18 @@ function sentences(text: string): string[] {
   return found.filter(Boolean)
 }
 
-// A bullet that opens with "2. " would draw as a list of its own.
-const bullet = (line: string): string => `- ${line.replace(/^(\d+)([.)])(\s)/, '$1\\$2$3')}`
+// A line that opens with "2. " would draw as a list of its own.
+const literal = (line: string): string => line.replace(/^(\d+)([.)])(\s)/, '$1\\$2$3')
+const bullet = (line: string): string => `- ${literal(line)}`
 
+// The lead stays regular: every card already shows a bold title above it.
 function leadWithBullets([lead, ...rest]: string[]): string {
-  return [`**${lead}**`, '', ...rest.map(bullet)].join('\n')
+  return [literal(lead), '', ...rest.map(bullet)].join('\n')
 }
 
 /**
- * The text as the Inbox draws it. Plain text of several lines: the first line bold, the rest bullets.
- * One long plain paragraph: its first sentence bold, the rest bullets. Anything else as it is.
+ * The text as the Inbox draws it. Plain text of several lines: the first line a paragraph, the rest
+ * bullets. One long plain paragraph: its first sentence, then the rest as bullets. Anything else as it is.
  */
 export function inboxDisplayText(text: string): string {
   if (hasMarkdownStructure(text)) {

@@ -1,4 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { NativeChatFileLinkExistenceContext } from '../native-chat/links/actions/native-chat-file-link-existence'
+import { NativeChatLinkClickContext } from '../native-chat/links/actions/native-chat-link-click-context'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
 import { InboxDayList } from './InboxDayList'
@@ -20,6 +22,29 @@ import {
 } from './inbox-cards-fixture'
 
 const noop = (): void => {}
+
+// No host in a fixture: the cards' own paths count as existing files, and a click goes nowhere.
+const FIXTURE_FILES = new Set([
+  '~/reports/weekly/2026-w50.md',
+  '/Users/sam/work/infra/logs/renew-2026.12.log'
+])
+const fixtureFiles = {
+  check: (link: { pathText: string }) => FIXTURE_FILES.has(link.pathText),
+  peek: () => false
+}
+const linkExistence = {
+  watch: () => ({ subscribe: () => () => {}, getSnapshot: () => fixtureFiles }),
+  recheck: noop
+}
+const preventLinkDefault = (event: { preventDefault: () => void }): void => event.preventDefault()
+
+function FileLinks({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return (
+    <NativeChatFileLinkExistenceContext value={linkExistence}>
+      <NativeChatLinkClickContext value={preventLinkDefault}>{children}</NativeChatLinkClickContext>
+    </NativeChatFileLinkExistenceContext>
+  )
+}
 const LOCAL = { kind: 'local' } as const
 
 type Card =
@@ -78,9 +103,11 @@ function renderCard(card: Card): React.JSX.Element {
 export const allKinds = defineFixture({
   width: 360,
   render: () => (
-    <div className="bg-sidebar px-2 py-3">
-      <InboxDayList items={cards} at={(card) => card.at} render={renderCard} />
-    </div>
+    <FileLinks>
+      <div className="bg-sidebar px-2 py-3">
+        <InboxDayList items={cards} at={(card) => card.at} render={renderCard} />
+      </div>
+    </FileLinks>
   )
 })
 
@@ -88,9 +115,11 @@ export const allKinds = defineFixture({
 export const allKindsOlder = defineFixture({
   width: 360,
   render: () => (
-    <div className="bg-sidebar px-2 py-3">
-      <InboxDayList items={cards.slice(2)} at={(card) => card.at} render={renderCard} />
-    </div>
+    <FileLinks>
+      <div className="bg-sidebar px-2 py-3">
+        <InboxDayList items={cards.slice(2)} at={(card) => card.at} render={renderCard} />
+      </div>
+    </FileLinks>
   )
 })
 
