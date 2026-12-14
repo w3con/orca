@@ -119,12 +119,10 @@ export function InboxArchiveView({
           </p>
         )}
         {truncated ? (
-          <div className="flex items-center gap-2 px-2">
-            <p className="text-xs text-muted-foreground">
-              {t('sessionQuestions.archiveTruncated', 'Older entries are not shown.')}
-            </p>
+          <div className="flex items-center gap-2 px-2 text-[11px] text-muted-foreground">
+            <p>{t('sessionQuestions.archiveTruncated', 'Older entries are not shown.')}</p>
             {canShowOlder ? (
-              <Button variant="link-muted" size="inline" onClick={onShowOlder}>
+              <Button variant="link-muted" size="inlineInherit" onClick={onShowOlder}>
                 {t('sessionQuestions.archiveShowOlder', 'Show older')}
               </Button>
             ) : null}
