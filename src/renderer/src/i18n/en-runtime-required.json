@@ -3641,6 +3641,18 @@
       "label": "{{distro}} on {{machine}}"
     }
   },
+  "inbox": {
+    "filter": {
+      "deleteAllFrom_one": "Delete {{count}} from {{source}}",
+      "deleteAllFrom_other": "Delete all {{count}} from {{source}}",
+      "deleteAll_one": "Delete {{count}}",
+      "deleteAll_other": "Delete all {{count}}",
+      "deleteConfirm_one": "Delete {{count}} · {{source}}?",
+      "deleteConfirm_other": "Delete {{count}} · {{source}}?"
+    },
+    "markAllRead_one": "Mark {{count}} note read",
+    "markAllRead_other": "Mark {{count}} notes read"
+  },
   "jira": {
     "workspace": {
       "linkedCount_one": "{{count}} workspace linked to {{key}}",
@@ -3783,18 +3795,6 @@
       "unreadable_one": "{{count}} session could not be read and will be retried.",
       "unreadable_other": "{{count}} sessions could not be read and will be retried."
     }
-  },
-  "sessionQuestions": {
-    "filter": {
-      "deleteAllFrom_one": "Delete {{count}} from {{source}}",
-      "deleteAllFrom_other": "Delete all {{count}} from {{source}}",
-      "deleteAll_one": "Delete {{count}}",
-      "deleteAll_other": "Delete all {{count}}",
-      "deleteConfirm_one": "Delete {{count}} · {{source}}?",
-      "deleteConfirm_other": "Delete {{count}} · {{source}}?"
-    },
-    "markAllRead_one": "Mark {{count}} note read",
-    "markAllRead_other": "Mark {{count}} notes read"
   },
   "sessionSearch": {
     "panel": {

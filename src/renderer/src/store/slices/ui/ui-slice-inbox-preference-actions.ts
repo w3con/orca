@@ -2,7 +2,7 @@ import type { UISlice, UISliceSet } from './ui-slice-contract'
 import {
   DEFAULT_INBOX_SOURCE_FILTER,
   normalizeInboxSourceFilter
-} from '../../../../../shared/session-board/inbox-source-filter'
+} from '../../../../../shared/owner-inbox/inbox-source-filter'
 
 /** The right sidebar Inbox's source level and hidden sources, persisted desktop-wide. */
 export function createInboxPreferenceActions(set: UISliceSet): Partial<UISlice> {

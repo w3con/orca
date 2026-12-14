@@ -2,7 +2,7 @@ import { emitAutomationsChangedWindowEvent } from '@/components/automations/even
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
-import { emitSessionBoardChangedWindowEvent } from '@/lib/session-board-changed-window-event'
+import { emitOwnerInboxChangedWindowEvent } from '@/lib/owner-inbox-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -30,12 +30,12 @@ export function emitRuntimeClientWindowEvent(
     emitPeerMailReturnedWindowEvent(toRuntimeExecutionHostId(environmentId))
     return true
   }
-  if (event.type === 'sessionBoardChanged') {
-    // A paired web window's own board is its server's, read as this window's local host.
+  if (event.type === 'ownerInboxChanged') {
+    // A paired web window's own inbox is its server's, read as this window's local host.
     const hostId = isPairedWebClientWindow()
       ? LOCAL_EXECUTION_HOST_ID
       : toRuntimeExecutionHostId(environmentId)
-    emitSessionBoardChangedWindowEvent(hostId, { worktreeId: event.worktreeId })
+    emitOwnerInboxChangedWindowEvent(hostId, { worktreeId: event.worktreeId })
     return true
   }
   if (event.type === 'mcpServersChanged') {

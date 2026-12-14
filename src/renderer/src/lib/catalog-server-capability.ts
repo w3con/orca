@@ -1,5 +1,5 @@
 // Each catalogued paired server, whether it can be reached now and whether it serves a capability: what every
-// host listing (bots, the Inbox's boards) is built from.
+// host listing (bots, the Inbox's hosts) is built from.
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import {

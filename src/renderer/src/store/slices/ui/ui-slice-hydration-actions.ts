@@ -1,4 +1,4 @@
-import { normalizeInboxSourceFilter } from '../../../../../shared/session-board/inbox-source-filter'
+import { normalizeInboxSourceFilter } from '../../../../../shared/owner-inbox/inbox-source-filter'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import type { AppState } from '../../types'
