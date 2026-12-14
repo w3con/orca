@@ -24,14 +24,20 @@ function updateScrollFade(row: HTMLElement): void {
   row.toggleAttribute('data-fade-end', row.scrollLeft + row.clientWidth + 1 < row.scrollWidth)
 }
 
-/** A chip's count, in a slot as wide as a row's trash so counts line up with the menu's. */
+/** A filter menu row's count, in a slot as wide as a row's trash so counts line up. */
 export function InboxSourceCountSlot({ count }: { count: number }): React.JSX.Element {
   return (
-    <span className="min-w-6 text-center text-xs tabular-nums text-muted-foreground">{count}</span>
+    <span className="min-w-6 text-center text-[11px] tabular-nums text-muted-foreground">
+      {count}
+    </span>
   )
 }
 
-/** All, then one chip per source with something in it, in one row that scrolls sideways; none while the page is empty. */
+function ChipCount({ count }: { count: number }): React.JSX.Element {
+  return <span className="text-[11px] font-normal tabular-nums text-muted-foreground">{count}</span>
+}
+
+/** All, then one chip per source with something in it, joined in one strip that scrolls sideways; none while the page is empty. */
 export function InboxSourceChips({
   chips,
   total,
@@ -76,12 +82,12 @@ export function InboxSourceChips({
         >
           <ToggleGroupItem value={ALL}>
             {t('sessionQuestions.allSources', 'All')}
-            <InboxSourceCountSlot count={total} />
+            <ChipCount count={total} />
           </ToggleGroupItem>
           {chips.map(({ source, count }) => (
             <ToggleGroupItem key={source.key} value={source.key} className="max-w-56">
               <InboxSourceFace source={source} />
-              <InboxSourceCountSlot count={count} />
+              <ChipCount count={count} />
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

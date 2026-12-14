@@ -52,13 +52,13 @@ export function InboxMarkAllReadButton({
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           aria-label={label}
-          className="shrink-0"
+          className="size-6 shrink-0"
           disabled={disabled}
           onClick={onMark}
         >
-          <CheckCheck />
+          <CheckCheck className="size-3" />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>

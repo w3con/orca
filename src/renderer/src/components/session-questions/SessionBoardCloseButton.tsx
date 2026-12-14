@@ -18,14 +18,14 @@ export function SessionBoardCloseButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          variant="ghost-muted"
+          variant="ghost"
           size="icon-xs"
           className="-my-0.5 -mr-1.5 shrink-0"
           aria-label={label}
           disabled={disabled}
           onClick={onClose}
         >
-          <Icon />
+          <Icon className="size-3.5" />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" align="end">

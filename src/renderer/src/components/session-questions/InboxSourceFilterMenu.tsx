@@ -145,12 +145,17 @@ export function InboxSourceFilterMenu({
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={label} className="relative shrink-0">
-              <InboxFilterIcon />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={label}
+              className="relative size-6 shrink-0"
+            >
+              <InboxFilterIcon className="size-3" />
               {hiding ? (
                 <span
                   aria-hidden
-                  className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground"
+                  className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-foreground"
                 />
               ) : null}
             </Button>
