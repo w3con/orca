@@ -168,8 +168,14 @@ describe('owner inbox methods', () => {
           [unreadElsewhere.id, 'read']
         ].toSorted()
       )
-      expect(db.getOwnerInboxEntry(unread.id)).toMatchObject({ state: 'read' })
-      expect(db.getOwnerInboxEntry(unreadElsewhere.id)).toMatchObject({ state: 'read' })
+      expect(db.getOwnerInboxEntry(unread.id)).toMatchObject({
+        state: 'read',
+        closedAt: expect.any(Number)
+      })
+      expect(db.getOwnerInboxEntry(unreadElsewhere.id)).toMatchObject({
+        state: 'read',
+        closedAt: expect.any(Number)
+      })
       expect(db.getOwnerInboxEntry(notNamed.id)).toMatchObject({ state: 'open' })
       expect(db.getOwnerInboxEntry(read.id)).toEqual(readBefore)
       expect(db.getOwnerInboxEntry(takenBack.id)).toMatchObject({ state: 'removed' })
@@ -229,7 +235,11 @@ describe('owner inbox methods', () => {
       await call('inbox.owner.dismiss', { id: question.id }, owner)
 
       const dismissed = db.getOwnerInboxEntry(question.id)!
-      expect(dismissed).toMatchObject({ state: 'removed', closedBy: 'owner' })
+      expect(dismissed).toMatchObject({
+        state: 'removed',
+        closedBy: 'owner',
+        closedAt: expect.any(Number)
+      })
       expect(isDismissedQuestion(dismissed)).toBe(true)
       await expect(
         Promise.resolve().then(() => call('inbox.owner.dismiss', { id: note.id }, owner))
