@@ -3,6 +3,10 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { createWorkspaceFileLinkContextSelector } from '../native-chat/links/actions/native-chat-file-link-context'
 import { NativeChatFileLinkExistenceContext } from '../native-chat/links/actions/native-chat-file-link-existence'
 import { NativeChatLinkClickContext } from '../native-chat/links/actions/native-chat-link-click-context'
@@ -11,15 +15,18 @@ import { useNativeChatFileLinkExistenceFor } from '../native-chat/links/actions/
 
 export function InboxFileLinks({
   workspaceId,
+  hostId = LOCAL_EXECUTION_HOST_ID,
   children
 }: {
   /** The workspace the card came from; paths stay plain without one. */
   workspaceId: string | null
+  /** The computer that workspace is on: a paired server's same-id workspace is another one. */
+  hostId?: ExecutionHostId
   children: React.ReactNode
 }): React.JSX.Element {
   // An empty id resolves no context.
   const id = workspaceId ?? ''
-  const select = useMemo(() => createWorkspaceFileLinkContextSelector(id), [id])
+  const select = useMemo(() => createWorkspaceFileLinkContextSelector(id, hostId), [id, hostId])
   const context = useAppStore(useShallow(select))
   const existence = useNativeChatFileLinkExistenceFor(context)
   // No popover to show here, so a click opens the file as the link-click settings allow.

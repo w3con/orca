@@ -110,7 +110,7 @@ function ToggleGroupItem({
         selectedVariant === 'underline' && RAIL_UNDERLINE_ITEM_CLASS,
         // Filter chip: Session History's scope segment at natural width, a hairline between neighbours but not beside the selected one.
         selectedVariant === 'filter-pill' &&
-          'h-7 min-h-7 min-w-0 shrink-0 gap-1.5 border border-transparent bg-transparent px-2.5 text-[11px] font-medium leading-none whitespace-nowrap text-foreground shadow-none [:not([data-state=on])+&:not([data-state=on])]:border-l-sidebar-border focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[state=on]:border-foreground/20 data-[state=on]:bg-foreground/10 data-[state=on]:text-foreground data-[state=on]:shadow-xs data-[state=on]:hover:bg-foreground/15 data-[state=on]:hover:text-foreground',
+          'h-7 min-h-7 min-w-0 shrink-0 gap-1.5 border border-transparent bg-transparent px-2.5 text-2xs font-medium leading-none whitespace-nowrap text-foreground shadow-none [:not([data-state=on])+&:not([data-state=on])]:border-l-sidebar-border focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[state=on]:border-foreground/20 data-[state=on]:bg-foreground/10 data-[state=on]:text-foreground data-[state=on]:shadow-xs data-[state=on]:hover:bg-foreground/15 data-[state=on]:hover:text-foreground',
         className
       )}
       {...props}

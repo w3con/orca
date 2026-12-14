@@ -1,10 +1,6 @@
 import type { AppState } from '@/store/types'
 import { getIntlLocale } from '@/i18n/i18n'
 import type { Bot } from '../../../../shared/bot-types'
-import {
-  hiddenInboxSources,
-  type InboxSourceFilter
-} from '../../../../shared/session-board/inbox-source-filter'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
@@ -14,9 +10,13 @@ import { isStructuredTab } from '../../../../shared/agent-session/view/structure
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
+import type { Translate } from '@/i18n/use-translate'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import {
   boardEntrySessionId,
   workspaceSourceKey,
@@ -108,10 +108,10 @@ export function selectInboxPlace(
  */
 export function selectInboxSourceKeyLabel(
   state: AppState,
-  bots: readonly Pick<Bot, 'id' | 'name'>[],
+  bots: readonly Pick<Bot, 'id' | 'name' | 'hostId'>[],
   key: string
 ): string | null {
-  // A paired server's place keys carry its host after a NUL.
+  // A paired server's place and bot keys carry its host after a NUL.
   const [plain, hostId] = key.split('\0')
   const split = plain.indexOf(':')
   const kind = plain.slice(0, split)
@@ -132,43 +132,79 @@ export function selectInboxSourceKeyLabel(
         selectInboxPlace(state, id, normalizeExecutionHostId(hostId) ?? undefined)?.workspace
           .label ?? null
       )
-    case 'bot':
-      return bots.find((bot) => bot.id === id)?.name ?? null
+    case 'bot': {
+      const host = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
+      return bots.find((bot) => bot.id === id && bot.hostId === host)?.name ?? null
+    }
     default:
       return null
   }
 }
 
-/** Whether a source hidden at the filter's level could hold anything: one Orca no longer knows can't. */
-export function selectInboxHidesKnownSource(
+/** Words for a hidden source Orca can no longer name. */
+export type InboxAbsentSourceWords = { noWorkspace: string; session: string; unknown: string }
+
+/** A hidden source the feed holds nothing of, named as the feed names it, a paired server's with that server's name. */
+export function selectInboxAbsentSourceLabel(
   state: AppState,
-  bots: readonly Pick<Bot, 'id' | 'name'>[],
-  filter: InboxSourceFilter
-): boolean {
-  return [...hiddenInboxSources(filter)].some(
-    (key) => key.startsWith('session:') || selectInboxSourceKeyLabel(state, bots, key) !== null
-  )
+  bots: readonly Pick<Bot, 'id' | 'name' | 'hostId'>[],
+  key: string,
+  words: InboxAbsentSourceWords,
+  t?: Translate
+): string {
+  const [plain, rawHost] = key.split('\0')
+  const kind = plain.slice(0, plain.indexOf(':'))
+  const label =
+    selectInboxSourceKeyLabel(state, bots, key) ??
+    (plain === 'none'
+      ? words.noWorkspace
+      : kind === 'workspace'
+        ? (getWorktreePathBasenameFromId(plain.slice(kind.length + 1)) ?? words.noWorkspace)
+        : kind === 'session'
+          ? words.session
+          : words.unknown)
+  const hostId = normalizeExecutionHostId(rawHost)
+  return hostId && hostId !== LOCAL_EXECUTION_HOST_ID
+    ? `${label} · ${selectExecutionHostDisplayLabel(state, hostId, { t })}`
+    : label
 }
 
-/** The title of the tab that holds the session, or null once that tab is closed. */
-function sessionTabTitle(tabs: readonly Tab[], session: SessionRef): string | null {
+/** The title of the tab that holds the session, or null once that tab is closed. A tab another host owns is
+ *  never it. */
+function sessionTabTitle(
+  tabs: readonly Tab[],
+  session: SessionRef,
+  hostId: ExecutionHostId
+): string | null {
   const chatId = boardEntrySessionId(session)
   const terminalTabId = session.paneKey ? parsePaneKey(session.paneKey)?.tabId : null
-  const tab = tabs.find((candidate) =>
-    isStructuredTab(candidate)
-      ? candidate.entityId === chatId
-      : candidate.contentType === 'terminal' && candidate.entityId === terminalTabId
+  const remote = hostId !== LOCAL_EXECUTION_HOST_ID
+  const tab = tabs.find(
+    (candidate) =>
+      (!remote || !candidate.executionHostId || candidate.executionHostId === hostId) &&
+      (isStructuredTab(candidate)
+        ? candidate.entityId === chatId
+        : candidate.contentType === 'terminal' && candidate.entityId === terminalTabId)
   )
   return tab ? (tab.customLabel ?? tab.label) : null
 }
 
-/** Names the session an entry came from by its tab in its workspace, as the tab bar shows it. */
+/** Names the session an entry came from by its tab in its workspace on `hostId`, as the tab bar shows it. */
 export function selectInboxSessionName(
   state: AppState,
-  entry: Pick<SessionBoardEntry, 'worktreeId' | 'paneKey' | 'orcaSessionId'>
+  entry: Pick<SessionBoardEntry, 'worktreeId' | 'paneKey' | 'orcaSessionId'>,
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): string | null {
-  const tabs = entry.worktreeId ? state.unifiedTabsByWorktree[entry.worktreeId] : undefined
-  return tabs ? sessionTabTitle(tabs, entry) : null
+  const { worktreeId } = entry
+  // A server's workspace this window doesn't hold has no tab here, whatever a local one of that id shows.
+  if (
+    !worktreeId ||
+    (hostId !== LOCAL_EXECUTION_HOST_ID && !findWorktreeById(state, worktreeId, hostId))
+  ) {
+    return null
+  }
+  const tabs = state.unifiedTabsByWorktree[worktreeId]
+  return tabs ? sessionTabTitle(tabs, entry, hostId) : null
 }
 
 const startFormats = new Map<string, Intl.DateTimeFormat>()

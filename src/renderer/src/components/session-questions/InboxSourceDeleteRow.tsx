@@ -31,7 +31,7 @@ export function InboxSourceTrashSlot({
   })
   return (
     <span className="relative grid min-w-6 place-items-center">
-      <span className="text-[11px] tabular-nums text-muted-foreground group-hover/row:opacity-0 group-focus/row:opacity-0">
+      <span className="text-2xs tabular-nums text-muted-foreground group-hover/row:opacity-0 group-focus/row:opacity-0">
         {count > 0 ? count : null}
       </span>
       <Tooltip>

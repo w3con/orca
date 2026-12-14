@@ -6,7 +6,7 @@ import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/v
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
-  isSharedBotHost,
+  listedSharedBotHostEnvironmentIds,
   useSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -45,21 +45,24 @@ export const LOCAL_BOARD_HOST: SessionBoardHost = {
 
 /**
  * This app's runtime first, then each catalogued server that is connected and advertises the board; one that
- * isn't is skipped without a word. In a paired web window this app's runtime is the server, so it alone.
+ * isn't is skipped without a word. In a paired web window this app's runtime is the server, so it alone; and
+ * this computer alone until main has listed the shared agents' hosts.
  */
 export function computeSessionBoardHosts(
   input: SessionBoardHostsInput,
   { webClient }: { webClient: boolean }
 ): SessionBoardHost[] {
   const hosts = [LOCAL_BOARD_HOST]
-  if (webClient) {
+  // Until main has said which hosts are shared agents' (or if it could not), any server may be a teammate's.
+  const shared = webClient ? null : listedSharedBotHostEnvironmentIds()
+  if (!shared) {
     return hosts
   }
   for (const environment of input.runtimeEnvironments) {
     const hostId = toRuntimeExecutionHostId(environment.id)
     // A shared agent's host answers as a teammate's device: never the owner's own board. (A teammate's
     // viewed workspace is in no catalog, so never here.)
-    if (isSharedBotHost(hostId)) {
+    if (shared.includes(environment.id)) {
       continue
     }
     const entry = input.runtimeStatusByEnvironmentId.get(environment.id)
@@ -76,6 +79,13 @@ export function computeSessionBoardHosts(
     })
   }
   return hosts
+}
+
+/** The host a board target reaches: a paired server by its environment, else this computer. */
+export function boardTargetHostId(target: RuntimeClientTarget): ExecutionHostId {
+  return target.kind === 'environment'
+    ? toRuntimeExecutionHostId(target.environmentId)
+    : LOCAL_EXECUTION_HOST_ID
 }
 
 const NO_ENVIRONMENTS: SessionBoardHostsInput['runtimeEnvironments'] = []

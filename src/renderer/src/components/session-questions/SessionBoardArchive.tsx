@@ -107,6 +107,7 @@ export function InboxArchiveView({
               <SessionBoardArchiveCard
                 key={item.key}
                 entry={item.entry}
+                hostId={item.host.hostId}
                 session={item.label}
                 deleting={deleting.has(item.key)}
                 onDelete={() => remove([item.key])}
@@ -119,7 +120,7 @@ export function InboxArchiveView({
           </p>
         )}
         {truncated ? (
-          <div className="flex items-center gap-2 px-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-2 px-2 text-2xs text-muted-foreground">
             <p>{t('sessionQuestions.archiveTruncated', 'Older entries are not shown.')}</p>
             {canShowOlder ? (
               <Button variant="link-muted" size="inlineInherit" onClick={onShowOlder}>

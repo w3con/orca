@@ -224,7 +224,7 @@ function DropdownMenuRadioItem({
       data-slot="dropdown-menu-radio-item"
       className={cn(
         menuIndicatorItemVariants({ density: rowDensity }),
-        fillChecked && 'data-[state=checked]:bg-black/5 dark:data-[state=checked]:bg-white/8',
+        fillChecked && 'data-[state=checked]:bg-accent',
         className
       )}
       {...props}

@@ -27,14 +27,12 @@ function updateScrollFade(row: HTMLElement): void {
 /** A filter menu row's count, in a slot as wide as a row's trash so counts line up. */
 export function InboxSourceCountSlot({ count }: { count: number }): React.JSX.Element {
   return (
-    <span className="min-w-6 text-center text-[11px] tabular-nums text-muted-foreground">
-      {count}
-    </span>
+    <span className="min-w-6 text-center text-2xs tabular-nums text-muted-foreground">{count}</span>
   )
 }
 
 function ChipCount({ count }: { count: number }): React.JSX.Element {
-  return <span className="text-[11px] font-normal tabular-nums text-muted-foreground">{count}</span>
+  return <span className="text-2xs font-normal tabular-nums text-muted-foreground">{count}</span>
 }
 
 /** All, then one chip per source with something in it, joined in one strip that scrolls sideways; none while the page is empty. */

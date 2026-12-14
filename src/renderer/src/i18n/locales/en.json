@@ -25028,7 +25028,7 @@
     "settings": {
       "orchestration": {
         "inboxArchiveRetentionTitle": "Delete Inbox archive after",
-        "inboxArchiveRetentionDescription": "Answered questions and read notes leave the Inbox's archive after this long. Agents and their chats are not affected.",
+        "inboxArchiveRetentionDescription": "Answered questions and read notes leave this computer's Inbox archive after this long. Each server keeps its own (90 days by default). Agents and their chats are not affected.",
         "inboxArchiveRetentionKeywordInbox": "inbox",
         "inboxArchiveRetentionKeywordArchive": "archive",
         "inboxArchiveRetentionKeywordQuestions": "questions",
@@ -34055,6 +34055,8 @@
     "day": {
       "today": "Today",
       "yesterday": "Yesterday"
-    }
+    },
+    "absentSession": "Agent session",
+    "absentSource": "No longer in Orca"
   }
 }

@@ -82,6 +82,7 @@ function renderCard(card: Card): React.JSX.Element {
     return (
       <SessionBoardArchiveCard
         entry={card.entry}
+        hostId="local"
         session="Platform / App"
         deleting={false}
         onDelete={noop}

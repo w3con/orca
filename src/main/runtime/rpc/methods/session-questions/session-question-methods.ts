@@ -33,6 +33,8 @@ import { sessionBoardChatsOf } from './session-board-chats'
 
 const OWNER_ONLY = 'Only your owner answers questions and reads notes, in Orca.'
 const ANY_WORKSPACE = { worktreeId: null, paneKey: null, orcaSessionId: null }
+const EMPTY_LIST = { feed: [], archive: [], archiveTruncated: false, chatRoots: {}, chats: {} }
+const EMPTY_COUNT = { openQuestions: 0, unreadNotes: 0 }
 
 function changed(context: RpcContext, entry: SessionBoardEntry): SessionBoardEntry {
   context.runtime.notifySessionBoardChanged({
@@ -215,9 +217,13 @@ export const SESSION_QUESTION_METHODS = [
     params: BoardOwnerList,
     handler: (params, context) => {
       ownerOnly(context, OWNER_ONLY)
-      const list = context.runtime
-        .getOrchestrationDb()
-        .listSessionBoardForOwner(params, params.archiveLimit ?? SESSION_BOARD_ARCHIVE_LIMIT)
+      const archiveLimit = params.archiveLimit ?? SESSION_BOARD_ARCHIVE_LIMIT
+      // A read opens no database: a host no agent ever wrote to starts no orchestration services for a badge.
+      const db = context.runtime.getExistingOrchestrationDb()
+      if (!db) {
+        return { ...EMPTY_LIST, archiveLimit }
+      }
+      const list = db.listSessionBoardForOwner(params, archiveLimit)
       return { ...list, ...sessionBoardChatsOf(context, [...list.feed, ...list.archive]) }
     }
   }),
@@ -256,9 +262,11 @@ export const SESSION_QUESTION_METHODS = [
     params: BoardOwnerCount,
     handler: (params, context) => {
       ownerOnly(context, OWNER_ONLY)
-      return context.runtime
-        .getOrchestrationDb()
-        .countSessionBoardOpenEntries(params.worktreeId ?? undefined)
+      return (
+        context.runtime
+          .getExistingOrchestrationDb()
+          ?.countSessionBoardOpenEntries(params.worktreeId ?? undefined) ?? EMPTY_COUNT
+      )
     }
   })
 ]
