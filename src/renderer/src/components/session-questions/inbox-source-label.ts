@@ -158,7 +158,10 @@ export function selectInboxSourceKeyLabel(
       )
     case 'bot':
       return bots.find((bot) => bot.id === ref.id && bot.hostId === ref.hostId)?.name ?? null
-    default:
+    // A session's label is unknown here; a workspace-less source, or a key no Inbox writes, has none.
+    case 'session':
+    case 'none':
+    case undefined:
       return null
   }
 }
