@@ -14,6 +14,7 @@ import {
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { botHostTarget } from '@/lib/bot-hosts'
+import { recomputeOn } from '@/lib/recompute-on'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -111,16 +112,18 @@ export function useSessionBoardHosts(): readonly SessionBoardHost[] {
   const overrides = useAppStore((state) => state.settings?.hostSettingOverrides)
   const statuses = useRuntimeStatusByEnvironmentId()
   // Subscribed so a share arriving or ending, or main's first answer (even "no sharing"), re-checks every server.
-  useSharedBotHosts()
-  useSyncExternalStore(subscribeSharedBotHosts, sharedBotHostsHydrated)
-  return keepHosts(
-    computeSessionBoardHosts(
-      {
-        runtimeEnvironments: environments,
-        runtimeStatusByEnvironmentId: statuses,
-        labelOverrides: getHostDisplayLabelOverrides({ hostSettingOverrides: overrides })
-      },
-      { webClient: isPairedWebClientWindow() }
+  const shared = useSharedBotHosts()
+  const listed = useSyncExternalStore(subscribeSharedBotHosts, sharedBotHostsHydrated)
+  return recomputeOn([shared, listed], () =>
+    keepHosts(
+      computeSessionBoardHosts(
+        {
+          runtimeEnvironments: environments,
+          runtimeStatusByEnvironmentId: statuses,
+          labelOverrides: getHostDisplayLabelOverrides({ hostSettingOverrides: overrides })
+        },
+        { webClient: isPairedWebClientWindow() }
+      )
     )
   )
 }
