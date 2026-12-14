@@ -6,7 +6,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import {
   QUESTION_MAIL_SENDER,
-  type SessionBoardEntry
+  type QuestionEntry
 } from '../../../../../shared/session-board/session-board-entry'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -15,6 +15,7 @@ import {
   structuredSessionMailReach
 } from '../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
+import { runLifecycleWriteTransaction } from '../../../orchestration/db/lifecycle-write-transaction-runner'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 
 const NO_EFFECTS = { effectsApplied: false } as const
@@ -34,7 +35,7 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
 }
 
 /** The mailbox that reaches the asker now: the terminal in its pane today, else its chat. */
-function recipientOf(runtime: OrcaRuntimeService, entry: SessionBoardEntry): string {
+function recipientOf(runtime: OrcaRuntimeService, entry: QuestionEntry): string {
   const handle = entry.paneKey ? runtime.getTerminalHandleForPaneKey(entry.paneKey) : null
   if (handle) {
     return handle
@@ -50,46 +51,38 @@ function recipientOf(runtime: OrcaRuntimeService, entry: SessionBoardEntry): str
   )
 }
 
-function answerBody(entry: SessionBoardEntry, text: string): string {
+function answerBody(entry: QuestionEntry, text: string): string {
   return `${text}\n\nOnce you have recorded this answer, run \`orca question remove ${entry.id}\`.`
 }
 
 /** Records the answer and its mail together; false when the same answer was already recorded. */
 export function answerQuestionAndMailAsker(
   runtime: OrcaRuntimeService,
-  existing: SessionBoardEntry,
+  existing: QuestionEntry,
   text: string
-): { entry: SessionBoardEntry; first: boolean } {
+): { entry: QuestionEntry; first: boolean } {
   const db = runtime.getOrchestrationDb()
-  if (existing.state === 'open') {
-    // Before the claim: an asker that cannot hear leaves the question open.
-    const to = recipientOf(runtime, existing)
-    db.db.exec('SAVEPOINT answer_question')
-    let answered: ReturnType<typeof db.answerSessionBoardQuestion>
-    try {
-      answered = db.answerSessionBoardQuestion(existing.id, text)
-      if (answered.first) {
-        db.insertMessage({
-          id: questionAnswerMailId(existing.id),
-          from: QUESTION_MAIL_SENDER,
-          to,
-          type: 'status',
-          subject: `Answer: ${existing.title}`,
-          body: answerBody(existing, text),
-          payload: JSON.stringify({ questionId: existing.id }),
-          orcaAuthored: 'question-answer'
-        })
-      }
-      db.db.exec('RELEASE answer_question')
-    } catch (error) {
-      db.db.exec('ROLLBACK TO answer_question')
-      db.db.exec('RELEASE answer_question')
-      throw error
+  // Before the claim: an asker that cannot hear leaves the question open. A settled question needs no
+  // recipient: the store says whether the same answer is a retry or a conflict.
+  const to = existing.state === 'open' ? recipientOf(runtime, existing) : null
+  const answered = runLifecycleWriteTransaction(db.db, 'answer_question', () => {
+    const result = db.answerSessionBoardQuestion(existing.id, text)
+    if (result.first && to) {
+      db.insertMessage({
+        id: questionAnswerMailId(existing.id),
+        from: QUESTION_MAIL_SENDER,
+        to,
+        type: 'status',
+        subject: `Answer: ${existing.title}`,
+        body: answerBody(existing, text),
+        payload: JSON.stringify({ questionId: existing.id }),
+        orcaAuthored: 'question-answer'
+      })
     }
-    if (answered.first) {
-      runtime.notifyMessageArrived(to, 'status')
-    }
-    return answered
+    return result
+  })
+  if (answered.first && to) {
+    runtime.notifyMessageArrived(to, 'status')
   }
-  return db.answerSessionBoardQuestion(existing.id, text)
+  return answered
 }

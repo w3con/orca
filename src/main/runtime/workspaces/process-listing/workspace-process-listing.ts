@@ -23,6 +23,7 @@ import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { worktreePsView } from './worktree-ps-viewer'
+import { ANY_WORKSPACE_CHANGE } from '../../../../shared/session-board/session-board-entry'
 
 export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
@@ -294,7 +295,11 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         // Gives installed bots' older background chats their rows once the chat host is up.
         backfillBotBackgroundChats: () =>
           backfillInstalledBotBackgroundChats(() => this.wiredBots()),
-        redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
+        onStructuredHostInstalled: () => {
+          this.redriveRestoredStructuredMail()
+          // The Inbox names chats from the host's records, so its readers read again.
+          this.notifySessionBoardChanged(ANY_WORKSPACE_CHANGE)
+        }
       },
       request
     )

@@ -7,18 +7,13 @@ import type {
 } from '../../../../../shared/session-board/session-board-entry'
 import { createCanonicalOrcaSessionResolver } from '../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import type { RpcContext } from '../../core'
 
-const ANY_WORKSPACE = { worktreeId: null, paneKey: null, orcaSessionId: null }
-
-// One chat-host start per runtime for chat roots; a failed start is retried on the next read.
-const hostStartsForRoots = new WeakMap<object, Promise<void>>()
-
-/** Read again once the chat host is up; nothing is known of chats until then. */
-export function sessionBoardChatsOf(
-  context: RpcContext,
-  entries: readonly SessionBoardEntry[]
-): { chatRoots: Record<string, string>; chats: Record<string, SessionBoardChat> } {
+/** Read only while the chat host runs; nothing is known of chats until then, and its start has every
+ *  Inbox read again. */
+export function sessionBoardChatsOf(entries: readonly SessionBoardEntry[]): {
+  chatRoots: Record<string, string>
+  chats: Record<string, SessionBoardChat>
+} {
   const sessions = new Set(
     entries.flatMap(({ orcaSessionId }) =>
       orcaSessionId && isOrcaSessionId(orcaSessionId) ? [orcaSessionId] : []
@@ -26,23 +21,8 @@ export function sessionBoardChatsOf(
   )
   const chatRoots: Record<string, string> = {}
   const chats: Record<string, SessionBoardChat> = {}
-  if (sessions.size === 0) {
-    return { chatRoots, chats }
-  }
-  const records = readAgentSessionRecordStore()
+  const records = sessions.size > 0 ? readAgentSessionRecordStore() : null
   if (!records) {
-    const { runtime } = context
-    if (!hostStartsForRoots.has(runtime)) {
-      hostStartsForRoots.set(
-        runtime,
-        runtime.ensureStructuredAgentSessionHost().then(
-          () => runtime.notifySessionBoardChanged(ANY_WORKSPACE),
-          () => {
-            hostStartsForRoots.delete(runtime)
-          }
-        )
-      )
-    }
     return { chatRoots, chats }
   }
   const rootOf = createCanonicalOrcaSessionResolver(records)

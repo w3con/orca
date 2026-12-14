@@ -80,7 +80,7 @@ export const SESSION_QUESTION_METHODS = [
         return { ...EMPTY_LIST, archiveLimit }
       }
       const list = db.listSessionBoardForOwner(params, archiveLimit)
-      return { ...list, ...sessionBoardChatsOf(context, [...list.feed, ...list.archive]) }
+      return { ...list, ...sessionBoardChatsOf([...list.feed, ...list.archive]) }
     }
   }),
   defineMethod({

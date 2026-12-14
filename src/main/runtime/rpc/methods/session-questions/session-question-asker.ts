@@ -2,6 +2,7 @@
 import type { SessionBoardAsker } from '../../../orchestration/db/session-board/session-board-entry-rows'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../core'
+import { handTypedTerminalAskerOf } from './session-question-hand-typed-asker'
 
 const AGENT_SESSIONS_ONLY =
   'Questions and notes come only from an agent running in an Orca terminal pane or chat. Run this command from inside the agent (for example, Claude started in an Orca terminal), not from a plain shell. WSL terminals are not supported yet.'
@@ -33,53 +34,12 @@ export async function askerOf(
       orcaSessionId: null
     }
   }
-  // Fallback for agents started by hand in an Orca terminal (no launch token).
-  const result = await handTypedTerminalAskerOf(runtime, context.orchestrationCompatibilityEvidence)
-  if (!result) {
-    throw new InvalidArgumentError(AGENT_SESSIONS_ONLY)
+  const handTyped = await handTypedTerminalAskerOf(
+    runtime,
+    context.orchestrationCompatibilityEvidence
+  )
+  if (handTyped) {
+    return handTyped
   }
-  return result
-}
-
-async function handTypedTerminalAskerOf(
-  runtime: RpcContext['runtime'],
-  evidence: RpcContext['orchestrationCompatibilityEvidence']
-): Promise<SessionBoardAsker | null> {
-  const terminalHandle =
-    typeof evidence?.terminalHandle === 'string' ? evidence.terminalHandle.trim() : ''
-  const paneKey = typeof evidence?.paneKey === 'string' ? evidence.paneKey.trim() : ''
-  if (!terminalHandle || !paneKey || evidence?.host !== undefined) {
-    return null
-  }
-  const authority = runtime.getOrchestrationDispatchAuthority(terminalHandle)
-  if (
-    !authority?.ptyId ||
-    !authority.processIncarnation ||
-    authority.paneKey !== paneKey ||
-    authority.hostScope.kind !== 'local'
-  ) {
-    return null
-  }
-  // Secondary heuristic only: rows can be posted by any shell with the runtime-wide hook token and they outlive the agent.
-  if (runtime.getAgentStatusRowsForPane(paneKey).length === 0) {
-    return null
-  }
-  // Heuristic: a recognized agent is the target pane's foreground; this checks the pane, not the caller.
-  const agent = await runtime.identifyLiveTerminalAgent(terminalHandle)
-  if (!agent) {
-    return null
-  }
-  // The PTY may have been replaced during the await.
-  const current = runtime.getOrchestrationDispatchAuthority(terminalHandle)
-  if (
-    current?.processIncarnation !== authority.processIncarnation ||
-    current?.paneKey !== paneKey
-  ) {
-    return null
-  }
-  return {
-    worktreeId: runtime.getTerminalWorktreeIdForPaneKey(paneKey),
-    paneKey,
-    orcaSessionId: null
-  }
+  throw new InvalidArgumentError(AGENT_SESSIONS_ONLY)
 }
