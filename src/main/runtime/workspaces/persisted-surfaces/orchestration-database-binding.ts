@@ -4,10 +4,11 @@ import { OrcaRuntimeWithPtyForegroundProcessReads } from '../../client/runtime-c
 import { getWorkerTerminalAutoReleaseScheduler } from '../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
-  sessionBoardRetentionDays,
-  type SessionBoardChange
-} from '../../../../shared/session-board/session-board-entry'
-import type { SessionBoardRetention } from '../../orchestration/db/maintenance/orchestration-db-maintenance'
+  ANY_WORKSPACE_CHANGE,
+  ownerInboxRetentionDays,
+  type OwnerInboxChange
+} from '../../../../shared/owner-inbox/owner-inbox-entry'
+import type { OwnerInboxRetention } from '../../orchestration/db/maintenance/orchestration-db-maintenance'
 import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
 import { createAgentOrchestrationChangeNotice } from './agent-orchestration-change-notice'
 import { AgentOrchestrationSnapshotRevision } from './agent-orchestration-snapshot-revision'
@@ -28,17 +29,16 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
   }
 
   /** A question an agent session keeps for its owner changed: this host's windows, and windows paired to it, re-read. */
-  notifySessionBoardChanged(change: SessionBoardChange): void {
-    this.notifier?.sessionBoardChanged?.(change)
-    this.emitClientEvent({ type: 'sessionBoardChanged', ...change })
+  notifyOwnerInboxChanged(change: OwnerInboxChange): void {
+    this.notifier?.ownerInboxChanged?.(change)
+    this.emitClientEvent({ type: 'ownerInboxChanged', ...change })
   }
 
   /** How long this host's Inbox keeps archived entries; a deletion has every window re-read. */
-  protected sessionBoardRetention(): SessionBoardRetention {
+  protected ownerInboxRetention(): OwnerInboxRetention {
     return {
-      days: () => sessionBoardRetentionDays(this.store?.getSettings?.()?.inboxArchiveRetentionDays),
-      deleted: () =>
-        this.notifySessionBoardChanged({ worktreeId: null, paneKey: null, orcaSessionId: null })
+      days: () => ownerInboxRetentionDays(this.store?.getSettings?.()?.inboxArchiveRetentionDays),
+      deleted: () => this.notifyOwnerInboxChanged(ANY_WORKSPACE_CHANGE)
     }
   }
 

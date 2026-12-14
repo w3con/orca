@@ -12,7 +12,7 @@ import { isPluginPanelTabKey } from '../../plugins/frames/plugin-tab-key'
 import {
   INBOX_HIDDEN_SOURCES_LIMIT,
   INBOX_SOURCE_LEVELS
-} from '../../session-board/inbox-source-filter'
+} from '../../owner-inbox/inbox-source-filter'
 import {
   STATIC_RIGHT_SIDEBAR_TABS,
   type StaticRightSidebarTab

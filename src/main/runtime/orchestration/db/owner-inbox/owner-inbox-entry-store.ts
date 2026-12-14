@@ -1,0 +1,212 @@
+// What the owner is asked, or told, from an agent session: one row per question or note, kept after the
+// agent removes it. Reset leaves these rows: they are the owner's, not orchestration work.
+import type { QuestionReplies } from '../../../../../shared/rpc-contract/owner-inbox-params'
+import {
+  OWNER_INBOX_KIND_SPECS,
+  type QuestionEntry,
+  type OwnerInboxEntry,
+  type OwnerInboxKind
+} from '../../../../../shared/owner-inbox/owner-inbox-entry'
+import { OrchestrationError } from '../../orchestration-error'
+import { generateId } from '../generated-id'
+import type { OrchestrationDb } from '../orchestration-db'
+import {
+  attachOwnerInboxOwnerStore,
+  type OwnerInboxOwnerStoreMethods
+} from './owner-inbox-owner-store'
+import {
+  ownedBy,
+  selectEntries,
+  toEntry,
+  type OwnerInboxAsker,
+  type OwnerInboxRow
+} from './owner-inbox-entry-rows'
+
+/** An entry's words as its agent writes them; only a question has quick replies. */
+export type OwnerInboxWords = { title?: string; body?: string; replies?: QuestionReplies }
+
+export function addOwnerInboxEntry(
+  this: OrchestrationDb,
+  entry: { kind: OwnerInboxKind; asker: OwnerInboxAsker; title: string; body: string } & Pick<
+    OwnerInboxWords,
+    'replies'
+  >
+): OwnerInboxEntry {
+  const id = generateId(entry.kind)
+  const now = Date.now()
+  const { asker } = entry
+  this.db
+    .prepare(
+      `INSERT INTO owner_inbox_entries (
+         id, kind, worktree_id, pane_key, orca_session_id,
+         title, body, ask_json, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      id,
+      entry.kind,
+      asker.worktreeId,
+      asker.paneKey,
+      asker.orcaSessionId,
+      entry.title,
+      entry.body,
+      entry.replies ? JSON.stringify(entry.replies) : null,
+      now,
+      now
+    )
+  return this.getOwnerInboxEntry(id)!
+}
+
+export function getOwnerInboxEntry(this: OrchestrationDb, id: string): OwnerInboxEntry | undefined {
+  const row = this.db.prepare('SELECT * FROM owner_inbox_entries WHERE id = ?').get(id)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow or nothing.
+  return row ? toEntry(row as OwnerInboxRow) : undefined
+}
+
+/** The asker's own entries of a kind; `all` adds the closed ones its asker no longer sees. */
+export function listOwnerInboxEntriesForAsker(
+  this: OrchestrationDb,
+  kind: OwnerInboxKind,
+  asker: OwnerInboxAsker,
+  { all = false }: { all?: boolean } = {}
+): OwnerInboxEntry[] {
+  const spec = OWNER_INBOX_KIND_SPECS[kind]
+  const states = all ? spec.states : spec.askerStates
+  return selectEntries(this, { kind, states, session: asker }).map(toEntry)
+}
+
+function entryNotFound(kind: OwnerInboxKind, id: string, removing = false): OrchestrationError {
+  // The owner may delete a settled entry from the archive, so a removal names that end first.
+  const message = removing
+    ? `No ${kind} ${id} in your Inbox entries: it may already be ${OWNER_INBOX_KIND_SPECS[kind].settled} and deleted from the Inbox archive; nothing more to do.`
+    : `No ${kind} ${id} of yours was found.`
+  return new OrchestrationError(`${kind}_not_found`, message, { effectsApplied: false })
+}
+
+/** The asker's own entry of a kind. Another session's reads as absent, so ids leak nothing. */
+function ownEntryRow(
+  db: OrchestrationDb,
+  kind: OwnerInboxKind,
+  id: string,
+  asker: OwnerInboxAsker,
+  removing = false
+): OwnerInboxRow {
+  const found = db.db
+    .prepare('SELECT * FROM owner_inbox_entries WHERE id = ? AND kind = ?')
+    .get(id, kind)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow or nothing.
+  const row = found as OwnerInboxRow | undefined
+  if (!row || !ownedBy(row, asker)) {
+    throw entryNotFound(kind, id, removing)
+  }
+  return row
+}
+
+/** The asker's own entry, now removed; when it already left the feed, when and by whom stays. Removing it
+ *  again changes nothing. */
+export function removeOwnerInboxEntry(
+  this: OrchestrationDb,
+  kind: OwnerInboxKind,
+  id: string,
+  asker: OwnerInboxAsker,
+  note: string | undefined
+): OwnerInboxEntry {
+  const row = ownEntryRow(this, kind, id, asker, true)
+  if (row.state !== 'removed') {
+    const now = Date.now()
+    this.db
+      .prepare(
+        `UPDATE owner_inbox_entries
+         SET state = 'removed', close_note = ?, updated_at = ?,
+             closed_at = COALESCE(closed_at, ?), closed_by = COALESCE(closed_by, 'agent')
+         WHERE id = ?`
+      )
+      .run(note ?? null, now, now, id)
+  }
+  return this.getOwnerInboxEntry(id)!
+}
+
+/** New words for the asker's own entry while the owner has not dealt with it; replies replace them all. */
+export function updateOwnerInboxEntry(
+  this: OrchestrationDb,
+  kind: OwnerInboxKind,
+  id: string,
+  asker: OwnerInboxAsker,
+  change: OwnerInboxWords
+): OwnerInboxEntry {
+  const row = ownEntryRow(this, kind, id, asker)
+  if (row.state !== 'open') {
+    throw new OrchestrationError(
+      `${kind}_not_open`,
+      `The ${kind} ${id} is already ${row.state}, so it can no longer change; add a new one instead.`,
+      { effectsApplied: false }
+    )
+  }
+  this.db
+    .prepare(
+      `UPDATE owner_inbox_entries SET title = ?, body = ?, ask_json = ?, updated_at = ? WHERE id = ?`
+    )
+    .run(
+      change.title ?? row.title,
+      change.body ?? row.body,
+      change.replies ? JSON.stringify(change.replies) : row.ask_json,
+      Date.now(),
+      id
+    )
+  return this.getOwnerInboxEntry(id)!
+}
+
+/** First answer wins and closes the question: a waiting question takes it, the same text again is a
+ *  no-op, any other is refused. */
+export function answerOwnerInboxQuestion(
+  this: OrchestrationDb,
+  id: string,
+  text: string
+): { entry: QuestionEntry; first: boolean } {
+  const now = Date.now()
+  const claimed = this.db
+    .prepare(
+      `UPDATE owner_inbox_entries
+       SET state = 'answered', answer_text = ?, updated_at = ?, closed_at = ?, closed_by = 'owner'
+       WHERE id = ? AND kind = 'question' AND state = 'open'`
+    )
+    .run(text, now, now, id)
+  const entry = this.getOwnerInboxEntry(id)
+  if (!entry || entry.kind !== 'question') {
+    throw new OrchestrationError('question_not_found', `No question ${id} was found.`, {
+      effectsApplied: false
+    })
+  }
+  if (claimed.changes === 1) {
+    return { entry, first: true }
+  }
+  if (entry.state === 'answered' && entry.answerText === text) {
+    return { entry, first: false }
+  }
+  throw new OrchestrationError(
+    'answer_conflict',
+    `Question ${id} is already ${entry.state}${entry.answerText ? ` with answer: ${entry.answerText}` : ''}.`,
+    { questionId: id, state: entry.state, answer: entry.answerText }
+  )
+}
+
+export type OwnerInboxEntryStoreMethods = OwnerInboxOwnerStoreMethods & {
+  addOwnerInboxEntry: typeof addOwnerInboxEntry
+  getOwnerInboxEntry: typeof getOwnerInboxEntry
+  listOwnerInboxEntriesForAsker: typeof listOwnerInboxEntriesForAsker
+  removeOwnerInboxEntry: typeof removeOwnerInboxEntry
+  updateOwnerInboxEntry: typeof updateOwnerInboxEntry
+  answerOwnerInboxQuestion: typeof answerOwnerInboxQuestion
+}
+
+export function attachOwnerInboxEntryStore(ctor: { prototype: object }): void {
+  attachOwnerInboxOwnerStore(ctor)
+  Object.assign(ctor.prototype, {
+    addOwnerInboxEntry,
+    getOwnerInboxEntry,
+    listOwnerInboxEntriesForAsker,
+    removeOwnerInboxEntry,
+    updateOwnerInboxEntry,
+    answerOwnerInboxQuestion
+  })
+}

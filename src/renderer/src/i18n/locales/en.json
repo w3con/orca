@@ -34000,7 +34000,7 @@
       "cancel": "Cancel"
     }
   },
-  "sessionQuestions": {
+  "inbox": {
     "tab": "Inbox",
     "countLabel": "{{count}} waiting for you",
     "answerLabel": "Your answer",

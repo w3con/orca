@@ -832,6 +832,22 @@ import {
 import { WorkerStartParams } from './orchestration/orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
 import {
+  InboxOwnerAnswer,
+  InboxOwnerDelete,
+  InboxOwnerDismiss,
+  InboxOwnerList,
+  InboxOwnerMarkNoteRead,
+  InboxOwnerMarkRead,
+  NotesAdd,
+  NotesList,
+  NotesRemove,
+  NotesUpdate,
+  QuestionsAdd,
+  QuestionsList,
+  QuestionsRemove,
+  QuestionsUpdate
+} from './owner-inbox-params'
+import {
   PairedServerAskDecideParams,
   PairedServerAskListParams,
   PairedServerServersParams,
@@ -911,23 +927,6 @@ import {
 } from './projects/repo-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
-import {
-  BoardOwnerCount,
-  BoardOwnerDelete,
-  BoardOwnerList,
-  BoardOwnerMarkRead,
-  NotesAdd,
-  NotesList,
-  NotesOwnerMarkRead,
-  NotesRemove,
-  NotesUpdate,
-  QuestionsAdd,
-  QuestionsList,
-  QuestionsOwnerAnswer,
-  QuestionsOwnerDismiss,
-  QuestionsRemove,
-  QuestionsUpdate
-} from './session-questions-params'
 import { OpenFileTab } from './session-tabs/session-tab-open-file-params'
 import {
   SessionTabsSubscribeAllParams,
@@ -1429,10 +1428,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,
-  'board.owner.count': BoardOwnerCount,
-  'board.owner.delete': BoardOwnerDelete,
-  'board.owner.list': BoardOwnerList,
-  'board.owner.markRead': BoardOwnerMarkRead,
   'botShare.provisionPhone': BotShareProvisionPhoneParams,
   'botShare.revokePhone': BotShareRevokePhoneParams,
   'bots.access.decide': BotAccessDecide,
@@ -2046,6 +2041,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.detectProvider': HostedReviewDetectProvider,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
+  'inbox.owner.answer': InboxOwnerAnswer,
+  'inbox.owner.delete': InboxOwnerDelete,
+  'inbox.owner.dismiss': InboxOwnerDismiss,
+  'inbox.owner.list': InboxOwnerList,
+  'inbox.owner.markNoteRead': InboxOwnerMarkNoteRead,
+  'inbox.owner.markRead': InboxOwnerMarkRead,
   'jira.addIssueComment': IssueCommentOfJiraParams,
   'jira.attachmentImage': AttachmentImage,
   'jira.cancelGenerateIssueSummary': CancelGenerateIssueSummary,
@@ -2177,7 +2178,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'network.portForward': NetworkPortForwardAttachParams,
   'notes.add': NotesAdd,
   'notes.list': NotesList,
-  'notes.owner.markRead': NotesOwnerMarkRead,
   'notes.remove': NotesRemove,
   'notes.update': NotesUpdate,
   'notifications.getMissedSince': NotificationGetMissedSinceParams,
@@ -2343,8 +2343,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.update': ProjectHostSetupUpdate,
   'questions.add': QuestionsAdd,
   'questions.list': QuestionsList,
-  'questions.owner.answer': QuestionsOwnerAnswer,
-  'questions.owner.dismiss': QuestionsOwnerDismiss,
   'questions.remove': QuestionsRemove,
   'questions.update': QuestionsUpdate,
   'reference.find': ReferenceFind,

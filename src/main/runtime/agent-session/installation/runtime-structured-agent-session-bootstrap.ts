@@ -130,8 +130,8 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   closeFinishedBotChatsOnStart?: () => void
   /** Piggybacked on the existing idle-sweep tick; runs at most once per day. */
   onIdleSweepTick?: (now: number) => Promise<void> | void
-  /** Mail restored before chats could be resolved; run once per install. */
-  redriveRestoredStructuredMail: () => void
+  /** Runs once per install: mail restored before chats could be resolved, and Inbox chat names, wait for it. */
+  onStructuredHostInstalled: () => void
 }
 
 export async function ensureRuntimeStructuredAgentSessionHost(
@@ -250,7 +250,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
     }
   }, request).then(async () => {
     if (installs) {
-      context.redriveRestoredStructuredMail()
+      context.onStructuredHostInstalled()
     }
     await context.backfillBotBackgroundChats()
     if (installs) {

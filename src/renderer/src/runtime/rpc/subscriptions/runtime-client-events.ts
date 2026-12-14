@@ -148,7 +148,7 @@ function isRuntimeClientEvent(
     message.type === 'botsChanged' ||
     message.type === 'orchestrationSessionWorkersChanged' ||
     message.type === 'agentOrchestrationChanged' ||
-    message.type === 'sessionBoardChanged' ||
+    message.type === 'ownerInboxChanged' ||
     message.type === 'activityMarksChanged' ||
     message.type === 'peerMailReturned' ||
     message.type === 'mcpServersChanged' ||

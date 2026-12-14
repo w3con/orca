@@ -1,4 +1,4 @@
-import type { InboxSourceFilter } from '../session-board/inbox-source-filter'
+import type { InboxSourceFilter } from '../owner-inbox/inbox-source-filter'
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'

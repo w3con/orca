@@ -60,7 +60,7 @@ export function registerRuntimeWindowLifecycle(
     orchestrationSessionWorkersChanged: (sessionId) =>
       send('runtime:orchestrationSessionWorkersChanged', { sessionId }),
     peerMailReturned: () => send('runtime:peerMailReturned'),
-    sessionBoardChanged: (change) => send('runtime:sessionBoardChanged', change),
+    ownerInboxChanged: (change) => send('runtime:ownerInboxChanged', change),
     mcpServersChanged: () => send('runtime:mcpServersChanged'),
     workspaceCleanupRunFinished: (run) => send('workspaceCleanup:runFinished', run),
     activateWorktree: (

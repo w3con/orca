@@ -1,4 +1,4 @@
-import type { InboxArchiveSettings } from '../session-board/session-board-entry'
+import type { InboxArchiveSettings } from '../owner-inbox/owner-inbox-entry'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'

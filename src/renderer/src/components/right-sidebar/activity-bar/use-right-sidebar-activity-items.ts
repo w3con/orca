@@ -35,7 +35,7 @@ import { useBotNeedsYouCount, useBotNow } from '../../bots/use-bot-now'
 import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
-import { useSessionBoardCount } from '../../session-questions/use-session-board-count'
+import { useInboxWaitingCount } from '../../inbox/use-inbox-feed'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
@@ -87,7 +87,7 @@ export function useRightSidebarActivityItems({
   const showsPeopleTab = useCanViewTeammates(bot)
   // The same read as Activity's count, so connector reads aren't repeated for the tab.
   const connectorsNeedingOwner = needs.filter((need) => need.kind === 'connector').length
-  const sessionBoardOpen = useSessionBoardCount()
+  const inboxWaiting = useInboxWaitingCount()
   const hasChatWorkers = useFocusedChatWorkers(rightSidebarOpen && !isBot).workers.length > 0
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
   const hasRemoteHost = useAppStore((s) =>
@@ -127,7 +127,7 @@ export function useRightSidebarActivityItems({
       needsYou,
       connectorsNeedingOwner,
       showsPeopleTab,
-      sessionBoardOpen
+      inboxWaiting
     })
     return [
       ...builtInItems,
@@ -155,7 +155,7 @@ export function useRightSidebarActivityItems({
     needsYou,
     connectorsNeedingOwner,
     showsPeopleTab,
-    sessionBoardOpen,
+    inboxWaiting,
     languageRevision,
     t
   ])

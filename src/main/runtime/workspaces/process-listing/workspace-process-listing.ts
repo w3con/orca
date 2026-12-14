@@ -26,6 +26,7 @@ import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { worktreePsView } from './worktree-ps-viewer'
+import { ANY_WORKSPACE_CHANGE } from '../../../../shared/owner-inbox/owner-inbox-entry'
 
 export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
@@ -307,7 +308,11 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         },
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
         onIdleSweepTick: createBotChatIdleTickSweeps(this as unknown as OrcaRuntimeService),
-        redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
+        onStructuredHostInstalled: () => {
+          this.redriveRestoredStructuredMail()
+          // The Inbox names chats from the host's records, so its readers read again.
+          this.notifyOwnerInboxChanged(ANY_WORKSPACE_CHANGE)
+        }
       },
       request
     )

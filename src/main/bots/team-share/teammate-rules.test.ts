@@ -129,7 +129,7 @@ describe('the workspace tier’s method table', () => {
         'peerMailReturned',
         'relayHostRowsChanged',
         'relayHostsChanged',
-        'sessionBoardChanged',
+        'ownerInboxChanged',
         'settingsChanged',
         'sidebarInputsChanged',
         'sshStateChanged',

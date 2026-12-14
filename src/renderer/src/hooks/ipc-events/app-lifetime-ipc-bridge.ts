@@ -7,9 +7,10 @@ import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtim
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
-import { emitSessionBoardChangedWindowEvent } from '@/lib/session-board-changed-window-event'
+import { emitOwnerInboxChangedWindowEvent } from '@/lib/owner-inbox-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
+import { installInboxHostListing } from '@/components/inbox/inbox-hosts'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { installSharedBotHomeCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog'
 import { installSharedBotNewChatSwap } from '@/runtime/hosts/shared-bot-hosts/shared-bot-new-chat-swap'
@@ -111,6 +112,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
+  unsubs.push(installInboxHostListing(useAppStore, isPairedWebClientWindow()))
   const stopSessionWorkerNotices = window.api.runtime.onOrchestrationSessionWorkersChanged?.(
     ({ sessionId }) => noteOrchestrationSessionWorkersChanged(null, sessionId)
   )
@@ -123,11 +125,11 @@ export function installAppLifetimeIpcEvents(): () => void {
   if (stopPeerMailReturns) {
     unsubs.push(stopPeerMailReturns)
   }
-  const stopSessionBoardChanges = window.api.runtime.onSessionBoardChanged?.((change) =>
-    emitSessionBoardChangedWindowEvent(LOCAL_EXECUTION_HOST_ID, change)
+  const stopOwnerInboxChanges = window.api.runtime.onOwnerInboxChanged?.((change) =>
+    emitOwnerInboxChangedWindowEvent(LOCAL_EXECUTION_HOST_ID, change)
   )
-  if (stopSessionBoardChanges) {
-    unsubs.push(stopSessionBoardChanges)
+  if (stopOwnerInboxChanges) {
+    unsubs.push(stopOwnerInboxChanges)
   }
   const stopMcpServerChanges = window.api.runtime.onMcpServersChanged?.(() =>
     emitMcpServersChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)

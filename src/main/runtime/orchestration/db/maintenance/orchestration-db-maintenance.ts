@@ -44,7 +44,7 @@ export async function reclaimOrchestrationFreePagesAtQuit(
 }
 
 /** How long the owner keeps archived Inbox entries, and who hears that some were deleted. */
-export type SessionBoardRetention = {
+export type OwnerInboxRetention = {
   /** Null keeps them. */
   days: () => number | null
   deleted: () => void
@@ -62,17 +62,30 @@ export class OrchestrationDbMaintenance {
   // This session's last prune, kept even when persisting it fails, so a failed write doesn't rescan every minute.
   private prunedAt = Number.NEGATIVE_INFINITY
   // Per session, so each start runs one pass and a long session one a day.
-  private boardPrunedAt = Number.NEGATIVE_INFINITY
+  private inboxPrunedAt = Number.NEGATIVE_INFINITY
+  private readonly filename: string | undefined
+  private readonly inboxRetention: OwnerInboxRetention | undefined
+  private readonly botItemDispatchHolds: (() => BotItemDispatchHoldsReader | undefined) | undefined
 
   constructor(
     private readonly orchestrationDb: OrchestrationDb,
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
-    private readonly filename?: string,
-    sharedCheckpoints?: OrchestrationCheckpointThread,
-    private readonly botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined,
-    private readonly boardRetention?: SessionBoardRetention
+    {
+      filename,
+      sharedCheckpoints,
+      botItemDispatchHolds,
+      inboxRetention
+    }: {
+      filename?: string
+      sharedCheckpoints?: OrchestrationCheckpointThread
+      botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined
+      inboxRetention?: OwnerInboxRetention
+    } = {}
   ) {
+    this.filename = filename
+    this.inboxRetention = inboxRetention
+    this.botItemDispatchHolds = botItemDispatchHolds
     if (sharedCheckpoints) {
       this.checkpoints = sharedCheckpoints
       this.ownsCheckpoints = false
@@ -139,9 +152,9 @@ export class OrchestrationDbMaintenance {
   }
 
   private async pass(): Promise<void> {
-    if (this.boardRetention && Date.now() - this.boardPrunedAt >= DAY) {
-      this.boardPrunedAt = Date.now()
-      await this.slice(() => this.pruneSessionBoard(this.boardRetention!))
+    if (this.inboxRetention && Date.now() - this.inboxPrunedAt >= DAY) {
+      this.inboxPrunedAt = Date.now()
+      await this.slice(() => this.pruneOwnerInbox(this.inboxRetention!))
     }
     const pruned = this.pruneIsDue()
     if (pruned && !(await this.prune())) {
@@ -157,12 +170,12 @@ export class OrchestrationDbMaintenance {
     }
   }
 
-  private pruneSessionBoard(retention: SessionBoardRetention): void {
+  private pruneOwnerInbox(retention: OwnerInboxRetention): void {
     try {
       const days = retention.days()
       if (
         days !== null &&
-        this.orchestrationDb.deleteSessionBoardArchivedBefore(Date.now() - days * DAY) > 0
+        this.orchestrationDb.deleteOwnerInboxArchivedBefore(Date.now() - days * DAY) > 0
       ) {
         retention.deleted()
       }

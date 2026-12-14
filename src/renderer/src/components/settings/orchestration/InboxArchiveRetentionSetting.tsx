@@ -8,9 +8,9 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
-  SESSION_BOARD_RETENTION_DAY_CHOICES,
-  sessionBoardRetentionDays
-} from '../../../../../shared/session-board/session-board-entry'
+  OWNER_INBOX_RETENTION_DAY_CHOICES,
+  ownerInboxRetentionDays
+} from '../../../../../shared/owner-inbox/owner-inbox-entry'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import {
   getInboxArchiveRetentionDescription,
@@ -28,7 +28,7 @@ export function InboxArchiveRetentionSetting({
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const days = sessionBoardRetentionDays(settings.inboxArchiveRetentionDays)
+  const days = ownerInboxRetentionDays(settings.inboxArchiveRetentionDays)
   const title = getInboxArchiveRetentionTitle(t)
   return (
     <SettingsRow
@@ -48,7 +48,7 @@ export function InboxArchiveRetentionSetting({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {SESSION_BOARD_RETENTION_DAY_CHOICES.map((choice) => (
+            {OWNER_INBOX_RETENTION_DAY_CHOICES.map((choice) => (
               <SelectItem key={choice} value={String(choice)}>
                 {t(
                   'components.settings.orchestration.inboxArchiveRetentionDays',

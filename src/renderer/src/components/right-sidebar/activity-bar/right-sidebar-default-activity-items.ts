@@ -25,7 +25,7 @@ export function getDefaultRightSidebarActivityItems({
   needsYou = 0,
   connectorsNeedingOwner = 0,
   showsPeopleTab = false,
-  sessionBoardOpen = 0
+  inboxWaiting = 0
 }: {
   t: Translate
   explorerShortcut: string
@@ -38,8 +38,8 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
-  /** Questions waiting and notes unread in the active workspace. */
-  sessionBoardOpen?: number
+  /** What the Inbox shows as waiting, across every workspace, bot and inbox host. */
+  inboxWaiting?: number
 }): ActivityBarItem[] {
   return [
     {
@@ -72,16 +72,16 @@ export function getDefaultRightSidebarActivityItems({
     {
       id: 'session-questions',
       icon: Inbox,
-      title: t('sessionQuestions.tab', 'Inbox'),
+      title: t('inbox.tab', 'Inbox'),
       shortcut: '',
       // The owner's feed across workspaces and bots belongs on a bot's page too.
       onBotPage: true,
       labeledTab: isBot,
-      ...(sessionBoardOpen > 0
+      ...(inboxWaiting > 0
         ? {
-            count: sessionBoardOpen,
-            countLabel: t('sessionQuestions.countLabel', '{{count}} waiting for you', {
-              count: sessionBoardOpen
+            count: inboxWaiting,
+            countLabel: t('inbox.countLabel', '{{count}} waiting for you', {
+              count: inboxWaiting
             })
           }
         : {})
