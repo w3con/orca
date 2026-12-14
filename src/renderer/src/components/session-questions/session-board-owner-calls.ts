@@ -8,6 +8,15 @@ export const markNoteRead = (target: RuntimeClientTarget, id: string): Promise<S
     (result) => result.note
   )
 
+/** Reads the unread notes among `ids`; returns the notes it read. */
+export const markNotesRead = (
+  target: RuntimeClientTarget,
+  ids: readonly string[]
+): Promise<readonly SessionBoardEntry[]> =>
+  callRuntimeRpc<{ notes: SessionBoardEntry[] }>(target, 'board.owner.markRead', {
+    ids: [...ids]
+  }).then((result) => result.notes)
+
 export const answerQuestion = (
   target: RuntimeClientTarget,
   id: string,
@@ -35,18 +44,18 @@ export const deleteArchivedEntries = (
     () => undefined
   )
 
-/** One owner action at a time on a card: `doing` names the one running, its refusal kept to show inline. */
-export function useOwnerAction<Name extends string>(
-  onSettled: (entry: SessionBoardEntry) => void
+/** One owner action at a time: `doing` names the one running, its refusal kept to show inline. */
+export function useOwnerAction<Name extends string, Result = SessionBoardEntry>(
+  onSettled: (result: Result) => void
 ): {
   doing: Name | null
   error: string | null
-  run: (name: Name, action: () => Promise<SessionBoardEntry>) => void
+  run: (name: Name, action: () => Promise<Result>) => void
 } {
   const [doing, setDoing] = useState<Name | null>(null)
   const [error, setError] = useState<string | null>(null)
   const run = useCallback(
-    (name: Name, action: () => Promise<SessionBoardEntry>) => {
+    (name: Name, action: () => Promise<Result>) => {
       setDoing(name)
       setError(null)
       action()

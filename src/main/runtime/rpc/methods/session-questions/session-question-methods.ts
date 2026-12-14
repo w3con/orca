@@ -5,6 +5,7 @@ import {
   BoardOwnerCount,
   BoardOwnerDelete,
   BoardOwnerList,
+  BoardOwnerMarkRead,
   NotesAdd,
   NotesList,
   NotesOwnerMarkRead,
@@ -234,6 +235,19 @@ export const SESSION_QUESTION_METHODS = [
         context.runtime.notifySessionBoardChanged(ANY_WORKSPACE)
       }
       return { deleted }
+    }
+  }),
+  defineMethod({
+    name: 'board.owner.markRead',
+    ...notShared('workspace'),
+    params: BoardOwnerMarkRead,
+    handler: (params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const notes = context.runtime.getOrchestrationDb().markSessionBoardNotesRead(params.ids)
+      if (notes.length > 0) {
+        context.runtime.notifySessionBoardChanged(ANY_WORKSPACE)
+      }
+      return { notes }
     }
   }),
   defineMethod({

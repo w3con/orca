@@ -10,7 +10,7 @@ function CurrentPage({ children }: { children: React.ReactNode }): React.JSX.Ele
   )
 }
 
-/** The Inbox's two pages as tabs of one header: Inbox, then Archive, the open one bright; the filter at the right. */
+/** The Inbox's two pages as tabs of one header: Inbox, then Archive, the open one bright; the actions at the right. */
 export function InboxPageHeader({
   page,
   archiveCount,
@@ -23,7 +23,7 @@ export function InboxPageHeader({
   archiveCount?: string
   onOpenArchive?: () => void
   onBack?: () => void
-  /** The filter. */
+  /** The page's actions, the filter last. */
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()

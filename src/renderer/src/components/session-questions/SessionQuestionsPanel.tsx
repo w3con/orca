@@ -21,6 +21,7 @@ import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
 import { InboxSourceChips, useSelectedSource } from './InboxSourceChips'
 import { InboxSourceFilterMenu, inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxPageHeader } from './InboxPageHeader'
+import { InboxMarkAllReadButton, useInboxMarkAllRead } from './InboxMarkAllRead'
 import { useInboxArchiveDelete } from './use-inbox-archive-delete'
 import { selectInboxSourceKeyLabel } from './inbox-source-label'
 import { deleteArchivedEntries } from './session-board-owner-calls'
@@ -63,6 +64,7 @@ export function InboxFeedView({
   const [selected, setSelected] = useSelectedSource(chips)
   const hidesWaiting = sources.some(({ source, count }) => count > 0 && hidden.has(source.key))
   const filtered = selected ? items.filter((item) => item.source.key === selected) : items
+  const markAll = useInboxMarkAllRead(filtered, LOCAL_TARGET, onSettleBoard)
 
   const renderItem = (item: FeedItem): React.JSX.Element => {
     if (item.kind === 'bot') {
@@ -94,6 +96,13 @@ export function InboxFeedView({
         archiveCount={archived > 0 ? `${archived}${archiveTruncated ? '+' : ''}` : undefined}
         onOpenArchive={onOpenArchive}
       >
+        {markAll.ids.length > 0 ? (
+          <InboxMarkAllReadButton
+            count={markAll.ids.length}
+            disabled={markAll.running}
+            onMark={markAll.run}
+          />
+        ) : null}
         <InboxSourceFilterMenu
           level={level}
           shown={rows.shown}
@@ -103,6 +112,11 @@ export function InboxFeedView({
           archive={{ idsOf, onDelete: remove }}
         />
       </InboxPageHeader>
+      {markAll.error ? (
+        <p role="alert" className="px-2 text-xs text-destructive">
+          {markAll.error}
+        </p>
+      ) : null}
       <InboxSourceChips
         chips={chips}
         total={items.length}

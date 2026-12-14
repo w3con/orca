@@ -1,4 +1,4 @@
-// What the owner's Orca reads of the session board: the feed and archive, the badge count, and reading a note.
+// What the owner's Orca reads of the session board: the feed and archive, the badge count, and reading notes.
 import {
   QUESTION_DISMISSED_NOTE,
   type SessionBoardCount,
@@ -12,6 +12,7 @@ import {
   selectEntries,
   toEntry,
   type SessionBoardFilter,
+  type SessionBoardRow,
   type SessionRef
 } from './session-board-entry-rows'
 
@@ -92,6 +93,23 @@ export function markSessionBoardNoteRead(
   })
 }
 
+/** Reads the unread notes among `ids` into the archive; questions and closed entries stay as they are. Returns the notes read. */
+export function markSessionBoardNotesRead(
+  this: OrchestrationDb,
+  ids: readonly string[]
+): SessionBoardEntry[] {
+  const now = Date.now()
+  const rows = this.db
+    .prepare(
+      `UPDATE session_board_entries SET state = 'read', updated_at = ?, closed_at = ?
+       WHERE kind = 'note' AND state = 'open' AND id IN (SELECT value FROM json_each(?))
+       RETURNING *`
+    )
+    .all(now, now, JSON.stringify(ids))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RETURNING * of the table this store owns returns SessionBoardRow.
+  return (rows as SessionBoardRow[]).map(toEntry)
+}
+
 /**
  * A question the owner archives without answering is removed with a fixed close note, so it never mails the
  * agent. Dismissing it again changes nothing; a note is refused.
@@ -151,6 +169,7 @@ export type SessionBoardOwnerStoreMethods = {
   listSessionBoardForOwner: typeof listSessionBoardForOwner
   countSessionBoardOpenEntries: typeof countSessionBoardOpenEntries
   markSessionBoardNoteRead: typeof markSessionBoardNoteRead
+  markSessionBoardNotesRead: typeof markSessionBoardNotesRead
   dismissSessionBoardQuestion: typeof dismissSessionBoardQuestion
   deleteSessionBoardArchivedEntries: typeof deleteSessionBoardArchivedEntries
   deleteSessionBoardArchivedBefore: typeof deleteSessionBoardArchivedBefore
@@ -161,6 +180,7 @@ export function attachSessionBoardOwnerStore(ctor: { prototype: object }): void 
     listSessionBoardForOwner,
     countSessionBoardOpenEntries,
     markSessionBoardNoteRead,
+    markSessionBoardNotesRead,
     dismissSessionBoardQuestion,
     deleteSessionBoardArchivedEntries,
     deleteSessionBoardArchivedBefore
