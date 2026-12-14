@@ -4,7 +4,6 @@ import {
   createDailyQuietBotChatSweep,
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
 } from './bot-finished-chat-sweeps'
-import { logAgentOnlySweepDiag } from './bot-chat-sweep-diag'
 
 /** The daily quiet sweep and the hourly agent-only sweep, run on the chat host's idle-sweep tick. */
 export function createBotChatIdleTickSweeps(
@@ -19,13 +18,8 @@ export function createBotChatIdleTickSweeps(
     undefined,
     'agent-only'
   )
-  let lastDiagAt = 0
   return async (now: number) => {
     await sweep(now)
-    const closed = await agentOnlySweep(now)
-    if (now - lastDiagAt >= 50 * 60_000) {
-      lastDiagAt = now
-      await logAgentOnlySweepDiag(runtime, now, closed)
-    }
+    await agentOnlySweep(now)
   }
 }
