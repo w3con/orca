@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { InboxSourceCount } from './inbox-source-counts'
@@ -22,6 +22,20 @@ export function useSelectedSource(
 function updateScrollFade(row: HTMLElement): void {
   row.toggleAttribute('data-fade-start', row.scrollLeft > 1)
   row.toggleAttribute('data-fade-end', row.scrollLeft + row.clientWidth + 1 < row.scrollWidth)
+}
+
+/** Fades the strip's edges that hide chips, as the row or its strip (chips coming, going, renamed) resizes. */
+function followScrollFade(row: HTMLDivElement | null): (() => void) | undefined {
+  if (!row) {
+    return undefined
+  }
+  updateScrollFade(row)
+  const observer = new ResizeObserver(() => updateScrollFade(row))
+  observer.observe(row)
+  if (row.firstElementChild) {
+    observer.observe(row.firstElementChild)
+  }
+  return () => observer.disconnect()
 }
 
 /** A filter menu row's count, in a slot as wide as a row's trash so counts line up. */
@@ -52,23 +66,12 @@ export function InboxSourceChips({
   onSelect: (key: string | null) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const rowRef = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const row = rowRef.current
-    if (!row) {
-      return
-    }
-    updateScrollFade(row)
-    const observer = new ResizeObserver(() => updateScrollFade(row))
-    observer.observe(row)
-    return () => observer.disconnect()
-  })
   if (chips.length === 0) {
     return null
   }
   return (
     <div
-      ref={rowRef}
+      ref={followScrollFade}
       onScroll={(event) => updateScrollFade(event.currentTarget)}
       className="min-w-0 overflow-x-auto scrollbar-none mask-[linear-gradient(to_right,transparent,black_var(--fade-start,0px),black_calc(100%_-_var(--fade-end,0px)),transparent)] data-fade-start:[--fade-start:16px] data-fade-end:[--fade-end:72px]"
     >

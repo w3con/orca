@@ -38,7 +38,7 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
-  /** Questions waiting and notes unread in the active workspace. */
+  /** What the Inbox shows as waiting, across every workspace, bot and board host. */
   sessionBoardOpen?: number
 }): ActivityBarItem[] {
   return [
