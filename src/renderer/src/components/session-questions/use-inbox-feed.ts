@@ -14,10 +14,11 @@ import {
   type InboxSourceLevel
 } from '../../../../shared/session-board/inbox-source-filter'
 import {
+  inboxSessionName,
   inboxStartLabel,
   pickInboxPlaceState,
   selectInboxPlace,
-  selectInboxSessionName
+  type InboxPlaceState
 } from './inbox-source-label'
 import { useInboxBoard, type HostedBoardEntry, type InboxBoard } from './inbox-board-store'
 import { useInboxBots, type InboxBots } from './inbox-bot-needs-you'
@@ -46,19 +47,30 @@ export type InboxFeed = InboxFeedContent & {
 // This app's own entries name places as before; a server's pick its own among same-id workspaces.
 const placeKey = (hostId: string, worktreeId: string): string => `${hostId}\0${worktreeId}`
 
-/** The tab names of the entries' sessions, by item key; read at the Agent level only. */
+/** The tab names of the entries' sessions, by item key; read at the Agent level only. Only the tabs of
+ *  the entries' workspaces are selected, so another workspace's tabs never re-render the Inbox. */
 function useSessionNames(
   entries: readonly HostedBoardEntry[],
-  wanted: boolean
+  wanted: boolean,
+  placeState: InboxPlaceState
 ): ReadonlyMap<string, string | null> {
-  const refs = wanted ? entries : []
-  const names = useAppStore(
-    useShallow((state) =>
-      refs.map(({ host, entry }) => selectInboxSessionName(state, entry, host.hostId))
-    )
+  const worktreeIds = wanted
+    ? [...new Set(entries.flatMap(({ entry }) => (entry.worktreeId ? [entry.worktreeId] : [])))]
+    : []
+  const tabs = useAppStore(
+    useShallow((state) => worktreeIds.map((id) => state.unifiedTabsByWorktree[id]))
   )
+  const tabsOf = new Map(worktreeIds.map((id, index) => [id, tabs[index]]))
   return new Map(
-    refs.map(({ host, entry }, index) => [boardItemKey(host.hostId, entry.id), names[index]])
+    (wanted ? entries : []).map(({ host, entry }) => [
+      boardItemKey(host.hostId, entry.id),
+      inboxSessionName(
+        placeState,
+        entry.worktreeId ? tabsOf.get(entry.worktreeId) : undefined,
+        entry,
+        host.hostId
+      )
+    ])
   )
 }
 
@@ -84,7 +96,7 @@ function useInboxItems(archiveLimit: number, names: boolean): InboxItems {
   const ready = useAppStore((state) => state.workspaceSessionReady)
   const placeState = useAppStore(useShallow(pickInboxPlaceState))
   const entries = [...board.entries, ...board.archive]
-  const sessionNames = useSessionNames(entries, names && filter.level === 'agent')
+  const sessionNames = useSessionNames(entries, names && filter.level === 'agent', placeState)
   const places = new Map<string, InboxPlace | null>()
   for (const { host, entry } of entries) {
     const key = entry.worktreeId ? placeKey(host.hostId, entry.worktreeId) : null

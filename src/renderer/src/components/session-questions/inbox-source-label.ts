@@ -210,22 +210,24 @@ function sessionTabTitle(
   return tab ? (tab.customLabel ?? tab.label) : null
 }
 
-/** Names the session an entry came from by its tab in its workspace on `hostId`, as the tab bar shows it. */
-export function selectInboxSessionName(
-  state: AppState,
+/** Names the session an entry came from by its tab in its workspace on `hostId`, as the tab bar shows it;
+ *  `tabs`: that workspace's tabs here. */
+export function inboxSessionName(
+  state: WorktreeLookupState,
+  tabs: readonly Tab[] | undefined,
   entry: Pick<SessionBoardEntry, 'worktreeId' | 'paneKey' | 'orcaSessionId'>,
-  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  hostId: ExecutionHostId
 ): string | null {
   const { worktreeId } = entry
   // A server's workspace this window doesn't hold has no tab here, whatever a local one of that id shows.
   if (
     !worktreeId ||
+    !tabs ||
     (hostId !== LOCAL_EXECUTION_HOST_ID && !findWorktreeById(state, worktreeId, hostId))
   ) {
     return null
   }
-  const tabs = state.unifiedTabsByWorktree[worktreeId]
-  return tabs ? sessionTabTitle(tabs, entry, hostId) : null
+  return sessionTabTitle(tabs, entry, hostId)
 }
 
 const startFormats = new Map<string, Intl.DateTimeFormat>()
