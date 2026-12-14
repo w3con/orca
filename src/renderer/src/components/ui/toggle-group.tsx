@@ -59,8 +59,9 @@ function ToggleGroup({
         variant === 'segmented-pill' && 'shrink-0 bg-foreground/7 p-0.5',
         // A rail page's view row: flush tabs sharing the toolbar's bottom hairline.
         variant === 'underline' && 'h-full shrink-0 items-stretch gap-4.5 rounded-none',
-        // One row of filter chips at its natural width.
-        variant === 'filter-pill' && 'h-auto w-max flex-nowrap gap-1.5',
+        // One joined strip of filter chips at its natural width, boxed as Session History's scope switch.
+        variant === 'filter-pill' &&
+          'h-7 w-max flex-nowrap border border-sidebar-border bg-sidebar-accent/35 shadow-xs',
         className
       )}
       {...props}
@@ -107,9 +108,9 @@ function ToggleGroupItem({
         selectedVariant === 'segmented-pill' &&
           'h-5 rounded-sm border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12',
         selectedVariant === 'underline' && RAIL_UNDERLINE_ITEM_CLASS,
-        // Filter chip: a hairline box, its count in a trailing slot; selected fills and brightens, weight stays so chips don't reflow.
+        // Filter chip: Session History's scope segment at natural width, a hairline between neighbours but not beside the selected one.
         selectedVariant === 'filter-pill' &&
-          'h-7.5 min-w-0 shrink-0 gap-1.5 rounded-md border border-input bg-transparent pr-1 pl-3 text-[13px] font-normal whitespace-nowrap text-foreground/85 shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring hover:border-foreground/25 hover:bg-foreground/4 hover:text-foreground data-[state=on]:border-foreground/30 data-[state=on]:bg-foreground/10 data-[state=on]:text-foreground',
+          'h-7 min-h-7 min-w-0 shrink-0 gap-1.5 border border-transparent bg-transparent px-2.5 text-[11px] font-medium leading-none whitespace-nowrap text-foreground shadow-none [:not([data-state=on])+&:not([data-state=on])]:border-l-sidebar-border focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[state=on]:border-foreground/20 data-[state=on]:bg-foreground/10 data-[state=on]:text-foreground data-[state=on]:shadow-xs data-[state=on]:hover:bg-foreground/15 data-[state=on]:hover:text-foreground',
         className
       )}
       {...props}

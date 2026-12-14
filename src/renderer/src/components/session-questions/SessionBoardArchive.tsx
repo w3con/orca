@@ -76,54 +76,61 @@ export function InboxArchiveView({
   const shown = selected ? kept.filter((item) => item.source.key === selected) : kept
 
   return (
-    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-3">
-      <InboxPageHeader page="archive" onBack={onBack}>
-        <InboxSourceFilterMenu
-          level={level}
-          shown={rows.shown}
-          hidden={rows.hidden}
-          onLevelChange={onLevelChange}
-          onSourceShownChange={onSourceShownChange}
-          archive={{ idsOf, onDelete: remove }}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <InboxPageHeader
+        page="archive"
+        onBack={onBack}
+        actions={
+          <InboxSourceFilterMenu
+            level={level}
+            shown={rows.shown}
+            hidden={rows.hidden}
+            onLevelChange={onLevelChange}
+            onSourceShownChange={onSourceShownChange}
+            archive={{ idsOf, onDelete: remove }}
+          />
+        }
+      >
+        <InboxSourceChips
+          chips={chips}
+          total={kept.length}
+          selected={selected}
+          onSelect={setSelected}
         />
       </InboxPageHeader>
-      <InboxSourceChips
-        chips={chips}
-        total={kept.length}
-        selected={selected}
-        onSelect={setSelected}
-      />
-      {shown.length > 0 ? (
-        <InboxDayList
-          items={shown}
-          at={(item) => archivedAt(item.entry)}
-          render={(item) => (
-            <SessionBoardArchiveCard
-              key={item.key}
-              entry={item.entry}
-              session={item.label}
-              deleting={deleting.has(item.entry.id)}
-              onDelete={() => remove([item.entry.id])}
-            />
-          )}
-        />
-      ) : (
-        <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-          {t('sessionQuestions.archiveEmpty', 'The archive is empty.')}
-        </p>
-      )}
-      {truncated ? (
-        <div className="flex items-center gap-2 px-2">
-          <p className="text-xs text-muted-foreground">
-            {t('sessionQuestions.archiveTruncated', 'Older entries are not shown.')}
+      <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-2">
+        {shown.length > 0 ? (
+          <InboxDayList
+            items={shown}
+            at={(item) => archivedAt(item.entry)}
+            render={(item) => (
+              <SessionBoardArchiveCard
+                key={item.key}
+                entry={item.entry}
+                session={item.label}
+                deleting={deleting.has(item.entry.id)}
+                onDelete={() => remove([item.entry.id])}
+              />
+            )}
+          />
+        ) : (
+          <p className="px-2 py-3 text-center text-xs text-muted-foreground">
+            {t('sessionQuestions.archiveEmpty', 'The archive is empty.')}
           </p>
-          {canShowOlder ? (
-            <Button variant="link-muted" size="inline" onClick={onShowOlder}>
-              {t('sessionQuestions.archiveShowOlder', 'Show older')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+        )}
+        {truncated ? (
+          <div className="flex items-center gap-2 px-2">
+            <p className="text-xs text-muted-foreground">
+              {t('sessionQuestions.archiveTruncated', 'Older entries are not shown.')}
+            </p>
+            {canShowOlder ? (
+              <Button variant="link-muted" size="inline" onClick={onShowOlder}>
+                {t('sessionQuestions.archiveShowOlder', 'Show older')}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

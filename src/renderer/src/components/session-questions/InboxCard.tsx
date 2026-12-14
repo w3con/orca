@@ -1,5 +1,5 @@
 // Every Inbox card's one layout: a meta row (kind, source, tag, time, action), the title on its own line,
-// then the body, all from the same left edge and one gap apart.
+// then the body, all from the same left edge and one paragraph gap apart, in Session History's row type.
 import { forwardRef, useMemo } from 'react'
 import { cn } from '@/lib/class-names'
 import { inboxDisplayText } from '../../../../shared/session-board/inbox-plain-text'
@@ -11,11 +11,21 @@ import { BotItemMarkdown } from '../bots/items/BotItemMarkdown'
 import { NativeChatMessageTimestamp } from '../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { InboxFileLinks } from './InboxFileLinks'
 
-/** A card's line of text outside Markdown: the body's size, wrapping any long word. */
-export const INBOX_CARD_LINE = 'text-[13px] leading-[19px] [overflow-wrap:anywhere]'
+/** A card's line of text outside Markdown: Session History's preview size, wrapping any long word. */
+export const INBOX_CARD_LINE = 'text-[12px] leading-4 [overflow-wrap:anywhere]'
 
-// Lists keep their bullets at the body's left edge, the same indent on every card.
-const INBOX_BODY = '[&_ol]:ms-[1.15em] [&_ul]:ms-[1.15em]'
+// Session History's row title.
+const INBOX_CARD_TITLE =
+  'text-[13px] font-medium leading-5 text-foreground [overflow-wrap:anywhere]'
+
+// Session History's preview: muted 12px, bold as its inline emphasis (`!` beats chat's unlayered bold
+// rule), headings at body size; paragraphs and lists keep their rhythm scaled down, bullets on the body's edge.
+const INBOX_BODY =
+  'text-[12px] leading-4 text-muted-foreground [&_li]:leading-4 [&_p]:my-1.5 [&_:is(ol,ul)]:my-1.5 [&_ol]:ms-[1.15em] [&_ul]:ms-[1.15em] [&_:is(strong,b)]:font-medium! [&_:is(strong,b)]:text-foreground/80! [&_:is(h1,h2,h3,h4,h5,h6)]:text-[12px]! [&_:is(h1,h2,h3,h4,h5,h6)]:font-medium [&_:is(h1,h2,h3,h4,h5,h6)]:text-foreground/80'
+
+/** A card's replies and answer field: options, Other… and the typed answer at the preview's 12px. */
+export const INBOX_CARD_REPLIES =
+  'min-w-0 [&_.native-chat-markdown]:text-[12px] [&_:is(button,textarea)]:text-[12px]'
 
 /** A card's body text: Markdown as sent, plain text drawn as a lead line and bullets. */
 export function InboxMarkdown({ text }: { text: string }): React.JSX.Element {
@@ -23,15 +33,20 @@ export function InboxMarkdown({ text }: { text: string }): React.JSX.Element {
   return <BotItemMarkdown text={shown} className={INBOX_BODY} />
 }
 
-/** "Workspace · branch": the place bright, what tells it apart muted. */
+/** "Workspace · branch": the place as inline emphasis, what tells it apart muted, the separator fainter. */
 function SourceLabel({ source }: { source: string }): React.JSX.Element {
   const cut = source.indexOf(' · ')
   return (
-    <span title={source} className="min-w-0 truncate text-[13px] leading-5">
-      <span className="font-medium text-foreground">
+    <span title={source} className="min-w-0 truncate">
+      <span className="font-medium text-foreground/80">
         {cut === -1 ? source : source.slice(0, cut)}
       </span>
-      {cut === -1 ? null : source.slice(cut)}
+      {cut === -1 ? null : (
+        <>
+          <span className="text-muted-foreground/55"> · </span>
+          {source.slice(cut + 3)}
+        </>
+      )}
     </span>
   )
 }
@@ -74,9 +89,13 @@ export const InboxCard = forwardRef<HTMLDivElement, InboxCardProps>(function Inb
       <div
         ref={ref}
         {...surface}
-        className={cn(botItemActivityCardSurface(quiet), 'flex flex-col gap-2.5', className)}
+        className={cn(
+          botItemActivityCardSurface(quiet),
+          'flex flex-col gap-1.5 px-3 py-2.5',
+          className
+        )}
       >
-        <div className="flex h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex h-5 min-w-0 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
           <span className="flex shrink-0">{avatar}</span>
           <SourceLabel source={source} />
           {tag}
@@ -84,14 +103,12 @@ export const InboxCard = forwardRef<HTMLDivElement, InboxCardProps>(function Inb
             <NativeChatMessageTimestamp
               timestamp={at}
               timeOnly
-              className="text-2xs leading-5 text-muted-foreground"
+              className="text-[11px] leading-4 tabular-nums text-muted-foreground"
             />
             {action}
           </div>
         </div>
-        {title ? (
-          <p className={cn(INBOX_CARD_LINE, 'font-semibold text-foreground')}>{title}</p>
-        ) : null}
+        {title ? <p className={INBOX_CARD_TITLE}>{title}</p> : null}
         <InboxFileLinks workspaceId={workspaceId}>{children}</InboxFileLinks>
       </div>
     </div>

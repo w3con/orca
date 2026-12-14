@@ -8,7 +8,7 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import type { SessionBoardEntry } from '../../../../shared/session-board/session-board-entry'
 import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
-import { InboxCard, InboxMarkdown } from './InboxCard'
+import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardAvatar } from './SessionBoardAvatar'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 import { answerQuestion, dismissQuestion, useOwnerAction } from './session-board-owner-calls'
@@ -68,7 +68,7 @@ export function SessionQuestionCard({
       }
     >
       {entry.body.trim() ? <InboxMarkdown text={entry.body} /> : null}
-      <fieldset disabled={doing !== null} className="min-w-0">
+      <fieldset disabled={doing !== null} className={INBOX_CARD_REPLIES}>
         <BotItemQuestionLines
           shape={shape}
           askId={entry.id}
@@ -96,7 +96,7 @@ export function SessionQuestionCard({
               }}
             />
             <Button
-              size="sm"
+              size="xs"
               className="self-end"
               disabled={!draft.trim()}
               onClick={() => answer(draft)}

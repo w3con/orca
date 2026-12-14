@@ -90,48 +90,57 @@ export function InboxFeedView({
   }
 
   return (
-    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-3">
+    <div className="flex min-h-0 flex-1 flex-col">
       <InboxPageHeader
         page="feed"
         archiveCount={archived > 0 ? `${archived}${archiveTruncated ? '+' : ''}` : undefined}
         onOpenArchive={onOpenArchive}
+        actions={
+          <>
+            {markAll.ids.length > 0 ? (
+              <InboxMarkAllReadButton
+                count={markAll.ids.length}
+                disabled={markAll.running}
+                onMark={markAll.run}
+              />
+            ) : null}
+            <InboxSourceFilterMenu
+              level={level}
+              shown={rows.shown}
+              hidden={rows.hidden}
+              onLevelChange={onLevelChange}
+              onSourceShownChange={onSourceShownChange}
+              archive={{ idsOf, onDelete: remove }}
+            />
+          </>
+        }
       >
-        {markAll.ids.length > 0 ? (
-          <InboxMarkAllReadButton
-            count={markAll.ids.length}
-            disabled={markAll.running}
-            onMark={markAll.run}
-          />
+        {markAll.error ? (
+          <p role="alert" className="text-xs text-destructive">
+            {markAll.error}
+          </p>
         ) : null}
-        <InboxSourceFilterMenu
-          level={level}
-          shown={rows.shown}
-          hidden={rows.hidden}
-          onLevelChange={onLevelChange}
-          onSourceShownChange={onSourceShownChange}
-          archive={{ idsOf, onDelete: remove }}
+        <InboxSourceChips
+          chips={chips}
+          total={items.length}
+          selected={selected}
+          onSelect={setSelected}
         />
       </InboxPageHeader>
-      {markAll.error ? (
-        <p role="alert" className="px-2 text-xs text-destructive">
-          {markAll.error}
-        </p>
-      ) : null}
-      <InboxSourceChips
-        chips={chips}
-        total={items.length}
-        selected={selected}
-        onSelect={setSelected}
-      />
-      {filtered.length > 0 ? (
-        <InboxDayList items={filtered} at={(item) => item.sortAt} render={renderItem} />
-      ) : (
-        <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-          {hidesWaiting
-            ? t('sessionQuestions.shownEmpty', 'Nothing is waiting in the sources shown.')
-            : t('sessionQuestions.allEmpty', 'Nothing is waiting for you across your workspaces.')}
-        </p>
-      )}
+      <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-2">
+        {filtered.length > 0 ? (
+          <InboxDayList items={filtered} at={(item) => item.sortAt} render={renderItem} />
+        ) : (
+          <p className="px-2 py-3 text-center text-xs text-muted-foreground">
+            {hidesWaiting
+              ? t('sessionQuestions.shownEmpty', 'Nothing is waiting in the sources shown.')
+              : t(
+                  'sessionQuestions.allEmpty',
+                  'Nothing is waiting for you across your workspaces.'
+                )}
+          </p>
+        )}
+      </div>
     </div>
   )
 }

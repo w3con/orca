@@ -16,7 +16,7 @@ import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
 import { setBotItemsStatus } from '../bots/items/bot-item-bulk-writes'
 import { openBotItem } from '../bots/items/bot-item-open'
 import { commentOnBotItem } from '../bots/items/use-bot-items'
-import { InboxCard, InboxMarkdown } from './InboxCard'
+import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
 import { SessionBoardCloseButton } from './SessionBoardCloseButton'
 
 type LocalBot = Bot & { hostId: typeof LOCAL_EXECUTION_HOST_ID }
@@ -143,7 +143,7 @@ export function BotNeedsYouItemCard({
       ) : isSingle ? (
         <>
           {questionText ? <InboxMarkdown text={questionText} /> : null}
-          <fieldset disabled={sending} className="min-w-0">
+          <fieldset disabled={sending} className={INBOX_CARD_REPLIES}>
             <BotItemQuestionLines
               shape={shape}
               askId={item.question?.eventId ?? item.uid}
@@ -175,7 +175,7 @@ export function BotNeedsYouItemCard({
                   }}
                 />
                 <Button
-                  size="sm"
+                  size="xs"
                   className="self-end"
                   disabled={!draft.trim()}
                   onClick={() => send(draft)}
@@ -191,7 +191,7 @@ export function BotNeedsYouItemCard({
           {questionText ? <InboxMarkdown text={questionText} /> : null}
           <Button
             variant="outline"
-            size="sm"
+            size="xs"
             className="self-start"
             onClick={() => openBotItem(bot, item.uid)}
           >

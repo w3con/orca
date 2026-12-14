@@ -56,7 +56,7 @@ function useDayLabel(): (at: number) => string {
 function InboxDayDivider({ label }: { label: string }): React.JSX.Element {
   return (
     <div role="separator" aria-label={label} className="relative z-[1] flex py-1 first:pt-0">
-      <span className="ml-2.5 bg-sidebar px-1.5 text-2xs leading-4 text-muted-foreground">
+      <span className="ml-2.5 bg-sidebar px-1.5 text-[11px] leading-4 text-muted-foreground">
         {label}
       </span>
     </div>
