@@ -1,6 +1,5 @@
 // The session board's table. Created only, so it needs no user_version change and older builds ignore it.
 import type { OrchestrationDb } from '../orchestration-db'
-import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL } from '../pane-key-match'
 
 const CLOSED_BY_COLUMN = `closed_by TEXT CHECK(closed_by IN ('agent', 'owner'))`
@@ -30,38 +29,28 @@ CREATE INDEX IF NOT EXISTS idx_session_board_entries_pane_suffix
 CREATE INDEX IF NOT EXISTS idx_session_board_entries_session ON session_board_entries(orca_session_id);
 `
 
-// Builds before closed_by marked a question its owner archived unanswered with this close note alone.
-const LEGACY_DISMISSED_NOTE = 'Your owner archived this question without answering.'
-
 /**
- * Gives a table from before closed_by its column, once. Its rows get who closed them: the legacy note
- * becomes the owner's archive, an answer or a read is the owner's, any other removal its agent's. An
- * answer left closed_at unset then, so a closed row lacking it takes its last change, the answer.
+ * Gives a table from before closed_by its column, once, in one write. Builds before it marked a question
+ * its owner archived unanswered with a fixed close note alone: that becomes the owner's archive. An answer
+ * or a read is the owner's, any other removal its agent's. An answer left closed_at unset then, so a closed
+ * row lacking it takes its last change, the answer.
  */
-function addClosedBy(db: Pick<OrchestrationDb, 'db'>): void {
-  runLifecycleWriteTransaction(db.db, 'session_board_closed_by', () => {
-    db.db.exec(`ALTER TABLE session_board_entries ADD COLUMN ${CLOSED_BY_COLUMN}`)
-    db.db
-      .prepare(
-        `UPDATE session_board_entries SET closed_by = 'owner', close_note = NULL
-         WHERE kind = 'question' AND state = 'removed' AND close_note = ?`
-      )
-      .run(LEGACY_DISMISSED_NOTE)
-    db.db.exec(`
-      UPDATE session_board_entries
-      SET closed_by = CASE
-            WHEN state IN ('answered', 'read') OR answer_text IS NOT NULL THEN 'owner'
-            ELSE 'agent'
-          END,
-          closed_at = COALESCE(closed_at, updated_at)
-      WHERE state <> 'open' AND closed_by IS NULL
-    `)
-  })
-}
+const ADD_CLOSED_BY_SQL = `
+BEGIN IMMEDIATE;
+ALTER TABLE session_board_entries ADD COLUMN ${CLOSED_BY_COLUMN};
+UPDATE session_board_entries SET closed_by = 'owner', close_note = NULL
+  WHERE kind = 'question' AND state = 'removed'
+    AND close_note = 'Your owner archived this question without answering.';
+UPDATE session_board_entries
+  SET closed_by = CASE WHEN state IN ('answered', 'read') OR answer_text IS NOT NULL THEN 'owner' ELSE 'agent' END,
+      closed_at = COALESCE(closed_at, updated_at)
+  WHERE state <> 'open' AND closed_by IS NULL;
+COMMIT;
+`
 
 export function installSessionBoardSchema(db: OrchestrationDb): void {
   db.db.exec(SESSION_BOARD_SCHEMA_SQL)
   if (!db.hasColumn('session_board_entries', 'closed_by')) {
-    addClosedBy(db)
+    db.db.exec(ADD_CLOSED_BY_SQL)
   }
 }
