@@ -107,6 +107,7 @@ describe('owner inbox methods', () => {
 
       for (const [name, params] of [
         ['inbox.owner.list', {}],
+        ['inbox.owner.counts', {}],
         ['inbox.owner.markNoteRead', { id: note.id }],
         ['inbox.owner.markRead', { ids: [note.id] }],
         ['inbox.owner.delete', { ids: [archived.id] }],

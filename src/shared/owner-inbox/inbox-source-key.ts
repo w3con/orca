@@ -50,8 +50,11 @@ export function parseInboxSourceKey(key: string): InboxSourceRef | null {
   return isHostedKind(kind) ? { kind, id, hostId } : null
 }
 
-/** The same source on `hostId`: a chat is one source wherever it runs, so its key stays. */
+/** The same source on `hostId`: a chat is one source wherever it runs, and a group is the owner's own, so
+ *  their keys stay. */
 export function inboxSourceKeyOnHost(key: string, hostId: ExecutionHostId): string {
   const ref = parseInboxSourceKey(key)
-  return ref && ref.kind !== SESSION ? inboxSourceKey({ ...ref, hostId }) : key
+  return ref && ref.kind !== SESSION && ref.kind !== 'group'
+    ? inboxSourceKey({ ...ref, hostId })
+    : key
 }

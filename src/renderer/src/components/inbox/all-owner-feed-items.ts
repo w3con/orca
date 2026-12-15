@@ -11,6 +11,7 @@ import type {
   OwnerInboxChat,
   OwnerInboxEntry
 } from '../../../../shared/owner-inbox/owner-inbox-entry'
+import type { OwnerInboxSourceFields } from '../../../../shared/owner-inbox/owner-inbox-open-counts'
 import type { InboxSourceLevel } from '../../../../shared/owner-inbox/inbox-source-filter'
 import {
   inboxSourceKey,
@@ -63,7 +64,7 @@ export type InboxSourceLookup = {
   /** The bot on the host whose home folder workspace this is. */
   homeBot: (worktreeId: string, hostId: ExecutionHostId) => InboxSourceBot | null
   /** The open tab name of an entry's session, read at the Agent level only. */
-  sessionName: (entry: OwnerInboxEntry, hostId: ExecutionHostId) => string | null
+  sessionName: (entry: OwnerInboxSourceFields, hostId: ExecutionHostId) => string | null
   /** A chat's first session for a session a /clear moved past it; bot items name chats by it. */
   chatRoot: (sessionId: string) => string
   /** A chat's name and start by its first session, or null when the host doesn't say. */
@@ -85,13 +86,12 @@ const unnamedChatLabel = (
 
 /** A paired server's place is its own source: the same workspace id there is another workspace. */
 function onInboxHost(source: FeedSource, host: Pick<InboxHost, 'hostId' | 'name'>): FeedSource {
-  return host.hostId === LOCAL_EXECUTION_HOST_ID
-    ? source
-    : {
-        ...source,
-        key: inboxSourceKeyOnHost(source.key, host.hostId),
-        host: host.name ?? host.hostId
-      }
+  if (host.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return source
+  }
+  const key = inboxSourceKeyOnHost(source.key, host.hostId)
+  // A group is the owner's own, whichever computer its projects are on.
+  return key === source.key ? source : { ...source, key, host: host.name ?? host.hostId }
 }
 
 /** The agent session an entry came from: its chat's session id, else its pane. */
@@ -117,9 +117,10 @@ const botSource = (bot: InboxSourceBot): FeedSource => ({
 /** A bot's own source key, as its items carry above the Agent level. */
 export const botSourceKey = (bot: InboxSourceBot): string => botSource(bot).key
 
-/** A inbox entry's source at the lookup's level, and its card's source line. */
+/** A inbox entry's source at the lookup's level, and its card's source line. It reads only the fields a
+ *  source is named by, so a host's counts of open entries name theirs as its entries do. */
 export function inboxEntrySource(
-  { entry, host }: HostedInboxEntry,
+  { entry, host }: { entry: OwnerInboxSourceFields; host: InboxHost },
   lookup: InboxSourceLookup
 ): { source: FeedSource; label: string } {
   const worktreeId = entry.worktreeId ?? ''
@@ -161,10 +162,8 @@ export function inboxEntrySource(
       : home
     return { source, label: home.label }
   }
-  // A group is the owner's own, whichever computer its projects are on.
   const level = place?.[lookup.level]
-  const source = level && lookup.level !== 'group' ? onInboxHost(level, host) : level
-  return { source: source ?? home, label: home.label }
+  return { source: (level && onInboxHost(level, host)) ?? home, label: home.label }
 }
 
 /**

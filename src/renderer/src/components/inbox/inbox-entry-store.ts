@@ -1,18 +1,13 @@
-// Every inbox host's owner inbox, read once for every reader (the Inbox tab's count, the open panel): one read
-// at a time per host, asks during it joined into one more after it, re-read on the host's inbox notices.
+// Every inbox host's owner inbox with its entries, read once for every reader of the open panel.
 import { useEffect, useSyncExternalStore } from 'react'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { onOwnerInboxChanged } from '@/lib/owner-inbox-changed-window-event'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   OwnerInboxChat,
   OwnerInboxEntry,
   OwnerInboxList
 } from '../../../../shared/owner-inbox/owner-inbox-entry'
-import { readInboxHosts, subscribeInboxHosts, type InboxHost } from './inbox-hosts'
+import { readInboxHosts, type InboxHost } from './inbox-hosts'
+import { createInboxHostReads } from './inbox-host-reads'
 import { archivedAt } from './InboxArchiveCard'
 
 /** A inbox entry with the computer whose inbox holds it: ids are that inbox's own, so never a bare id. */
@@ -20,9 +15,10 @@ export type HostedInboxEntry = { host: InboxHost; entry: OwnerInboxEntry }
 
 /** The inbox of every workspace on every inbox host: open entries, and the archive newest first. */
 export type InboxEntries = {
-  /** False until this app's own first read answers or fails; a server's read joins when it lands. */
+  /** False until the first inbox host's read answers or fails (this app's own, but in a paired web window its
+   *  server's); another server's read joins when it lands. */
   loaded: boolean
-  /** This app's own last finished read included the archive. */
+  /** That host's last finished read included the archive. */
   archiveLoaded: boolean
   entries: readonly HostedInboxEntry[]
   archive: readonly HostedInboxEntry[]
@@ -31,16 +27,6 @@ export type InboxEntries = {
   chatRoots: Readonly<Record<string, string>>
   /** Each chat's name and start, by its first session. */
   chats: Readonly<Record<string, OwnerInboxChat>>
-}
-
-type HostRead = {
-  host: InboxHost
-  /** The archive limit of the last read that finished, answered or failed; null before one has. */
-  finishedAt: number | null
-  list: OwnerInboxList | null
-  reading: boolean
-  again: boolean
-  stopNotices: () => void
 }
 
 const EMPTY: InboxEntries = {
@@ -53,14 +39,13 @@ const EMPTY: InboxEntries = {
   chats: {}
 }
 
-const reads = new Map<ExecutionHostId, HostRead>()
 const listeners = new Set<() => void>()
 // Each open reader's archive limit; reads ask for the largest.
 const archiveWants = new Map<symbol, number>()
 let inbox: InboxEntries = EMPTY
-let stopHosts: (() => void) | null = null
 
 const archiveLimit = (): number => Math.max(0, ...archiveWants.values())
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 function settled(list: OwnerInboxList, entry: OwnerInboxEntry): OwnerInboxList {
   const archive =
@@ -75,16 +60,30 @@ function settled(list: OwnerInboxList, entry: OwnerInboxEntry): OwnerInboxList {
   }
 }
 
+const hostReads = createInboxHostReads<OwnerInboxList>({
+  method: 'inbox.owner.list',
+  params: () => ({ archiveLimit: archiveLimit() }),
+  stamp: archiveLimit,
+  onChange: publish
+})
+const reads = hostReads.reads
+
 function build(): InboxEntries {
   const limit = archiveLimit()
-  const held = readInboxHosts().flatMap((host) => {
-    const read = reads.get(host.hostId)
-    return read?.list ? [{ host, list: read.list }] : []
+  const hosts = readInboxHosts()
+  const held = hosts.flatMap((host) => {
+    const list = reads.get(host.hostId)?.value
+    return list ? [{ host, list }] : []
   })
-  // Each host's archive merged newest first, cut to one page across them.
+  // Each host's archive merged newest first, then by host and id, cut to one page across them.
   const archive = held
     .flatMap(({ host, list }) => list.archive.map((entry) => ({ host, entry })))
-    .sort((a, b) => archivedAt(b.entry) - archivedAt(a.entry))
+    .sort(
+      (a, b) =>
+        archivedAt(b.entry) - archivedAt(a.entry) ||
+        compareText(a.host.hostId, b.host.hostId) ||
+        compareText(a.entry.id, b.entry.id)
+    )
   // Session ids are random per chat, so the hosts' maps never clash.
   const chatRoots: Record<string, string> = {}
   const chats: Record<string, OwnerInboxChat> = {}
@@ -92,10 +91,11 @@ function build(): InboxEntries {
     Object.assign(chatRoots, list.chatRoots)
     Object.assign(chats, list.chats)
   }
-  const local = reads.get(LOCAL_EXECUTION_HOST_ID)?.finishedAt ?? null
+  // A paired web window has no host of its own: its server's read is the first.
+  const first = hosts[0] ? (reads.get(hosts[0].hostId)?.finishedWith ?? null) : 0
   return {
-    loaded: local !== null,
-    archiveLoaded: local !== null && local > 0,
+    loaded: first !== null,
+    archiveLoaded: first !== null && first > 0,
     entries: held.flatMap(({ host, list }) => list.feed.map((entry) => ({ host, entry }))),
     archive: archive.slice(0, limit),
     archiveTruncated: archive.length > limit || held.some(({ list }) => list.archiveTruncated),
@@ -109,93 +109,16 @@ function publish(): void {
   listeners.forEach((listener) => listener())
 }
 
-function readHost(read: HostRead): void {
-  if (read.reading) {
-    read.again = true
-    return
-  }
-  read.reading = true
-  read.again = false
-  const limit = archiveLimit()
-  // A host gone from the list, or a store stopped meanwhile, takes nothing from a late answer.
-  const live = (): boolean => reads.get(read.host.hostId) === read
-  void callRuntimeRpc<OwnerInboxList>(
-    read.host.target,
-    'inbox.owner.list',
-    { archiveLimit: limit },
-    { background: true }
-  )
-    .then((list) => {
-      // A notice during the read means this answer may predate an owner action already settled.
-      if (!read.again || read.list === null) {
-        read.list = list
-      }
-    })
-    .catch((error) => {
-      console.warn(`Failed to read the owner inbox on ${read.host.hostId}:`, error)
-    })
-    .finally(() => {
-      read.reading = false
-      if (!live()) {
-        return
-      }
-      const stale = read.again
-      if (!stale || read.finishedAt === null) {
-        // A failed read still lets the Inbox show what else it holds rather than nothing.
-        read.finishedAt = limit
-        publish()
-      }
-      if (stale) {
-        readHost(read)
-      }
-    })
-}
-
-/** A host that joins the list is read and followed; one that leaves (offline, unpaired) takes its entries. */
-function followHosts(): void {
-  const hosts = readInboxHosts()
-  const listed = new Set(hosts.map((host) => host.hostId))
-  for (const [hostId, read] of reads) {
-    if (!listed.has(hostId)) {
-      read.stopNotices()
-      reads.delete(hostId)
-    }
-  }
-  for (const host of hosts) {
-    const held = reads.get(host.hostId)
-    if (held) {
-      held.host = host
-      continue
-    }
-    const read: HostRead = {
-      host,
-      finishedAt: null,
-      list: null,
-      reading: false,
-      again: false,
-      stopNotices: () => {}
-    }
-    reads.set(host.hostId, read)
-    read.stopNotices = onOwnerInboxChanged(() => readHost(read), host.hostId)
-    readHost(read)
-  }
-  publish()
-}
-
 function subscribeInboxEntries(listener: () => void): () => void {
   listeners.add(listener)
-  if (!stopHosts) {
-    stopHosts = subscribeInboxHosts(followHosts)
-    followHosts()
+  if (listeners.size === 1) {
+    hostReads.start()
   }
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) {
       // A later reader starts unloaded rather than from an old read.
-      stopHosts?.()
-      stopHosts = null
-      reads.forEach((read) => read.stopNotices())
-      reads.clear()
+      hostReads.stop()
       inbox = EMPTY
     }
   }
@@ -210,7 +133,7 @@ function wantInboxArchive(limit: number): () => void {
   const before = archiveLimit()
   archiveWants.set(key, limit)
   if (archiveLimit() > before) {
-    reads.forEach(readHost)
+    hostReads.readAll()
   }
   if (listeners.size > 0) {
     publish()
@@ -223,8 +146,8 @@ function wantInboxArchive(limit: number): () => void {
 /** Moves an entry the owner just dealt with into its host's archive, ahead of the next read. */
 export function settleInboxEntry(hostId: ExecutionHostId, entry: OwnerInboxEntry): void {
   const read = reads.get(hostId)
-  if (read?.list) {
-    read.list = settled(read.list, entry)
+  if (read?.value) {
+    read.value = settled(read.value, entry)
     publish()
   }
 }

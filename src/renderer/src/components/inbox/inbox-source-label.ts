@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import { getIntlLocale } from '@/i18n/i18n'
 import type { Bot } from '../../../../shared/bot-types'
 import { findWorktreeById, type WorktreeLookupState } from '@/store/github/refresh/worktree-refresh'
+import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -13,6 +14,7 @@ import { isStructuredTab } from '../../../../shared/agent-session/view/structure
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { OwnerInboxEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import {
+  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -60,6 +62,18 @@ function withGroup(
   return groupName && groupName !== name ? `${groupName} / ${name}` : name
 }
 
+/** The project registered on `hostId`, or this computer's (undefined) when its id is on several: a repo id may be
+ *  registered on several hosts. */
+function repoOnHost(state: Pick<AppState, 'repos'>, repoId: string, hostId?: ExecutionHostId) {
+  const rows = state.repos.filter((repo) => repo.id === repoId)
+  if (hostId) {
+    return rows.find((repo) => getRepoExecutionHostId(repo) === hostId) ?? null
+  }
+  return rows.length <= 1
+    ? (rows[0] ?? null)
+    : (rows.find((repo) => getRepoExecutionHostId(repo) === LOCAL) ?? null)
+}
+
 /** A grouped project's Group level is its group; an ungrouped project's is the project itself. */
 function placeOf(
   state: Pick<AppState, 'projectGroups'>,
@@ -89,9 +103,7 @@ export function selectInboxPlace(
 ): InboxPlace | null {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
-    const folder = selectFolderWorkspaces(state).find(
-      (entry) => entry.id === scope.folderWorkspaceId
-    )
+    const folder = selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, hostId ?? LOCAL)
     if (!folder) {
       return null
     }
@@ -107,7 +119,7 @@ export function selectInboxPlace(
   if (!worktree) {
     return null
   }
-  const repo = state.repos.find((entry) => entry.id === worktree.repoId)
+  const repo = repoOnHost(state, worktree.repoId, hostId)
   if (!repo) {
     const only = {
       key: workspaceKey(worktreeId),
@@ -144,11 +156,11 @@ export function selectInboxSourceKeyLabel(
     case 'group':
       return groupOf(state, ref.id)?.name.trim() || null
     case 'repo': {
-      const repo = state.repos.find((entry) => entry.id === ref.id)
+      const repo = repoOnHost(state, ref.id, ref.hostId === LOCAL ? undefined : ref.hostId)
       return repo ? withGroup(state, repo.projectGroupId, repo.displayName) : null
     }
     case 'folder': {
-      const folder = selectFolderWorkspaces(state).find((entry) => entry.id === ref.id)
+      const folder = selectFolderWorkspaceOnHost(state, ref.id, ref.hostId)
       return folder ? withGroup(state, folder.projectGroupId, folder.name) : null
     }
     case 'workspace':

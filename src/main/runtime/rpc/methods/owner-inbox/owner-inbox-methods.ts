@@ -19,12 +19,14 @@ import { ownerOnly } from '../bots-caller-gates'
 import { answerQuestionAndMailAsker } from './owner-inbox-answer-delivery'
 import { ownerInboxChatsOf } from './owner-inbox-chats'
 import { changed, OWNER_INBOX_AGENT_METHODS } from './owner-inbox-agent-methods'
+import { OWNER_INBOX_OPEN_COUNT_METHODS } from './owner-inbox-open-counts-method'
 
 const OWNER_ONLY = 'Only your owner answers questions and reads notes, in Orca.'
 const EMPTY_LIST = { feed: [], archive: [], archiveTruncated: false, chatRoots: {}, chats: {} }
 
 export const OWNER_INBOX_METHODS = [
   ...OWNER_INBOX_AGENT_METHODS,
+  ...OWNER_INBOX_OPEN_COUNT_METHODS,
   defineMethod({
     name: 'inbox.owner.answer',
     ...notShared('workspace'),

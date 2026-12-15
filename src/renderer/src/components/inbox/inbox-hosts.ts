@@ -42,16 +42,16 @@ export const LOCAL_INBOX_HOST: InboxHost = {
 
 /**
  * This app's runtime first, then each catalogued server that is connected and advertises the inbox; one that
- * isn't is skipped without a word. In a paired web window this app's runtime is the server, so it alone; and
- * this computer alone until main has listed the shared agents' hosts.
+ * isn't is skipped without a word. A paired web window lists its servers only, under the host id the bot
+ * catalog keys them by; elsewhere this computer is alone until main has listed the shared agents' hosts.
  */
 export function computeInboxHosts(
   input: InboxHostsInput,
   { webClient }: { webClient: boolean }
 ): InboxHost[] {
-  const hosts = [LOCAL_INBOX_HOST]
+  const hosts = webClient ? [] : [LOCAL_INBOX_HOST]
   // Until main has said which hosts are shared agents' (or if it could not), any server may be a teammate's.
-  const shared = webClient ? null : listedSharedBotHostEnvironmentIds()
+  const shared = listedSharedBotHostEnvironmentIds()
   if (!shared) {
     return hosts
   }
