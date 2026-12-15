@@ -91,6 +91,201 @@ describe('owner inbox entry store', () => {
     })
   })
 
+  it('renames a table from before closed_by and gives its rows who closed them and when, once', () => {
+    const path = databasePath()
+    openDb(path)
+    open.pop()!.close()
+    const old = new Database(path)
+    old.exec(`DROP TABLE owner_inbox_entries;
+      CREATE TABLE session_board_entries (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, worktree_id TEXT, pane_key TEXT, orca_session_id TEXT,
+        title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ask_json TEXT,
+        state TEXT NOT NULL DEFAULT 'open', answer_text TEXT, close_note TEXT,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER);
+      CREATE INDEX idx_session_board_entries_session ON session_board_entries(orca_session_id)`)
+    const insert = old.prepare(
+      `INSERT INTO session_board_entries
+         (id, kind, pane_key, title, ask_json, state, answer_text, close_note, created_at, updated_at, closed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 100, ?, ?)`
+    )
+    const legacyAsk = JSON.stringify({
+      questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }], recommended: 0 }]
+    })
+    insert.run(
+      'q_dismissed',
+      'question',
+      PANE,
+      'Ship?',
+      null,
+      'removed',
+      null,
+      'Your owner archived this question without answering.',
+      300,
+      300
+    )
+    insert.run(
+      'q_answered',
+      'question',
+      PANE,
+      'Merge now?',
+      legacyAsk,
+      'answered',
+      'Wait',
+      null,
+      200,
+      null
+    )
+    insert.run(
+      'q_withdrawn',
+      'question',
+      PANE,
+      'Reset?',
+      null,
+      'removed',
+      null,
+      'recorded',
+      400,
+      400
+    )
+    insert.run('n_open', 'note', PANE, 'Green', null, 'open', null, null, 100, null)
+    old.close()
+
+    const upgraded = openDb(path)
+    const named = (pattern: string): unknown[] =>
+      upgraded.db
+        .prepare('SELECT name FROM sqlite_master WHERE name LIKE ? ORDER BY name')
+        .all(pattern)
+    expect(named('%session_board%')).toEqual([])
+    expect(named('%owner_inbox%')).toEqual([
+      { name: 'idx_owner_inbox_entries_archive' },
+      { name: 'idx_owner_inbox_entries_pane_suffix' },
+      { name: 'idx_owner_inbox_entries_session' },
+      { name: 'idx_owner_inbox_entries_worktree_state' },
+      { name: 'owner_inbox_entries' },
+      { name: 'sqlite_autoindex_owner_inbox_entries_1' }
+    ])
+    expect(upgraded.getOwnerInboxEntry('q_answered')).toMatchObject({
+      revision: 1,
+      agent: null,
+      model: null
+    })
+    expect(upgraded.getOwnerInboxAskerIdentity('q_answered')).toEqual({
+      processIncarnation: null,
+      launchTokenHash: null,
+      legacy: true
+    })
+    expect(upgraded.getOwnerInboxEntry('q_dismissed')).toMatchObject({
+      closedBy: 'owner',
+      closeNote: null,
+      closedAt: 300
+    })
+    expect(isDismissedQuestion(upgraded.getOwnerInboxEntry('q_dismissed')!)).toBe(true)
+    expect(upgraded.getOwnerInboxEntry('q_answered')).toMatchObject({
+      closedBy: 'owner',
+      closedAt: 200,
+      ask: { questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }], recommended: 0 }] }
+    })
+    expect(upgraded.getOwnerInboxEntry('q_withdrawn')).toMatchObject({
+      closedBy: 'agent',
+      closeNote: 'recorded'
+    })
+    expect(upgraded.getOwnerInboxEntry('n_open')).toMatchObject({
+      closedBy: null,
+      closedAt: null
+    })
+    open.pop()!.close()
+    // Opening again finds nothing left to upgrade.
+    const reopened = openDb(path)
+    expect(reopened.getOwnerInboxEntry('q_withdrawn')).toMatchObject({ closedBy: 'agent' })
+    // The answer's backfilled close is what retention reads.
+    expect(reopened.deleteOwnerInboxArchivedBefore(250)).toBe(1)
+    expect(reopened.getOwnerInboxEntry('q_answered')).toBeUndefined()
+  })
+
+  it.each([
+    ['before revisions', ''],
+    [
+      'from an earlier build with revisions and asker processes',
+      ', revision INTEGER NOT NULL DEFAULT 1, asker_incarnation TEXT'
+    ]
+  ])('gives a current table %s its missing columns, keeping every row, once', (_, extra) => {
+    const path = databasePath()
+    openDb(path)
+    open.pop()!.close()
+    const old = new Database(path)
+    old.exec(`DROP TABLE owner_inbox_entries;
+      CREATE TABLE owner_inbox_entries (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, worktree_id TEXT, pane_key TEXT, orca_session_id TEXT,
+        title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ask_json TEXT,
+        state TEXT NOT NULL DEFAULT 'open', answer_text TEXT, close_note TEXT,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER, closed_by TEXT${extra})`)
+    old
+      .prepare(
+        `INSERT INTO owner_inbox_entries (id, kind, pane_key, title, state, created_at, updated_at, closed_at, closed_by)
+         VALUES ('q_open', 'question', ?, 'Merge now?', 'open', 100, 100, NULL, NULL),
+                ('q_done', 'question', ?, 'Ship?', 'answered', 100, 200, 200, 'owner')`
+      )
+      .run(PANE, PANE)
+    old.close()
+    const snapshot = (db: OrchestrationDb) =>
+      db.db.prepare('SELECT id, state, closed_at FROM owner_inbox_entries ORDER BY id').all()
+
+    const upgraded = openDb(path)
+    const rows = [
+      { id: 'q_done', state: 'answered', closed_at: 200 },
+      { id: 'q_open', state: 'open', closed_at: null }
+    ]
+    expect(snapshot(upgraded)).toEqual(rows)
+    expect(upgraded.getOwnerInboxEntry('q_open')).toMatchObject({
+      revision: 1,
+      agent: null,
+      model: null
+    })
+    // The rows the upgrade found are marked; one written afterwards, with no identity, is not.
+    const written = upgraded.addOwnerInboxEntry({
+      kind: 'question',
+      asker: { ...terminalAsker, processIncarnation: null },
+      title: 'After',
+      body: ''
+    })
+    expect(upgraded.getOwnerInboxAskerIdentity('q_open')).toEqual({
+      processIncarnation: null,
+      launchTokenHash: null,
+      legacy: true
+    })
+    expect(upgraded.getOwnerInboxAskerIdentity(written.id).legacy).toBe(false)
+    open.pop()!.close()
+    expect(snapshot(openDb(path))).toEqual([...rows, expect.objectContaining({ state: 'open' })])
+    expect(openDb(path).getOwnerInboxAskerIdentity(written.id).legacy).toBe(false)
+  })
+
+  it('leaves the table as it was when a step of its upgrade fails', () => {
+    const path = databasePath()
+    openDb(path)
+    open.pop()!.close()
+    const old = new Database(path)
+    // No closed_at: the closed_by backfill fails after its column was added.
+    old.exec(`DROP TABLE owner_inbox_entries;
+      CREATE TABLE owner_inbox_entries (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, worktree_id TEXT, pane_key TEXT, orca_session_id TEXT,
+        title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ask_json TEXT,
+        state TEXT NOT NULL DEFAULT 'open', answer_text TEXT, close_note TEXT,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+      INSERT INTO owner_inbox_entries (id, kind, title, state, created_at, updated_at)
+        VALUES ('q_done', 'question', 'Ship?', 'answered', 100, 200)`)
+    old.close()
+
+    expect(() => new OrchestrationDb(path)).toThrow()
+
+    const after = new Database(path)
+    const columns = after.prepare('PRAGMA table_info(owner_inbox_entries)').all()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PRAGMA table_info rows always carry a name
+    expect(columns.map((column) => (column as { name: string }).name)).not.toContain('closed_by')
+    // Nothing is left open: a write goes through.
+    after.exec("UPDATE owner_inbox_entries SET title = 'Ship it?'")
+    after.close()
+  })
+
   it('lists an asker only its own questions, and keeps removed ones as history', () => {
     const db = openDb(':memory:')
     const mine = db.addOwnerInboxEntry({

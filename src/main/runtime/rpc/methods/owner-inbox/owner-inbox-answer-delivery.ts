@@ -33,20 +33,34 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
   return reach.kind === 'reachable'
 }
 
+/** Owner build only: a question asked before the identity columns existed keeps the pane's current terminal. */
+function askingTerminalOf(
+  runtime: OrcaRuntimeService,
+  entry: QuestionEntry,
+  identity: { processIncarnation: string | null; launchTokenHash: string | null; legacy: boolean }
+): string | null {
+  if (!entry.paneKey) {
+    return null
+  }
+  if (identity.legacy) {
+    return runtime.getTerminalHandleForPaneKey(entry.paneKey)
+  }
+  return identity.processIncarnation
+    ? runtime.confirmOrchestrationCompatibilityAgent(entry.paneKey, {
+        processIncarnation: identity.processIncarnation,
+        launchTokenHash: identity.launchTokenHash
+      })
+    : null
+}
+
 /** The mailbox of the agent that asked, if it is still that agent and running: its terminal agent as
  *  proved when it asked, else its chat. */
 function recipientOf(
   runtime: OrcaRuntimeService,
   entry: QuestionEntry,
-  identity: { processIncarnation: string | null; launchTokenHash: string | null }
+  identity: { processIncarnation: string | null; launchTokenHash: string | null; legacy: boolean }
 ): string {
-  const terminal =
-    entry.paneKey && identity.processIncarnation
-      ? runtime.confirmOrchestrationCompatibilityAgent(entry.paneKey, {
-          processIncarnation: identity.processIncarnation,
-          launchTokenHash: identity.launchTokenHash
-        })
-      : null
+  const terminal = askingTerminalOf(runtime, entry, identity)
   if (terminal) {
     return terminal
   }

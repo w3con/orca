@@ -76,15 +76,20 @@ export function getOwnerInboxEntry(this: OrchestrationDb, id: string): OwnerInbo
 export function getOwnerInboxAskerIdentity(
   this: OrchestrationDb,
   id: string
-): { processIncarnation: string | null; launchTokenHash: string | null } {
+): { processIncarnation: string | null; launchTokenHash: string | null; legacy: boolean } {
   const row = this.db
-    .prepare('SELECT asker_incarnation, asker_launch_hash FROM owner_inbox_entries WHERE id = ?')
+    .prepare(
+      'SELECT asker_incarnation, asker_launch_hash, asker_legacy FROM owner_inbox_entries WHERE id = ?'
+    )
     .get(id)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the two selected columns of a table this file creates.
-  const found = row as Pick<OwnerInboxRow, 'asker_incarnation' | 'asker_launch_hash'> | undefined
+  const found = row as
+    | Pick<OwnerInboxRow, 'asker_incarnation' | 'asker_launch_hash' | 'asker_legacy'>
+    | undefined
   return {
     processIncarnation: found?.asker_incarnation ?? null,
-    launchTokenHash: found?.asker_launch_hash ?? null
+    launchTokenHash: found?.asker_launch_hash ?? null,
+    legacy: found?.asker_legacy === 1
   }
 }
 
@@ -117,6 +122,10 @@ function isSameAgent(row: OwnerInboxRow, asker: OwnerInboxAsker): boolean {
     return true
   }
   if (asker.orcaSessionId !== null && row.orca_session_id === asker.orcaSessionId) {
+    return true
+  }
+  // Owner build only: a question asked before the identity columns existed stays the pane's.
+  if (row.pane_key !== null && row.asker_legacy === 1) {
     return true
   }
   return (
