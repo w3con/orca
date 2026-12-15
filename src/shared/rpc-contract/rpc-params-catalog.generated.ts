@@ -2000,6 +2000,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'inbox.owner.answer': InboxOwnerAnswer,
+  'inbox.owner.counts': null,
   'inbox.owner.delete': InboxOwnerDelete,
   'inbox.owner.dismiss': InboxOwnerDismiss,
   'inbox.owner.list': InboxOwnerList,

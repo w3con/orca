@@ -1,5 +1,5 @@
-// What the Inbox shows, and its tab's count of what waits: both read from the one inbox entry and bot store, named
-// at the chosen level, so the count is always the length of the feed the panel shows.
+// What the Inbox shows, and its tab's count of what waits, named at the chosen level. The panel reads every
+// entry and bot item; the tab only the counts each host publishes, so a closed Inbox loads no list.
 import { useShallow } from 'zustand/react/shallow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -8,9 +8,10 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import type { OwnerInboxEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
+import type { OwnerInboxSourceFields } from '../../../../shared/owner-inbox/owner-inbox-open-counts'
 import {
   hiddenInboxSources,
+  type InboxSourceFilter,
   type InboxSourceLevel
 } from '../../../../shared/owner-inbox/inbox-source-filter'
 import {
@@ -20,11 +21,14 @@ import {
   selectInboxPlace,
   type InboxPlaceState
 } from './inbox-source-label'
-import { useInboxEntries, type HostedInboxEntry, type InboxEntries } from './inbox-entry-store'
+import { useInboxEntries, type InboxEntries } from './inbox-entry-store'
+import { useInboxOpenCounts } from './inbox-open-counts-store'
 import { useInboxBots, type InboxBots } from './inbox-bot-needs-you'
+import type { InboxHost } from './inbox-hosts'
 import {
   botSourceKey,
-  inboxEntryItemKey,
+  inboxEntrySource,
+  inboxEntrySessionId,
   buildAllFeedItems,
   buildInboxEntryFeedItems,
   inboxFeedContent,
@@ -45,26 +49,31 @@ export type InboxFeed = InboxFeedContent & {
   bots: InboxBots['all']
 }
 
+/** An entry, or a host's count of them, with the computer whose inbox holds it. */
+type SourceRef = { host: InboxHost; entry: OwnerInboxSourceFields }
+
 // This app's own entries name places as before; a server's pick its own among same-id workspaces.
 const placeKey = (hostId: string, worktreeId: string): string => `${hostId}\0${worktreeId}`
+const sessionNameKey = (hostId: string, entry: OwnerInboxSourceFields): string =>
+  `${hostId}\0${entry.worktreeId ?? ''}\0${inboxEntrySessionId(entry) ?? ''}`
 
-/** The tab names of the entries' sessions, by item key; read at the Agent level only. Only the tabs of
+/** The tab names of the entries' sessions, by session; read at the Agent level only. Only the tabs of
  *  the entries' workspaces are selected, so another workspace's tabs never re-render the Inbox. */
 function useSessionNames(
-  entries: readonly HostedInboxEntry[],
+  refs: readonly SourceRef[],
   wanted: boolean,
   placeState: InboxPlaceState
 ): ReadonlyMap<string, string | null> {
   const worktreeIds = wanted
-    ? [...new Set(entries.flatMap(({ entry }) => (entry.worktreeId ? [entry.worktreeId] : [])))]
+    ? [...new Set(refs.flatMap(({ entry }) => (entry.worktreeId ? [entry.worktreeId] : [])))]
     : []
   const tabs = useAppStore(
     useShallow((state) => worktreeIds.map((id) => state.unifiedTabsByWorktree[id]))
   )
   const tabsOf = new Map(worktreeIds.map((id, index) => [id, tabs[index]]))
   return new Map(
-    (wanted ? entries : []).map(({ host, entry }) => [
-      inboxEntryItemKey(host.hostId, entry.id),
+    (wanted ? refs : []).map(({ host, entry }) => [
+      sessionNameKey(host.hostId, entry),
       inboxSessionName(
         placeState,
         entry.worktreeId ? tabsOf.get(entry.worktreeId) : undefined,
@@ -75,31 +84,28 @@ function useSessionNames(
   )
 }
 
-type InboxItems = {
-  inbox: InboxEntries
-  bots: InboxBots
-  level: InboxSourceLevel
-  hidden: ReadonlySet<string>
-  items: FeedItem[]
-  archive: InboxEntryFeedItem[]
+type InboxSourceNaming = {
+  lookup: InboxSourceLookup
+  /** Whether the entry's workspace is known, or the store loaded: entries of one it hasn't wait, so a hidden
+   *  project never flashes in. */
+  placed: (ref: SourceRef) => boolean
 }
 
-/**
- * The feed and archive as items at the chosen level. `names`: name Agent-level sources by their tabs (only
- * labels, never keys, depend on them). Entries of a workspace the store hasn't loaded yet wait for it, so a
- * hidden project never flashes in.
- */
-function useInboxItems(archiveLimit: number, names: boolean): InboxItems {
+/** Names the sources of `refs` at the filter's level. `names`: name Agent-level sources by their tabs (only
+ *  labels, never keys, depend on them). */
+function useInboxSourceNaming(
+  filter: InboxSourceFilter,
+  refs: readonly SourceRef[],
+  names: boolean,
+  chatsOf: Pick<InboxEntries, 'chatRoots' | 'chats'>,
+  bots: InboxBots
+): InboxSourceNaming {
   const t = useTranslate()
-  const inbox = useInboxEntries(archiveLimit)
-  const bots = useInboxBots()
-  const filter = useAppStore((state) => state.inboxSourceFilter)
   const ready = useAppStore((state) => state.workspaceSessionReady)
   const placeState = useAppStore(useShallow(pickInboxPlaceState))
-  const entries = [...inbox.entries, ...inbox.archive]
-  const sessionNames = useSessionNames(entries, names && filter.level === 'agent', placeState)
+  const sessionNames = useSessionNames(refs, names && filter.level === 'agent', placeState)
   const places = new Map<string, InboxPlace | null>()
-  for (const { host, entry } of entries) {
+  for (const { host, entry } of refs) {
     const key = entry.worktreeId ? placeKey(host.hostId, entry.worktreeId) : null
     if (entry.worktreeId && key && !places.has(key)) {
       const hostId = host.hostId === LOCAL_EXECUTION_HOST_ID ? undefined : host.hostId
@@ -115,18 +121,36 @@ function useInboxItems(archiveLimit: number, names: boolean): InboxItems {
     level: filter.level,
     place: (worktreeId, hostId) => places.get(placeKey(hostId, worktreeId)) ?? null,
     homeBot,
-    sessionName: (entry: OwnerInboxEntry, hostId) =>
-      sessionNames.get(inboxEntryItemKey(hostId, entry.id)) ?? null,
-    chatRoot: (sessionId) => inbox.chatRoots[sessionId] ?? sessionId,
-    chat: (chatRoot) => inbox.chats[chatRoot] ?? null,
+    sessionName: (entry, hostId) => sessionNames.get(sessionNameKey(hostId, entry)) ?? null,
+    chatRoot: (sessionId) => chatsOf.chatRoots[sessionId] ?? sessionId,
+    chat: (chatRoot) => chatsOf.chats[chatRoot] ?? null,
     startLabel: inboxStartLabel,
     noWorkspaceLabel: t('inbox.noWorkspace', 'No workspace')
   }
-  const placed = ({ host, entry }: HostedInboxEntry): boolean =>
+  const placed = ({ host, entry }: SourceRef): boolean =>
     ready ||
     !entry.worktreeId ||
     places.get(placeKey(host.hostId, entry.worktreeId)) != null ||
     homeBot(entry.worktreeId, host.hostId) !== null
+  return { lookup, placed }
+}
+
+type InboxItems = {
+  inbox: InboxEntries
+  bots: InboxBots
+  level: InboxSourceLevel
+  hidden: ReadonlySet<string>
+  items: FeedItem[]
+  archive: InboxEntryFeedItem[]
+}
+
+/** The feed and archive as items at the chosen level. `names`: see `useInboxSourceNaming`. */
+function useInboxItems(archiveLimit: number, names: boolean): InboxItems {
+  const inbox = useInboxEntries(archiveLimit)
+  const bots = useInboxBots(true)
+  const filter = useAppStore((state) => state.inboxSourceFilter)
+  const refs = [...inbox.entries, ...inbox.archive]
+  const { lookup, placed } = useInboxSourceNaming(filter, refs, names, inbox, bots)
   return {
     inbox,
     bots,
@@ -153,13 +177,38 @@ export function useInboxFeed(archiveLimit: number): InboxFeed {
   }
 }
 
-/** What the Inbox's tab counts as waiting: the items its feed shows, hidden sources left out. */
+/**
+ * What the Inbox's tab counts as waiting, hidden sources left out: each host's published count of open entries
+ * by source, and each bot's published Needs you count. A bot's items are read only when the Agent level hides a
+ * chat, which a bot's count cannot say apart.
+ */
 export function useInboxWaitingCount(): number {
-  const { items, hidden, bots } = useInboxItems(0, false)
-  // A bot whose list is not read yet still counts what its host reports, unless the bot is hidden.
-  const unread = bots.needsYou.reduce(
-    (sum, { bot, unread }) => (hidden.has(botSourceKey(bot)) ? sum : sum + unread),
+  const counts = useInboxOpenCounts()
+  const filter = useAppStore((state) => state.inboxSourceFilter)
+  const hidden = hiddenInboxSources(filter)
+  const readBotItems = filter.level === 'agent' && hidden.size > 0
+  const bots = useInboxBots(readBotItems)
+  const { lookup, placed } = useInboxSourceNaming(
+    filter,
+    counts.groups,
+    false,
+    { chatRoots: counts.chatRoots, chats: {} },
+    bots
+  )
+  const entries = counts.groups.reduce(
+    (sum, group) =>
+      placed(group) && !hidden.has(inboxEntrySource(group, lookup).source.key)
+        ? sum + group.count
+        : sum,
     0
   )
-  return shownInboxItems(items, hidden).length + unread
+  const shownBots = bots.needsYou.filter(({ bot }) => !hidden.has(botSourceKey(bot)))
+  if (!readBotItems) {
+    return entries + shownBots.reduce((sum, { count }) => sum + count, 0)
+  }
+  // A bot whose list is not read yet still counts what its host reports, unless the bot is hidden.
+  const unread = shownBots.reduce((sum, bot) => sum + bot.unread, 0)
+  return (
+    entries + shownInboxItems(buildAllFeedItems([], bots.needsYou, lookup), hidden).length + unread
+  )
 }

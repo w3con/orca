@@ -1,5 +1,6 @@
-// The inbox hosts' bots, and the items of those counted "Needs you", read through each bot's shared Items list
-// read (one read per bot with its Items tab, re-read on that bot's item notices only).
+// The inbox hosts' bots, and the items of those counted "Needs you". A reader of the counts alone follows what
+// each host already publishes; only a reader of the items reads each bot's shared Items list (one read per bot
+// with its Items tab, re-read on that bot's item notices only).
 import { useSyncExternalStore } from 'react'
 import {
   readBotItemsNeedingOwner,
@@ -17,8 +18,10 @@ export type BotNeedsYouEntry = {
   bot: Bot
   /** Its unsnoozed Needs you items; none until its list is read. */
   items: readonly BotItem[]
-  /** Its host's Needs you count while its list is unread (not yet, or failed); 0 once read. */
+  /** Its host's Needs you count while its list is unread (not yet, or failed, or not followed); 0 once read. */
   unread: number
+  /** What the Inbox counts of it: its items once its list is read, else its host's count. */
+  count: number
 }
 
 export type InboxBots = {
@@ -36,6 +39,7 @@ const followed = new Map<string, Followed>()
 const listeners = new Set<() => void>()
 let bots: InboxBots = EMPTY
 let stopFollowing: (() => void) | null = null
+let itemReaders = 0
 
 const sameList = <T>(a: readonly T[], b: readonly T[]): boolean =>
   a.length === b.length && a.every((value, index) => value === b[index])
@@ -53,18 +57,23 @@ function needsYouItems(held: Followed, bot: Bot): readonly BotItem[] {
   return held.items
 }
 
-/** Follows the counted bots' item lists and publishes; an unchanged answer keeps its arrays. */
+/** Follows the counted bots' item lists while an items reader is open, and publishes; an unchanged answer keeps its arrays. */
 function sync(): void {
+  const followItems = itemReaders > 0
   const all = readInboxHosts().flatMap((host) => readHostBots(host.hostId))
   const counted = all.filter((bot) => (readBotItemsNeedingOwner(bot) ?? 0) > 0)
   const keys = new Set(counted.map(botRefKey))
   for (const [key, held] of followed) {
-    if (!keys.has(key)) {
+    if (!followItems || !keys.has(key)) {
       held.stop()
       followed.delete(key)
     }
   }
   const needsYou = counted.map((bot) => {
+    const published = readBotItemsNeedingOwner(bot) ?? 0
+    if (!followItems) {
+      return { bot, items: NO_ITEMS, unread: published, count: published }
+    }
     const key = botRefKey(bot)
     let held = followed.get(key)
     if (!held) {
@@ -74,16 +83,17 @@ function sync(): void {
       held = added
     }
     const items = needsYouItems(held, bot)
-    const unread = held.read === null ? (readBotItemsNeedingOwner(bot) ?? 0) : 0
-    return { bot, items, unread }
+    const unread = held.read === null ? published : 0
+    return { bot, items, unread, count: held.read === null ? published : items.length }
   })
   const sameNeedsYou =
     needsYou.length === bots.needsYou.length &&
     needsYou.every(
-      ({ bot, items, unread }, index) =>
+      ({ bot, items, unread, count }, index) =>
         bot === bots.needsYou[index].bot &&
         items === bots.needsYou[index].items &&
-        unread === bots.needsYou[index].unread
+        unread === bots.needsYou[index].unread &&
+        count === bots.needsYou[index].count
     )
   const next = {
     all: sameList(all, bots.all) ? bots.all : all,
@@ -95,8 +105,11 @@ function sync(): void {
   }
 }
 
-function subscribeInboxBots(listener: () => void): () => void {
+function subscribeInboxBots(listener: () => void, items: boolean): () => void {
   listeners.add(listener)
+  if (items) {
+    itemReaders += 1
+  }
   if (!stopFollowing) {
     const stopCatalog = subscribeToBotChanges(sync)
     const stopHosts = subscribeInboxHosts(sync)
@@ -105,22 +118,39 @@ function subscribeInboxBots(listener: () => void): () => void {
       stopHosts()
     }
     sync()
+  } else if (items && itemReaders === 1) {
+    sync()
   }
   return () => {
     listeners.delete(listener)
+    if (items) {
+      itemReaders -= 1
+    }
     if (listeners.size === 0) {
       stopFollowing?.()
       stopFollowing = null
       followed.forEach((held) => held.stop())
       followed.clear()
       bots = EMPTY
+    } else if (items && itemReaders === 0) {
+      sync()
     }
   }
 }
 
+const subscribeWithItems = (listener: () => void): (() => void) =>
+  subscribeInboxBots(listener, true)
+const subscribeCountsOnly = (listener: () => void): (() => void) =>
+  subscribeInboxBots(listener, false)
+
 const readInboxBots = (): InboxBots => bots
 
-/** The inbox hosts' bots and their Needs you items, followed while any reader holds them. */
-export function useInboxBots(): InboxBots {
-  return useSyncExternalStore(subscribeInboxBots, readInboxBots, readInboxBots)
+/** The inbox hosts' bots and their Needs you, followed while any reader holds them. `items`: read each counted
+ *  bot's items too; without it only the counts its host publishes. */
+export function useInboxBots(items: boolean): InboxBots {
+  return useSyncExternalStore(
+    items ? subscribeWithItems : subscribeCountsOnly,
+    readInboxBots,
+    readInboxBots
+  )
 }
