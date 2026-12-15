@@ -1,11 +1,10 @@
 // One read of every inbox host's owner inbox for a store: one read at a time per host, asks during it joined into
 // one more after it, re-read on the host's inbox notices. A read sent before the host's event stream came
-// back says nothing of it now, so its answer is dropped and the host is read again.
+// back (the bot catalog's coming-back of the host) says nothing of it now, so its answer is dropped and the host
+// is read again.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import {
-  onOwnerInboxChanged,
-  onOwnerInboxStreamCameBack
-} from '@/lib/owner-inbox-changed-window-event'
+import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
+import { onOwnerInboxChanged } from '@/lib/owner-inbox-changed-window-event'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { readInboxHosts, subscribeInboxHosts, type InboxHost } from './inbox-hosts'
 
@@ -14,8 +13,6 @@ export type InboxHostRead<T> = {
   value: T | null
   /** What `stamp` said when the last read that finished (answered or failed) was sent; null before one has. */
   finishedWith: number | null
-  /** How many times the host's stream has come back; a read sent under an earlier count is dropped. */
-  generation: number
   reading: boolean
   again: boolean
   stopNotices: () => void
@@ -48,7 +45,8 @@ export function createInboxHostReads<T>(options: {
     read.reading = true
     read.again = false
     const stamp = options.stamp?.() ?? 0
-    const generation = read.generation
+    const hostId = read.host.hostId
+    const generation = botHostGeneration(hostId)
     // A host gone from the list, or a store stopped meanwhile, takes nothing from a late answer.
     const live = (): boolean => reads.get(read.host.hostId) === read
     void callRuntimeRpc<T>(read.host.target, options.method, options.params(), {
@@ -56,7 +54,7 @@ export function createInboxHostReads<T>(options: {
     })
       .then((value) => {
         // A notice during the read means this answer may predate a change already made.
-        if (generation === read.generation && (!read.again || read.value === null)) {
+        if (generation === botHostGeneration(hostId) && (!read.again || read.value === null)) {
           read.value = value
         }
       })
@@ -68,7 +66,7 @@ export function createInboxHostReads<T>(options: {
         if (!live()) {
           return
         }
-        const outdated = generation !== read.generation
+        const outdated = generation !== botHostGeneration(hostId)
         if (!outdated && (!read.again || read.finishedWith === null)) {
           // A failed read still lets the Inbox show what else it holds rather than nothing.
           read.finishedWith = stamp
@@ -99,17 +97,17 @@ export function createInboxHostReads<T>(options: {
         host,
         value: null,
         finishedWith: null,
-        generation: 0,
         reading: false,
         again: false,
         stopNotices: () => {}
       }
       reads.set(host.hostId, read)
       const stopChanges = onOwnerInboxChanged(() => readHost(read), host.hostId)
-      const stopCameBack = onOwnerInboxStreamCameBack(() => {
-        read.generation += 1
-        readHost(read)
-      }, host.hostId)
+      const stopCameBack = onBotHostCameBack((cameBackId) => {
+        if (cameBackId === host.hostId) {
+          readHost(read)
+        }
+      })
       read.stopNotices = () => {
         stopChanges()
         stopCameBack()

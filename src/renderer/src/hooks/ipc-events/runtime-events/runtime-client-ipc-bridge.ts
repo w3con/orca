@@ -4,7 +4,6 @@ import {
 } from '../../../lib/work-items/linear/linear-linked-issue-refresh'
 import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
 import { emitPairedBotsChanged, emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
-import { emitOwnerInboxStreamCameBackWindowEvent } from '@/lib/owner-inbox-changed-window-event'
 import { readBotChangeScopeWithItems } from '../../../../../shared/bots/bot-change-scope'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
 import { applyHostWorkspaceRowEvent } from '../workspace-catalog/worktree-metadata-set-events'
@@ -262,7 +261,6 @@ export function registerRuntimeClientIpcBridge(
               requestProjectRefresh(environmentId)
               // Changes during the outage were lost, not queued: reads from before prove nothing now.
               emitPairedBotsStreamCameBack(environmentId)
-              emitOwnerInboxStreamCameBackWindowEvent(toRuntimeExecutionHostId(environmentId))
               useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
             },
             markEnvironmentSshStateStale: () =>

@@ -1,7 +1,7 @@
 // The inbox hosts' bots, and the items of those counted "Needs you". A reader of the counts alone follows what
 // each host already publishes; only a reader of the items reads each bot's shared Items list (one read per bot
 // with its Items tab, re-read on that bot's item notices only).
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import {
   readBotItemsNeedingOwner,
   readHostBots,
@@ -105,11 +105,8 @@ function sync(): void {
   }
 }
 
-function subscribeInboxBots(listener: () => void, items: boolean): () => void {
+function subscribeInboxBots(listener: () => void): () => void {
   listeners.add(listener)
-  if (items) {
-    itemReaders += 1
-  }
   if (!stopFollowing) {
     const stopCatalog = subscribeToBotChanges(sync)
     const stopHosts = subscribeInboxHosts(sync)
@@ -118,39 +115,38 @@ function subscribeInboxBots(listener: () => void, items: boolean): () => void {
       stopHosts()
     }
     sync()
-  } else if (items && itemReaders === 1) {
-    sync()
   }
   return () => {
     listeners.delete(listener)
-    if (items) {
-      itemReaders -= 1
-    }
     if (listeners.size === 0) {
       stopFollowing?.()
       stopFollowing = null
       followed.forEach((held) => held.stop())
       followed.clear()
       bots = EMPTY
-    } else if (items && itemReaders === 0) {
-      sync()
     }
   }
 }
 
-const subscribeWithItems = (listener: () => void): (() => void) =>
-  subscribeInboxBots(listener, true)
-const subscribeCountsOnly = (listener: () => void): (() => void) =>
-  subscribeInboxBots(listener, false)
+/** Wants each counted bot's items read, until released; the subscription itself stays as it is. */
+function wantInboxBotItems(): () => void {
+  itemReaders += 1
+  if (stopFollowing) {
+    sync()
+  }
+  return () => {
+    itemReaders -= 1
+    if (stopFollowing) {
+      sync()
+    }
+  }
+}
 
 const readInboxBots = (): InboxBots => bots
 
 /** The inbox hosts' bots and their Needs you, followed while any reader holds them. `items`: read each counted
  *  bot's items too; without it only the counts its host publishes. */
 export function useInboxBots(items: boolean): InboxBots {
-  return useSyncExternalStore(
-    items ? subscribeWithItems : subscribeCountsOnly,
-    readInboxBots,
-    readInboxBots
-  )
+  useEffect(() => (items ? wantInboxBotItems() : undefined), [items])
+  return useSyncExternalStore(subscribeInboxBots, readInboxBots, readInboxBots)
 }

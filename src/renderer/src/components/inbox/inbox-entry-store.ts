@@ -91,11 +91,12 @@ function build(): InboxEntries {
     Object.assign(chatRoots, list.chatRoots)
     Object.assign(chats, list.chats)
   }
-  // A paired web window has no host of its own: its server's read is the first.
-  const first = hosts[0] ? (reads.get(hosts[0].hostId)?.finishedWith ?? null) : 0
+  // A paired web window has no host of its own: its server's read is the first. No host is an empty Inbox.
+  const first = hosts[0] ? (reads.get(hosts[0].hostId)?.finishedWith ?? null) : null
+  const none = hosts.length === 0
   return {
-    loaded: first !== null,
-    archiveLoaded: first !== null && first > 0,
+    loaded: none || first !== null,
+    archiveLoaded: none || (first !== null && first > 0),
     entries: held.flatMap(({ host, list }) => list.feed.map((entry) => ({ host, entry }))),
     archive: archive.slice(0, limit),
     archiveTruncated: archive.length > limit || held.some(({ list }) => list.archiveTruncated),
