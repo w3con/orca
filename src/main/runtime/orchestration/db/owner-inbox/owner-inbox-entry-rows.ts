@@ -37,6 +37,8 @@ export type OwnerInboxRow = {
   closed_at: number | null
   closed_by: OwnerInboxCloser | null
   revision: number
+  /** The asker's terminal process when it asked; an answer goes only to that process. */
+  asker_incarnation: string | null
 }
 
 /** Who wrote an entry: the pane it runs in, or the chat session it is. */
@@ -44,6 +46,8 @@ export type OwnerInboxAsker = {
   worktreeId: string | null
   paneKey: string | null
   orcaSessionId: string | null
+  /** The terminal process behind the pane at that time; null for a chat with no terminal. */
+  processIncarnation: string | null
 }
 
 export type OwnerInboxFilter = {

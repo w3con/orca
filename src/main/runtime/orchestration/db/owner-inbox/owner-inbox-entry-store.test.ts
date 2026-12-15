@@ -14,12 +14,14 @@ const OTHER_PANE = 'tab_a:22222222-2222-4222-8222-222222222222'
 const terminalAsker: OwnerInboxAsker = {
   worktreeId: 'wt_1',
   paneKey: PANE,
-  orcaSessionId: null
+  orcaSessionId: null,
+  processIncarnation: 'pty_a:inc_1'
 }
 const chatAsker: OwnerInboxAsker = {
   worktreeId: 'wt_1',
   paneKey: null,
-  orcaSessionId: 'chat_root'
+  orcaSessionId: 'chat_root',
+  processIncarnation: null
 }
 
 describe('owner inbox entry store', () => {

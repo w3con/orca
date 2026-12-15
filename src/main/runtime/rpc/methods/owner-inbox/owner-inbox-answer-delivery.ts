@@ -8,7 +8,6 @@ import {
   QUESTION_MAIL_SENDER,
   type QuestionEntry
 } from '../../../../../shared/owner-inbox/owner-inbox-entry'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   lookupOrcaAgentSession,
@@ -35,19 +34,35 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
   return reach.kind === 'reachable' || reach.kind === 'unverifiable'
 }
 
-/** The mailbox that reaches the asker now: the terminal in its pane today, else its chat. */
-function recipientOf(runtime: OrcaRuntimeService, entry: QuestionEntry): string {
-  const handle = entry.paneKey ? runtime.getTerminalHandleForPaneKey(entry.paneKey) : null
-  if (handle) {
-    return handle
+/** The terminal that is still the process which asked; a replaced or exited one is not. */
+function askingTerminalOf(
+  runtime: OrcaRuntimeService,
+  paneKey: string | null,
+  incarnation: string | null
+): string | null {
+  const handle = paneKey && incarnation ? runtime.getTerminalHandleForPaneKey(paneKey) : null
+  const live = handle ? runtime.getOrchestrationDispatchAuthority(handle) : null
+  return handle && live?.processIncarnation === incarnation ? handle : null
+}
+
+/** The mailbox of the agent that asked, if it is still that agent and running: its terminal process as
+ *  recorded when it asked, else its chat. */
+function recipientOf(
+  runtime: OrcaRuntimeService,
+  entry: QuestionEntry,
+  incarnation: string | null
+): string {
+  const terminal = askingTerminalOf(runtime, entry.paneKey, incarnation)
+  if (terminal) {
+    return terminal
   }
   const sessionId = entry.orcaSessionId
   if (sessionId && isOrcaSessionId(sessionId) && chatIsReachable(runtime, sessionId)) {
     return formatOrcaSessionAddress(sessionId)
   }
   throw new OrchestrationError(
-    entry.paneKey ? 'terminal_not_found' : CODES.notLive,
-    `The agent that asked "${entry.title}" is not running here any more, so it cannot receive the answer. The question stays open.`,
+    'asker_unavailable',
+    `The agent that asked "${entry.title}" is not running here any more, or is no longer the same agent, so it cannot receive the answer. The question stays open.`,
     NO_EFFECTS
   )
 }
@@ -70,7 +85,10 @@ export function answerQuestionAndMailAsker(
   }
   // Before the claim: an asker that cannot hear leaves the question open. A settled question needs no
   // recipient: the store says whether the same answer is a retry or a conflict.
-  const to = existing.state === 'open' ? recipientOf(runtime, existing) : null
+  const to =
+    existing.state === 'open'
+      ? recipientOf(runtime, existing, db.getOwnerInboxAskerIncarnation(existing.id))
+      : null
   const answered = runLifecycleWriteTransaction(db.db, 'answer_question', () => {
     const result = db.answerOwnerInboxQuestion(existing.id, text, revision)
     if (result.first && to) {

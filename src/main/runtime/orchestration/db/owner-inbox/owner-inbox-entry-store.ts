@@ -39,9 +39,9 @@ export function addOwnerInboxEntry(
   this.db
     .prepare(
       `INSERT INTO owner_inbox_entries (
-         id, kind, worktree_id, pane_key, orca_session_id,
+         id, kind, worktree_id, pane_key, orca_session_id, asker_incarnation,
          title, body, ask_json, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -49,6 +49,7 @@ export function addOwnerInboxEntry(
       asker.worktreeId,
       asker.paneKey,
       asker.orcaSessionId,
+      asker.processIncarnation,
       entry.title,
       entry.body,
       entry.replies ? JSON.stringify(entry.replies) : null,
@@ -62,6 +63,15 @@ export function getOwnerInboxEntry(this: OrchestrationDb, id: string): OwnerInbo
   const row = this.db.prepare('SELECT * FROM owner_inbox_entries WHERE id = ?').get(id)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow or nothing.
   return row ? toEntry(row as OwnerInboxRow) : undefined
+}
+
+/** The terminal process that asked a question, which its answer may reach; null when none was recorded. */
+export function getOwnerInboxAskerIncarnation(this: OrchestrationDb, id: string): string | null {
+  const row = this.db
+    .prepare('SELECT asker_incarnation FROM owner_inbox_entries WHERE id = ?')
+    .get(id)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the one selected column of a table this file creates.
+  return (row as Pick<OwnerInboxRow, 'asker_incarnation'> | undefined)?.asker_incarnation ?? null
 }
 
 /** The asker's own entries of a kind; `all` adds the closed ones its asker no longer sees. */
@@ -201,6 +211,7 @@ export function answerOwnerInboxQuestion(
 export type OwnerInboxEntryStoreMethods = OwnerInboxOwnerStoreMethods & {
   addOwnerInboxEntry: typeof addOwnerInboxEntry
   getOwnerInboxEntry: typeof getOwnerInboxEntry
+  getOwnerInboxAskerIncarnation: typeof getOwnerInboxAskerIncarnation
   listOwnerInboxEntriesForAsker: typeof listOwnerInboxEntriesForAsker
   removeOwnerInboxEntry: typeof removeOwnerInboxEntry
   updateOwnerInboxEntry: typeof updateOwnerInboxEntry
@@ -212,6 +223,7 @@ export function attachOwnerInboxEntryStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     addOwnerInboxEntry,
     getOwnerInboxEntry,
+    getOwnerInboxAskerIncarnation,
     listOwnerInboxEntriesForAsker,
     removeOwnerInboxEntry,
     updateOwnerInboxEntry,

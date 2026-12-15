@@ -14,11 +14,14 @@ describe('owner inbox methods', () => {
   let db: OrchestrationDb
   // The terminal each pane holds now, which is not the one a question recorded.
   let liveHandles: Record<string, string>
+  // The process behind each pane now; a question records the one that asked.
+  let liveProcesses: Record<string, string>
   let notifyMessageArrived: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     db = new OrchestrationDb(':memory:')
     liveHandles = { [PANE_A]: 'term_live_a', [PANE_B]: 'term_live_b' }
+    liveProcesses = { [PANE_A]: 'pty_a:inc_1', [PANE_B]: 'pty_b:inc_1' }
     notifyMessageArrived = vi.fn()
   })
   afterEach(() => db.close())
@@ -30,10 +33,18 @@ describe('owner inbox methods', () => {
       // A pane's launch secret is the terminal's own proof; here the evidence names the pane.
       verifyOrchestrationCompatibilityCaller: (proof?: OrchestrationCompatibilityEvidence) =>
         proof?.paneKey
-          ? { paneKey: proof.paneKey, terminalHandle: proof.terminalHandle ?? 'term_old' }
+          ? {
+              paneKey: proof.paneKey,
+              terminalHandle: proof.terminalHandle ?? 'term_old',
+              processIncarnation: liveProcesses[proof.paneKey]
+            }
           : null,
       getTerminalWorktreeIdForPaneKey: () => 'wt_1',
       getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
+      getOrchestrationDispatchAuthority: (handle: string) => {
+        const paneKey = Object.keys(liveHandles).find((pane) => liveHandles[pane] === handle)
+        return paneKey ? { processIncarnation: liveProcesses[paneKey] } : null
+      },
       notifyMessageArrived,
       notifyOwnerInboxChanged: vi.fn()
     }
@@ -322,22 +333,26 @@ describe('owner inbox methods', () => {
       const question = await ask(PANE_B, 'Ship it?')
       liveHandles = {}
 
-      await expect(
-        Promise.resolve().then(() =>
-          call(
-            'inbox.owner.answer',
-            { id: question.id, text: 'yes', revision: 1 },
-            context('owner')
-          )
-        )
-      ).rejects.toMatchObject({ code: 'terminal_not_found' })
+      await expectKeptOpen(question.id, 'asker_unavailable')
+    })
 
-      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
-        state: 'open',
-        answerText: null
-      })
-      expect(answerMails()).toEqual([])
-      expect(notifyMessageArrived).not.toHaveBeenCalled()
+    it('does not hand the answer to another agent that now runs in the same pane', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      // The asking agent exited and the pane started a new one under the same handle.
+      liveProcesses = { ...liveProcesses, [PANE_A]: 'pty_a:inc_2' }
+
+      await expectKeptOpen(question.id, 'asker_unavailable')
     })
   })
+
+  async function expectKeptOpen(id: string, code: string): Promise<void> {
+    await expect(
+      Promise.resolve().then(() =>
+        call('inbox.owner.answer', { id, text: 'yes', revision: 1 }, context('owner'))
+      )
+    ).rejects.toMatchObject({ code })
+    expect(db.getOwnerInboxEntry(id)).toMatchObject({ state: 'open', answerText: null })
+    expect(answerMails()).toEqual([])
+    expect(notifyMessageArrived).not.toHaveBeenCalled()
+  }
 })
