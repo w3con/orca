@@ -35521,6 +35521,7 @@
     "countLabel": "{{count}} waiting for you",
     "answerLabel": "Your answer",
     "send": "Send",
+    "markRead": "Mark read",
     "archiveUnanswered": "Archive without answering",
     "noWorkspace": "No workspace",
     "allEmpty": "Nothing is waiting for you across your workspaces.",

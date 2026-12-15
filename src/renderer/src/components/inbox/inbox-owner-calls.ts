@@ -5,6 +5,9 @@ import type { OwnerInboxEntry } from '../../../../shared/owner-inbox/owner-inbox
 const call = <T>(method: string, params: unknown): Promise<T> =>
   callRuntimeRpc<T>(ownBotHost().target, method, params)
 
+export const markNoteRead = (id: string): Promise<OwnerInboxEntry> =>
+  call<{ note: OwnerInboxEntry }>('inbox.owner.markNoteRead', { id }).then((result) => result.note)
+
 /** `revision`: the wording of the question the owner read; the host refuses it once the agent changed it. */
 export const answerQuestion = (
   id: string,

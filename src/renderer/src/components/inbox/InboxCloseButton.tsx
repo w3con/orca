@@ -2,7 +2,7 @@ import { X, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-/** A card's action at its top right: a question's close cross. */
+/** A card's action at its top right: a question's close cross, a note's read check, or an archived entry's delete. */
 export function InboxCloseButton({
   label,
   disabled,

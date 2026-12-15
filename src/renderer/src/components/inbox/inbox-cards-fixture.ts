@@ -1,5 +1,5 @@
-// Synthetic Inbox questions across several days, for the card layout fixture.
-import type { QuestionEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
+// Synthetic Inbox questions and notes across several days, for the card layout fixture.
+import type { NoteEntry, QuestionEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -7,6 +7,21 @@ const DAY = 24 * HOUR
 const today = new Date()
 const NOON = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 11, 40).getTime()
 const at = (daysBack: number, hours = 0): number => NOON - daysBack * DAY + hours * HOUR
+
+const noteEntry = (fields: Partial<NoteEntry> & Pick<NoteEntry, 'id' | 'title'>): NoteEntry => ({
+  kind: 'note',
+  state: 'open',
+  worktreeId: null,
+  paneKey: null,
+  orcaSessionId: null,
+  body: '',
+  createdAt: at(0),
+  updatedAt: at(0),
+  closedAt: null,
+  closedBy: null,
+  revision: 1,
+  ...fields
+})
 
 const questionEntry = (
   fields: Partial<QuestionEntry> & Pick<QuestionEntry, 'id' | 'title'>
@@ -61,4 +76,21 @@ export const longTitle = questionEntry({
     'The staging certificate expires on Friday and the renewal job failed twice with the same DNS error; should I switch the challenge type?',
   body: 'The log is at /Users/sam/work/infra/logs/renew-2026.12.log; the job retries at 06:00.',
   createdAt: at(3, 1)
+})
+
+export const plainLines = noteEntry({
+  id: 'note-lines',
+  title: 'Nightly backup',
+  body: 'Backup finished in 14 minutes\nThree databases copied, one skipped\nThe skipped one is locked by a migration',
+  agent: 'codex',
+  createdAt: at(0, -2)
+})
+
+export const decision = noteEntry({
+  id: 'note-decision',
+  title: 'Kept the old cache key for a week',
+  body:
+    'The image build passed on all three platforms after the cache fix. I left the old cache key in place for a week, e.g. for branches that have not rebased yet. ' +
+    'Nothing needs your answer.',
+  createdAt: at(1, 3)
 })

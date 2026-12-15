@@ -3,12 +3,18 @@
 import { emitOwnerInboxChangedWindowEvent } from '@/lib/owner-inbox-changed-window-event'
 import { ANY_WORKSPACE_CHANGE } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import { settleInboxEntry } from './inbox-entry-store'
-import { answerQuestion, dismissQuestion, questionRefusalCode } from './inbox-owner-calls'
+import {
+  answerQuestion,
+  dismissQuestion,
+  markNoteRead,
+  questionRefusalCode
+} from './inbox-owner-calls'
 import type { InboxFeedItem } from './use-inbox-feed'
 
 export type InboxOwnerActions = {
   answer: (item: InboxFeedItem, text: string) => Promise<void>
   dismiss: (item: InboxFeedItem) => Promise<void>
+  read: (item: InboxFeedItem) => Promise<void>
 }
 
 // A question the agent reworded is read again, so the card shows what the owner now answers.
@@ -24,6 +30,7 @@ export function inboxOwnerActions(): InboxOwnerActions {
     answer: ({ entry }, text) =>
       answerQuestion(entry.id, entry.revision, text).then(settleInboxEntry).catch(rereadIfChanged),
     dismiss: ({ entry }) =>
-      dismissQuestion(entry.id, entry.revision).then(settleInboxEntry).catch(rereadIfChanged)
+      dismissQuestion(entry.id, entry.revision).then(settleInboxEntry).catch(rereadIfChanged),
+    read: ({ entry }) => markNoteRead(entry.id).then(settleInboxEntry)
   }
 }

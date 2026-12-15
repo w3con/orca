@@ -118,7 +118,7 @@ export function InboxQuestionCard({
       role="article"
       aria-label={entry.title}
       data-inbox-question={entry.id}
-      avatar={<InboxAvatar />}
+      avatar={<InboxAvatar kind="question" />}
       source={session}
       model={inboxModelLabel(entry)}
       tag={<BotItemNeedsYouTag />}
