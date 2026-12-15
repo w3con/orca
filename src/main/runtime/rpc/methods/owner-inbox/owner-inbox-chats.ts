@@ -35,7 +35,9 @@ export function ownerInboxChatsOf(entries: readonly Pick<OwnerInboxEntry, 'orcaS
     if (record) {
       chats[chatRoot] = {
         name: record.conversationName?.trim() || null,
-        startedAt: record.createdAt
+        startedAt: record.createdAt,
+        agent: record.provider,
+        ...(record.options?.model ? { model: record.options.model } : {})
       }
     }
   }

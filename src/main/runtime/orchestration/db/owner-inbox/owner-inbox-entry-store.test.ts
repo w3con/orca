@@ -58,7 +58,7 @@ describe('owner inbox entry store', () => {
     expect(upgraded.db.pragma('user_version', { simple: true })).toBe(current)
     const question = upgraded.addOwnerInboxEntry({
       kind: 'question',
-      asker: terminalAsker,
+      asker: { ...terminalAsker, agent: 'claude', model: 'claude-opus-5-5' },
       title: 'Merge now?',
       body: 'The reviewer is out.',
       replies: { options: [{ label: 'Yes' }, { label: 'No' }] }
@@ -85,7 +85,9 @@ describe('owner inbox entry store', () => {
       updatedAt: question.createdAt,
       closedAt: null,
       closedBy: null,
-      revision: 1
+      revision: 1,
+      agent: 'claude',
+      model: 'claude-opus-5-5'
     })
   })
 

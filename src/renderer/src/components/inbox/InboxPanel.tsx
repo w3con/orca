@@ -52,6 +52,7 @@ export function InboxFeedView({
           key={item.key}
           bot={item.bot}
           item={item.item}
+          chat={item.chat}
           at={item.sortAt}
           onAnswer={(text) => actions.answerBot(item, text)}
           onCancel={() => actions.cancelBot(item)}

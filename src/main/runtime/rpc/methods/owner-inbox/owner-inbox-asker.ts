@@ -2,6 +2,7 @@
 import type { OwnerInboxAsker } from '../../../orchestration/db/owner-inbox/owner-inbox-entry-rows'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../core'
+import { chatAskerAgentOf, paneAskerAgentOf } from './owner-inbox-asker-agent'
 import { handTypedTerminalAskerOf } from './owner-inbox-hand-typed-asker'
 
 const AGENT_SESSIONS_ONLY =
@@ -22,7 +23,8 @@ export async function askerOf(
       orcaSessionId: session.orcaSessionId,
       processIncarnation: session.terminalHandle
         ? context.runtime.getTerminalProcessIncarnation(session.terminalHandle)
-        : null
+        : null,
+      ...chatAskerAgentOf(session.orcaSessionId)
     }
   }
   const { runtime } = context
@@ -36,15 +38,16 @@ export async function askerOf(
       paneKey: terminal.paneKey,
       orcaSessionId: null,
       processIncarnation: terminal.processIncarnation,
-      launchTokenHash: terminal.launchTokenHash
+      launchTokenHash: terminal.launchTokenHash,
+      ...paneAskerAgentOf(runtime, terminal.paneKey)
     }
   }
   const handTyped = await handTypedTerminalAskerOf(
     runtime,
     context.orchestrationCompatibilityEvidence
   )
-  if (handTyped) {
-    return handTyped
+  if (handTyped && handTyped.paneKey) {
+    return { ...handTyped, ...paneAskerAgentOf(runtime, handTyped.paneKey) }
   }
   throw new InvalidArgumentError(AGENT_SESSIONS_ONLY)
 }

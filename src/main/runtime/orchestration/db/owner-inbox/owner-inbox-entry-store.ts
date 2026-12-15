@@ -40,8 +40,8 @@ export function addOwnerInboxEntry(
     .prepare(
       `INSERT INTO owner_inbox_entries (
          id, kind, worktree_id, pane_key, orca_session_id, asker_incarnation, asker_launch_hash,
-         title, body, ask_json, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         asker_agent, asker_model, title, body, ask_json, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -51,6 +51,8 @@ export function addOwnerInboxEntry(
       asker.orcaSessionId,
       asker.processIncarnation,
       asker.launchTokenHash ?? null,
+      asker.agent ?? null,
+      asker.model ?? null,
       entry.title,
       entry.body,
       entry.replies ? JSON.stringify(entry.replies) : null,

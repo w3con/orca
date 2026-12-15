@@ -19,7 +19,10 @@ describe('hand-typed agent in a terminal pane (no launch token)', () => {
       verifyOrchestrationCompatibilityCaller: () => null,
       getOrchestrationDispatchAuthority: () => authority,
       identifyLiveTerminalAgent: () => Promise.resolve(foreground),
-      getAgentStatusRowsForPane: () => [{ paneKey: PANE_A }],
+      getAgentStatusRowsForPane: () => [
+        { paneKey: PANE_A, agentType: 'claude', model: 'claude-sonnet-4-5', receivedAt: 1 },
+        { paneKey: PANE_A, agentType: 'claude', model: 'claude-opus-5-5', receivedAt: 2 }
+      ],
       getTerminalWorktreeIdForPaneKey: () => 'wt_1'
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
@@ -40,7 +43,9 @@ describe('hand-typed agent in a terminal pane (no launch token)', () => {
           worktreeId: 'wt_1',
           paneKey: claimedPaneKey,
           orcaSessionId: null,
-          processIncarnation: 'pty_h:inc_h'
+          processIncarnation: 'pty_h:inc_h',
+          agent: 'claude',
+          model: 'claude-opus-5-5'
         })
       : expect(asking).rejects.toThrow('Questions and notes come only from an agent'))
   })
