@@ -10,7 +10,7 @@ export const OWNER_INBOX_OPEN_COUNT_METHODS = [
     ...notShared('workspace'),
     params: null,
     handler: (_params, context): OwnerInboxOpenCounts => {
-      ownerOnly(context, 'Only your owner answers questions, in Orca.')
+      ownerOnly(context, 'Only your owner answers questions and reads notes, in Orca.')
       // Like a list, a count opens no database for a host no agent ever wrote to.
       const db = context.runtime.getExistingOrchestrationDb()
       if (!db) {

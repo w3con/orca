@@ -96,6 +96,13 @@ describe('owner inbox methods', () => {
     return QuestionResult.parse(await call('questions.add', { title }, asAgentIn(paneKey))).question
   }
 
+  async function tell(paneKey: string, title: string) {
+    const result = z
+      .object({ note: z.object({ id: z.string() }) })
+      .parse(await call('notes.add', { title }, asAgentIn(paneKey)))
+    return result.note
+  }
+
   const answerMails = () =>
     db.db
       .prepare(
@@ -107,22 +114,46 @@ describe('owner inbox methods', () => {
     it('keeps the owner methods from an agent, and a question from any session but its asker', async () => {
       const question = await ask(PANE_A, 'Merge now?')
 
+      const note = await tell(PANE_A, 'Branch is green')
+
       for (const [name, params] of [
         ['inbox.owner.list', {}],
         ['inbox.owner.counts', {}],
+        ['inbox.owner.markNoteRead', { id: note.id }],
         ['inbox.owner.answer', { id: question.id, text: 'yes', revision: 1 }],
         ['inbox.owner.dismiss', { id: question.id, revision: 1 }]
       ] as const) {
         await expect(
           Promise.resolve().then(() => call(name, params, asAgentIn(PANE_A)))
-        ).rejects.toThrow('Only your owner answers questions, in Orca.')
+        ).rejects.toThrow('Only your owner answers questions and reads notes, in Orca.')
       }
 
       expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
         state: 'open',
         answerText: null
       })
+      expect(db.getOwnerInboxEntry(note.id)).toMatchObject({ state: 'open' })
       expect(answerMails()).toEqual([])
+    })
+
+    it('keeps a note from any session but its writer to change or take back', async () => {
+      const note = await tell(PANE_A, 'Branch is green')
+      const other = asAgentIn(PANE_B)
+
+      for (const [name, params] of [
+        ['notes.update', { id: note.id, title: 'Hijacked' }],
+        ['notes.remove', { id: note.id }]
+      ] as const) {
+        await expect(Promise.resolve().then(() => call(name, params, other))).rejects.toMatchObject(
+          { code: 'note_not_found' }
+        )
+      }
+
+      expect(db.getOwnerInboxEntry(note.id)).toMatchObject({
+        title: 'Branch is green',
+        state: 'open'
+      })
+      expect(await call('notes.list', {}, other)).toEqual({ notes: [] })
     })
 
     it('keeps a question from a newer agent in the pane, which could never get its answer', async () => {
@@ -151,7 +182,7 @@ describe('owner inbox methods', () => {
         Promise.resolve().then(() =>
           call('questions.add', { title: 'Who am I?' }, context('agent'))
         )
-      ).rejects.toThrow('Questions come only from an agent')
+      ).rejects.toThrow('Questions and notes come only from an agent')
 
       expect(() =>
         db.insertMessage({ from: 'orca:questions', to: 'term_live_a', subject: 'Answer: x' })
@@ -305,6 +336,7 @@ describe('owner inbox methods', () => {
 
     it('archives a question without answering it, once, with no mail', async () => {
       const question = await ask(PANE_A, 'Merge now?')
+      const note = await tell(PANE_A, 'Branch is green')
       const owner = context('owner')
 
       await call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
@@ -317,6 +349,12 @@ describe('owner inbox methods', () => {
         closedAt: expect.any(Number)
       })
       expect(isDismissedQuestion(dismissed)).toBe(true)
+      await expect(
+        Promise.resolve().then(() =>
+          call('inbox.owner.dismiss', { id: note.id, revision: 1 }, owner)
+        )
+      ).rejects.toMatchObject({ code: 'question_not_found' })
+      expect(db.getOwnerInboxEntry(note.id)).toMatchObject({ state: 'open' })
       expect(answerMails()).toEqual([])
       expect(notifyMessageArrived).not.toHaveBeenCalled()
     })

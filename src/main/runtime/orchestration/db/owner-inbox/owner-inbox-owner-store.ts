@@ -1,5 +1,6 @@
-// What the owner's Orca reads of the owner inbox: the feed, and archiving a question.
+// What the owner's Orca reads of the owner inbox: the feed, reading a note, and archiving a question.
 import type {
+  NoteEntry,
   QuestionEntry,
   OwnerInboxList
 } from '../../../../../shared/owner-inbox/owner-inbox-entry'
@@ -20,8 +21,8 @@ function sessionOf(filter: OwnerInboxFilter): SessionRef | undefined {
 }
 
 /**
- * What the owner sees of a session or workspace: what still needs them, the questions waiting for an answer,
- * oldest first.
+ * What the owner sees of a session or workspace: what still needs them, the questions waiting for an answer
+ * and the notes not yet read, oldest first.
  */
 export function listOwnerInbox(this: OrchestrationDb, filter: OwnerInboxFilter): OwnerInboxList {
   return {
@@ -33,9 +34,35 @@ export function listOwnerInbox(this: OrchestrationDb, filter: OwnerInboxFilter):
   }
 }
 
+/** A note the owner reads is closed. Reading it again changes nothing; a question or a removed note is refused. */
+export function markOwnerInboxNoteRead(
+  this: OrchestrationDb,
+  id: string
+): { entry: NoteEntry; changed: boolean } {
+  const now = Date.now()
+  const marked = this.db
+    .prepare(
+      `UPDATE owner_inbox_entries SET state = 'read', updated_at = ?, closed_at = ?, closed_by = 'owner'
+       WHERE id = ? AND kind = 'note' AND state = 'open'`
+    )
+    .run(now, now, id)
+  const entry = this.getOwnerInboxEntry(id)
+  if (!entry || entry.kind !== 'note') {
+    throw new OrchestrationError('note_not_found', `No note ${id} was found.`, {
+      effectsApplied: false
+    })
+  }
+  if (marked.changes === 1 || entry.state === 'read') {
+    return { entry, changed: marked.changes === 1 }
+  }
+  throw new OrchestrationError('note_removed', `The note ${id} was taken back by its agent.`, {
+    effectsApplied: false
+  })
+}
+
 /**
  * A question the owner archives without answering is removed by them, so it never mails the agent.
- * Dismissing a removed question changes nothing; an answered question is refused, and so is an
+ * Dismissing a removed question changes nothing; an answered question or a note is refused, and so is an
  * open question whose wording changed since the owner read `revision`.
  */
 export function dismissOwnerInboxQuestion(
@@ -70,12 +97,14 @@ export function dismissOwnerInboxQuestion(
 
 export type OwnerInboxOwnerStoreMethods = {
   listOwnerInbox: typeof listOwnerInbox
+  markOwnerInboxNoteRead: typeof markOwnerInboxNoteRead
   dismissOwnerInboxQuestion: typeof dismissOwnerInboxQuestion
 }
 
 export function attachOwnerInboxOwnerStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     listOwnerInbox,
+    markOwnerInboxNoteRead,
     dismissOwnerInboxQuestion
   })
 }

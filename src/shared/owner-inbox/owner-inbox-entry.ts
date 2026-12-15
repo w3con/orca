@@ -1,5 +1,6 @@
-// What an agent session keeps for its owner on the owner inbox: questions it waits on. The owner's answer
-// comes back to the session as mail from QUESTION_MAIL_SENDER.
+// What an agent session keeps for its owner on the owner inbox: questions it waits on, and notes it wants
+// them to see. The owner's answer to a question comes back to the session as mail from QUESTION_MAIL_SENDER;
+// a note mails nobody, the owner reads it in Orca.
 import { BOT_ITEM_LIMITS } from '../bots/bot-items'
 import type { BotItemAsk } from '../bots/bot-item-ask'
 
@@ -13,13 +14,20 @@ export const OWNER_INBOX_KIND_SPECS = {
     states: ['open', 'answered', 'removed'],
     // A question stays until the agent removes it, answered or not.
     askerStates: ['open', 'answered']
+  },
+  note: {
+    plural: 'notes',
+    states: ['open', 'read', 'removed'],
+    // A note stays until the owner reads it.
+    askerStates: ['open']
   }
 } as const
 
 export type OwnerInboxKind = keyof typeof OWNER_INBOX_KIND_SPECS
 type StateOf<K extends OwnerInboxKind> = (typeof OWNER_INBOX_KIND_SPECS)[K]['states'][number]
 export type QuestionState = StateOf<'question'>
-export type OwnerInboxState = QuestionState
+export type NoteState = StateOf<'note'>
+export type OwnerInboxState = QuestionState | NoteState
 
 export const OWNER_INBOX_LIMITS = {
   title: BOT_ITEM_LIMITS.title,
@@ -37,7 +45,7 @@ export const OWNER_INBOX_AGENT_METHOD_NAMES: readonly string[] = Object.values(
 /** The sender an owner's answer is mailed from. Only Orca writes it. */
 export const QUESTION_MAIL_SENDER = 'orca:questions'
 
-/** Who took an entry out of the owner's feed first: the owner (answered or archived unanswered) or its agent. */
+/** Who took an entry out of the owner's feed first: the owner (answered, archived unanswered, read) or its agent. */
 export type OwnerInboxCloser = 'agent' | 'owner'
 
 type OwnerInboxEntryBase = {
@@ -69,7 +77,9 @@ export type QuestionEntry = OwnerInboxEntryBase & {
   closeNote: string | null
 }
 
-export type OwnerInboxEntry = QuestionEntry
+export type NoteEntry = OwnerInboxEntryBase & { kind: 'note'; state: NoteState }
+
+export type OwnerInboxEntry = QuestionEntry | NoteEntry
 
 /** A question its owner archived without answering, which mails the agent nothing. */
 export function isDismissedQuestion(entry: OwnerInboxEntry): boolean {
@@ -87,7 +97,7 @@ export type OwnerInboxChange = Pick<OwnerInboxEntry, 'worktreeId'>
 /** A change readers of every workspace re-read for. */
 export const ANY_WORKSPACE_CHANGE: OwnerInboxChange = { worktreeId: null }
 
-/** What `inbox.owner.list` answers with: the questions waiting, oldest first. */
+/** What `inbox.owner.list` answers with: the questions waiting and the notes unread, oldest first. */
 export type OwnerInboxList = {
   feed: OwnerInboxEntry[]
 }

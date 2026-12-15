@@ -159,6 +159,48 @@ describe('owner inbox entry store', () => {
     })
   })
 
+  it('moves only an open note to read, once, and takes it out of the feed', () => {
+    const db = openDb(':memory:')
+    const note = db.addOwnerInboxEntry({
+      kind: 'note',
+      asker: terminalAsker,
+      title: 'Branch is green',
+      body: ''
+    })
+    const question = db.addOwnerInboxEntry({
+      kind: 'question',
+      asker: terminalAsker,
+      title: 'Merge?',
+      body: ''
+    })
+    const withdrawn = db.addOwnerInboxEntry({
+      kind: 'note',
+      asker: terminalAsker,
+      title: 'Never mind',
+      body: ''
+    })
+    db.removeOwnerInboxEntry('note', withdrawn.id, terminalAsker, undefined)
+
+    const first = db.markOwnerInboxNoteRead(note.id)
+    const again = db.markOwnerInboxNoteRead(note.id)
+
+    expect(first).toMatchObject({ changed: true, entry: { state: 'read' } })
+    expect(first.entry.closedAt).not.toBeNull()
+    expect(again).toEqual({ changed: false, entry: first.entry })
+    expect(() => db.markOwnerInboxNoteRead(question.id)).toThrowError(
+      expect.objectContaining({ code: 'note_not_found' })
+    )
+    expect(() => db.markOwnerInboxNoteRead(withdrawn.id)).toThrowError(
+      expect.objectContaining({ code: 'note_removed' })
+    )
+    expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'open' })
+    expect(db.getOwnerInboxEntry(withdrawn.id)).toMatchObject({ state: 'removed' })
+
+    expect(db.listOwnerInbox({ paneKey: PANE }).feed.map((entry) => entry.id)).toEqual([
+      question.id
+    ])
+  })
+
   it('keeps a question changing only while it waits, and its answer as when it closed', () => {
     const db = openDb(':memory:')
     const question = db.addOwnerInboxEntry({

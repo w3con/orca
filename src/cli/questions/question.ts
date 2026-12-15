@@ -1,5 +1,5 @@
-// `orca question …`: what an agent asks its owner. The host verifies the calling session, so no session flag
-// is sent. Each kind is one row at the end; its RPC namespace is its shared spec.
+// `orca question …` and `orca note …`: what an agent asks or tells its owner. The host verifies the calling
+// session, so no session flag is sent. Each kind is one row at the end; its RPC namespace is its shared spec.
 import {
   OWNER_INBOX_KIND_SPECS,
   type OwnerInboxEntry,
@@ -105,4 +105,11 @@ export const QUESTION_HANDLERS = kindHandlers({
   textFlag: 'context',
   replies: true,
   removeNote: true
+})
+
+export const NOTE_HANDLERS = kindHandlers({
+  kind: 'note',
+  textFlag: 'body',
+  replies: false,
+  removeNote: false
 })

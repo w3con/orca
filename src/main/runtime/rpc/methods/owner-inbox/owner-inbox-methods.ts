@@ -1,9 +1,11 @@
-// `questions.*` and `inbox.*`: what an agent session asks its owner, and what the owner's Orca answers. The
-// agent's calls act on its own entries as the session the host verified; the owner's are buttons in Orca.
+// `questions.*`, `notes.*` and `inbox.*`: what an agent session asks or tells its owner, and what the owner's
+// Orca answers or reads. The agent's calls act on its own entries as the session the host verified; the
+// owner's are buttons in Orca.
 import {
   InboxOwnerAnswer,
   InboxOwnerDismiss,
-  InboxOwnerList
+  InboxOwnerList,
+  InboxOwnerMarkNoteRead
 } from '../../../../../shared/rpc-contract/owner-inbox-params'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { defineMethod, notShared } from '../../core'
@@ -12,7 +14,7 @@ import { answerQuestionAndMailAsker } from './owner-inbox-answer-delivery'
 import { changed, OWNER_INBOX_AGENT_METHODS } from './owner-inbox-agent-methods'
 import { OWNER_INBOX_OPEN_COUNT_METHODS } from './owner-inbox-open-counts-method'
 
-const OWNER_ONLY = 'Only your owner answers questions, in Orca.'
+const OWNER_ONLY = 'Only your owner answers questions and reads notes, in Orca.'
 const EMPTY_LIST = { feed: [] }
 
 export const OWNER_INBOX_METHODS = [
@@ -49,6 +51,18 @@ export const OWNER_INBOX_METHODS = [
         .getOrchestrationDb()
         .dismissOwnerInboxQuestion(params.id, params.revision)
       return { question: dismissed ? changed(context, entry) : entry }
+    }
+  }),
+  defineMethod({
+    name: 'inbox.owner.markNoteRead',
+    ...notShared('workspace'),
+    params: InboxOwnerMarkNoteRead,
+    handler: (params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const { entry, changed: marked } = context.runtime
+        .getOrchestrationDb()
+        .markOwnerInboxNoteRead(params.id)
+      return { note: marked ? changed(context, entry) : entry }
     }
   }),
   defineMethod({

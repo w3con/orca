@@ -1,4 +1,5 @@
-// What the owner is asked from an agent session: one row per question, kept after the agent removes it. Reset leaves these rows: they are the owner's, not orchestration work.
+// What the owner is asked, or told, from an agent session: one row per question or note, kept after the
+// agent removes it. Reset leaves these rows: they are the owner's, not orchestration work.
 import type { QuestionReplies } from '../../../../../shared/rpc-contract/owner-inbox-params'
 import {
   OWNER_INBOX_KIND_SPECS,
@@ -26,7 +27,7 @@ import {
   type OwnerInboxRow
 } from './owner-inbox-entry-rows'
 
-/** An entry's words as its agent writes them. */
+/** An entry's words as its agent writes them; only a question has quick replies. */
 export type OwnerInboxWords = { title?: string; body?: string; replies?: QuestionReplies }
 
 export function addOwnerInboxEntry(
@@ -110,6 +111,9 @@ function entryNotFound(kind: OwnerInboxKind, id: string): OrchestrationError {
 /** A question answers only the agent that asked, so only that agent changes or takes it back: a chat by its
  *  session, a terminal agent by the process and launch it proved. A newer agent in the pane is another. */
 function isSameAgent(row: OwnerInboxRow, asker: OwnerInboxAsker): boolean {
+  if (row.kind !== 'question') {
+    return true
+  }
   if (asker.orcaSessionId !== null && row.orca_session_id === asker.orcaSessionId) {
     return true
   }

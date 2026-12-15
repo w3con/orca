@@ -1,5 +1,5 @@
-// Flag help for the commands an agent uses to ask its owner.
-export const QUESTION_FLAG_HELP: Record<string, Record<string, string>> = {
+// Flag help for the commands an agent uses to ask or tell its owner.
+export const QUESTION_NOTE_FLAG_HELP: Record<string, Record<string, string>> = {
   'question add': {
     title: '--title <text>         The question itself (up to 200 characters)',
     context: '--context <markdown>   What your owner needs to decide (or --context-file <path>)',
@@ -19,5 +19,20 @@ export const QUESTION_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'question list': {
     all: '--all                  Also list the questions you removed'
+  },
+  'note add': {
+    title: '--title <text>         The news in one line (up to 200 characters)',
+    body: '--body <markdown>      The detail (or --body-file <path>)'
+  },
+  'note update': {
+    id: '--id <id>             The note id `orca note add` printed; also accepted positionally',
+    title: '--title <text>         New news line (up to 200 characters)',
+    body: '--body <markdown>      New detail; empty clears it (or --body-file <path>)'
+  },
+  'note remove': {
+    id: '--id <id>             The note id `orca note add` printed; also accepted positionally'
+  },
+  'note list': {
+    all: '--all                  Also list the notes your owner read and the ones you removed'
   }
 }

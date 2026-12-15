@@ -1,7 +1,11 @@
-// `questions.*`: an agent session adds, changes, removes and lists its own entries, as the
+// `questions.*` and `notes.*`: an agent session adds, changes, removes and lists its own entries, as the
 // session the host verified. Each kind is one row below; its states and wording are its shared spec.
 import type { ZodType } from 'zod'
 import {
+  NotesAdd,
+  NotesList,
+  NotesRemove,
+  NotesUpdate,
   QuestionsAdd,
   QuestionsList,
   QuestionsRemove,
@@ -117,5 +121,10 @@ export const OWNER_INBOX_AGENT_METHODS = [
     },
     words: ({ context, ask }) => ({ body: context, replies: ask }),
     removeNote: ({ note }) => note
+  }),
+  agentMethods({
+    kind: 'note',
+    params: { add: NotesAdd, update: NotesUpdate, remove: NotesRemove, list: NotesList },
+    words: ({ body }) => ({ body })
   })
 ].flat()

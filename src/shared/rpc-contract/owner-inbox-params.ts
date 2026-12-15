@@ -9,7 +9,7 @@ import {
   requiredString
 } from './rpc-param-primitives'
 
-const entryId = (kind: 'question') => requiredString(`Name the ${kind} by its id.`)
+const entryId = (kind: 'question' | 'note') => requiredString(`Name the ${kind} by its id.`)
 
 /** A question's quick replies, one decision whose question is the title; checked as an ask's decision is. */
 export const QuestionRepliesSchema = lazyZodSchema(() =>
@@ -105,6 +105,28 @@ export const InboxOwnerAnswer = lazyZodSchema(() =>
 export const InboxOwnerDismiss = lazyZodSchema(() =>
   z.object({ id: entryId('question'), revision: QuestionRevision() })
 )
+
+export const NotesAdd = lazyZodSchema(() =>
+  z.object({
+    title: requiredString('Missing --title').pipe(TitleLength('the news', '--body')),
+    body: OptionalString.pipe(TextLength('body'))
+  })
+)
+
+export const NotesUpdate = lazyZodSchema(() =>
+  z.object({
+    id: entryId('note'),
+    title: OptionalString.pipe(TitleLength('the news', '--body').optional()),
+    // An empty body clears it.
+    body: OptionalPlainString.pipe(TextLength('body'))
+  })
+)
+
+export const NotesRemove = lazyZodSchema(() => z.object({ id: entryId('note') }))
+
+export const NotesList = lazyZodSchema(() => z.object({ all: OptionalBoolean }))
+
+export const InboxOwnerMarkNoteRead = lazyZodSchema(() => z.object({ id: entryId('note') }))
 
 export const InboxOwnerList = lazyZodSchema(() =>
   z.object({

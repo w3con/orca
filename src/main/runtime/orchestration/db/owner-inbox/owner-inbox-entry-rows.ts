@@ -5,6 +5,7 @@ import {
   type QuestionReplies
 } from '../../../../../shared/rpc-contract/owner-inbox-params'
 import type {
+  NoteState,
   QuestionState,
   OwnerInboxCloser,
   OwnerInboxEntry,
@@ -99,15 +100,18 @@ export function toEntry(row: OwnerInboxRow): OwnerInboxEntry {
     agent: row.asker_agent ?? null,
     model: row.asker_model ?? null
   }
-  return {
-    ...shared,
-    kind: 'question',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table's CHECK and every write keep a question to its own states.
-    state: row.state as QuestionState,
-    ask: askOf(row.title, parseReplies(row.ask_json)),
-    answerText: row.answer_text,
-    closeNote: row.close_note
-  }
+  // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the table's CHECK and every write keep each kind to its own states.
+  return row.kind === 'question'
+    ? {
+        ...shared,
+        kind: 'question',
+        state: row.state as QuestionState,
+        ask: askOf(row.title, parseReplies(row.ask_json)),
+        answerText: row.answer_text,
+        closeNote: row.close_note
+      }
+    : { ...shared, kind: 'note', state: row.state as NoteState }
+  // oxlint-enable typescript/consistent-type-assertions
 }
 
 export type SessionRef = Pick<OwnerInboxAsker, 'paneKey' | 'orcaSessionId'>

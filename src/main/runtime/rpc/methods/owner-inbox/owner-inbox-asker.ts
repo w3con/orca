@@ -5,7 +5,7 @@ import { InvalidArgumentError, type RpcContext } from '../../core'
 import { chatAskerAgentOf, paneAskerAgentOf } from './owner-inbox-asker-agent'
 
 const AGENT_SESSIONS_ONLY =
-  'Questions come only from an agent running in an Orca terminal pane or chat. Run this command from inside the agent (for example, Claude started in an Orca terminal), not from a plain shell. WSL terminals are not supported yet.'
+  'Questions and notes come only from an agent running in an Orca terminal pane or chat. Run this command from inside the agent (for example, Claude started in an Orca terminal), not from a plain shell. WSL terminals are not supported yet.'
 
 /** A chat session by its canonical session, a terminal agent by its verified pane. */
 export async function askerOf(
