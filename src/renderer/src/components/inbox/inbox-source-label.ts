@@ -115,7 +115,7 @@ export function selectInboxPlace(
       { key: workspaceKey(worktreeId), label }
     )
   }
-  const worktree = findWorktreeById(state, worktreeId, hostId)
+  const worktree = findWorktreeById(state, worktreeId, hostId ?? LOCAL)
   if (!worktree) {
     return null
   }
