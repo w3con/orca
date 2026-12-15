@@ -100,6 +100,8 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   browserProfilesChanged: 'drop',
   workspaceCleanupRunFinished: 'drop',
   peerMailReturned: 'drop',
+  // The owner's inbox of what their own agents ask and tell them.
+  ownerInboxChanged: 'drop',
   sidebarInputsChanged: 'drop',
   notificationAttentionAcknowledged: 'drop',
   nativeChatLaunchDraftResolved: 'drop'
