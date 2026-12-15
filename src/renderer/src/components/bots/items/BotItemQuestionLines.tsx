@@ -183,7 +183,10 @@ export function BotItemQuestionLines({
                         sendQuick(text)
                       }
                     }}
-                    onOther={sendQuick}
+                    onOther={(words) =>
+                      actions.sendOther ? actions.sendOther(words) : sendQuick(words)
+                    }
+                    onOtherEdited={actions.otherEdited}
                     onAnswerInBox={(words) => actions.type(words)}
                   />
                 </div>
