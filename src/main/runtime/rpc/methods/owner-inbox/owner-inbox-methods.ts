@@ -17,11 +17,12 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { defineMethod, notShared } from '../../core'
 import { ownerOnly } from '../bots-caller-gates'
 import { answerQuestionAndMailAsker } from './owner-inbox-answer-delivery'
+import { ownerInboxChatsOf } from './owner-inbox-chats'
 import { changed, OWNER_INBOX_AGENT_METHODS } from './owner-inbox-agent-methods'
 import { OWNER_INBOX_OPEN_COUNT_METHODS } from './owner-inbox-open-counts-method'
 
 const OWNER_ONLY = 'Only your owner answers questions and reads notes, in Orca.'
-const EMPTY_LIST = { feed: [], archive: [], archiveTruncated: false }
+const EMPTY_LIST = { feed: [], archive: [], archiveTruncated: false, chatRoots: {}, chats: {} }
 
 export const OWNER_INBOX_METHODS = [
   ...OWNER_INBOX_AGENT_METHODS,
@@ -83,7 +84,8 @@ export const OWNER_INBOX_METHODS = [
       if (!db) {
         return { ...EMPTY_LIST, archiveLimit }
       }
-      return db.listOwnerInbox(params, archiveLimit)
+      const list = db.listOwnerInbox(params, archiveLimit)
+      return { ...list, ...ownerInboxChatsOf([...list.feed, ...list.archive]) }
     }
   }),
   defineMethod({

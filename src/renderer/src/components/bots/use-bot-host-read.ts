@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { botRefKey, botTarget } from '@/lib/bot-hosts'
+import { botRefKey, botTarget, type BotRef } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
@@ -85,6 +85,36 @@ function externalConversationsKey(links: FolderWorkspace['externalConversations'
   return key
 }
 
+/** Re-reads the bot on its host's notices of a kind in `kinds`; a hidden window reads once it shows again. */
+export function followBotHostNotices<T>(
+  read: BotHostRead<T>,
+  ref: BotRef,
+  kinds: readonly BotChangeKind[]
+): () => void {
+  let missed = false
+  const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
+    if (document.visibilityState === 'visible') {
+      read.request(ref, read.partsOf(scope, ref))
+    } else {
+      missed = true
+      read.noteMissed(ref)
+    }
+  }
+  const onVisible = (): void => {
+    if (missed && document.visibilityState === 'visible') {
+      missed = false
+      read.request(ref)
+    }
+  }
+  // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
+  const stopListening = onBotsChanged(onChanged, ref.hostId, { botId: ref.id, kinds })
+  const stopVisibility = onBotDocumentVisibilityChange(onVisible)
+  return () => {
+    stopListening()
+    stopVisibility()
+  }
+}
+
 /** The read's latest value for the bot, re-read whenever its chats, threads, Home chat or work change;
  *  null until the first read lands, or with no bot. `select` (stable) picks what the caller observes,
  *  so a change outside it renders nothing. `rereadHeld` false: a value another surface holds and has
@@ -164,29 +194,7 @@ export function useBotHostRead<T, S = T>(
     if (!botId || !hostId) {
       return
     }
-    const ref = { hostId, id: botId }
-    let missed = false
-    const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
-      if (document.visibilityState === 'visible') {
-        read.request(ref, read.partsOf(scope, ref))
-      } else {
-        missed = true
-        read.noteMissed(ref)
-      }
-    }
-    const onVisible = (): void => {
-      if (missed && document.visibilityState === 'visible') {
-        missed = false
-        read.request(ref)
-      }
-    }
-    // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
-    const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
-    const stopVisibility = onBotDocumentVisibilityChange(onVisible)
-    return () => {
-      stopListening()
-      stopVisibility()
-    }
+    return followBotHostNotices(read, { hostId, id: botId }, observedKinds)
   }, [read, botId, hostId, observedKinds])
 
   const refresh = useCallback(() => {

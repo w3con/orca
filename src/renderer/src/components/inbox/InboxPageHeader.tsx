@@ -13,7 +13,7 @@ function CurrentPage({ children }: { children: React.ReactNode }): React.JSX.Ele
   )
 }
 
-/** The Inbox page header, as Session History's: the archive page leads back to the Inbox; the actions at the right. */
+/** The Inbox page header, as Session History's: the archive page leads back to the Inbox; the actions at the right, the chips below. */
 export function InboxPageHeader({
   page,
   onBack,
@@ -22,9 +22,9 @@ export function InboxPageHeader({
 }: {
   page: 'feed' | 'archive'
   onBack?: () => void
-  /** The page's actions. */
+  /** The page's actions, the filter last. */
   actions: React.ReactNode
-  /** Under the title row, e.g. an action's refusal. */
+  /** Under the title row, e.g. the source chips. */
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()

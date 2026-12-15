@@ -1,6 +1,7 @@
 // This computer's owner inbox with its entries, read once for every reader of the open panel.
 import { useEffect, useSyncExternalStore } from 'react'
 import type {
+  OwnerInboxChat,
   OwnerInboxEntry,
   OwnerInboxList
 } from '../../../../shared/owner-inbox/owner-inbox-entry'
@@ -15,6 +16,10 @@ export type InboxEntries = {
   entries: readonly OwnerInboxEntry[]
   archive: readonly OwnerInboxEntry[]
   archiveTruncated: boolean
+  /** A chat's first session for each session a /clear moved past it. */
+  chatRoots: Readonly<Record<string, string>>
+  /** Each chat's name and start, by its first session. */
+  chats: Readonly<Record<string, OwnerInboxChat>>
 }
 
 const EMPTY: InboxEntries = {
@@ -22,7 +27,9 @@ const EMPTY: InboxEntries = {
   archiveLoaded: false,
   entries: [],
   archive: [],
-  archiveTruncated: false
+  archiveTruncated: false,
+  chatRoots: {},
+  chats: {}
 }
 
 const listeners = new Set<() => void>()
@@ -60,7 +67,9 @@ function build(): InboxEntries {
     archiveLoaded: first !== null && first > 0,
     entries: held?.feed ?? [],
     archive: held?.archive.slice(0, archiveLimit()) ?? [],
-    archiveTruncated: held?.archiveTruncated ?? false
+    archiveTruncated: held?.archiveTruncated ?? false,
+    chatRoots: held?.chatRoots ?? {},
+    chats: held?.chats ?? {}
   }
 }
 

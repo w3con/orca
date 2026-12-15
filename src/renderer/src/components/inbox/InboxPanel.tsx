@@ -2,34 +2,84 @@ import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { OWNER_INBOX_ARCHIVE_LIMIT_MAX } from '../../../../shared/owner-inbox/owner-inbox-entry'
+import { withInboxSourceShown } from '../../../../shared/owner-inbox/inbox-source-filter'
 import { InboxArchiveView } from './InboxArchiveView'
 import { InboxNoteCard } from './InboxNoteCard'
 import { InboxQuestionCard } from './InboxQuestionCard'
+import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
+import { inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxMarkAllReadButton, useInboxMarkAllRead } from './InboxMarkAllRead'
-import { InboxPage } from './InboxPage'
-import { useInboxArchiveDelete } from './use-inbox-archive-delete'
+import { InboxPage, useChipSelection, type InboxFilterControls } from './InboxPage'
+import { useInboxArchiveDelete, type InboxArchiveDeletes } from './use-inbox-archive-delete'
+import {
+  INBOX_PLACE_KEYS,
+  selectInboxAbsentSourceLabel,
+  selectInboxPlaceState
+} from './inbox-source-label'
 import { inboxOwnerActions, type InboxOwnerActions } from './inbox-owner-actions'
 import { useInboxFeed, type InboxFeed } from './use-inbox-feed'
+import type { FeedItem, FeedSource, InboxFeedContent } from './all-owner-feed-items'
 
 const ARCHIVE_PAGE = 200
 
-/** The Inbox feed page: what waits, newest first. */
+/** The Inbox feed page: what waits, newest first, by source. For fixtures, pass synthetic content. */
 export function InboxFeedView({
-  feed,
+  content,
+  filter,
+  deletes,
   actions,
-  archived,
+  archiveTruncated,
   onOpenArchive
 }: {
-  feed: Pick<InboxFeed, 'items' | 'archiveTruncated'>
+  content: InboxFeedContent
+  filter: InboxFilterControls
+  deletes: InboxArchiveDeletes
   actions: InboxOwnerActions
-  /** Archived entries not deleted since the last read. */
-  archived: number
+  archiveTruncated: boolean
   onOpenArchive: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { items, archiveTruncated } = feed
-  const markAll = useInboxMarkAllRead(items, actions.readNotes)
+  const { items, archive, sources, hidden } = content
+  const archived = archive.filter((item) => !deletes.gone.has(item.key)).length
+  const rows = inboxFilterRows(sources, sources, hidden, filter.absent)
+  const selection = useChipSelection(rows.shown, items)
+  const hidesWaiting = sources.some(({ source, count }) => count > 0 && hidden.has(source.key))
+  const markAll = useInboxMarkAllRead(selection.shown, actions.readNotes)
+
+  const renderItem = (item: FeedItem): React.JSX.Element => {
+    if (item.kind === 'bot') {
+      return (
+        <BotNeedsYouItemCard
+          key={item.key}
+          bot={item.bot}
+          item={item.item}
+          at={item.sortAt}
+          onAnswer={(text) => actions.answerBot(item, text)}
+          onCancel={() => actions.cancelBot(item)}
+        />
+      )
+    }
+    return item.entry.kind === 'question' ? (
+      <InboxQuestionCard
+        key={item.key}
+        entry={item.entry}
+        session={item.label}
+        onAnswer={(text) => actions.answer(item, text)}
+        onDismiss={() => actions.dismiss(item)}
+      />
+    ) : (
+      <InboxNoteCard
+        key={item.key}
+        entry={item.entry}
+        session={item.label}
+        onRead={() => actions.read(item)}
+      />
+    )
+  }
+
   return (
     <InboxPage
       page="feed"
@@ -49,28 +99,18 @@ export function InboxFeedView({
           </p>
         ) : null
       }
-      items={items}
+      rows={rows}
+      filter={filter}
+      deletes={deletes}
+      selection={selection}
+      total={items.length}
       at={(item) => item.sortAt}
-      render={(item) => {
-        const { key, entry, label } = item
-        return entry.kind === 'question' ? (
-          <InboxQuestionCard
-            key={key}
-            entry={entry}
-            session={label}
-            onAnswer={(text) => actions.answer(item, text)}
-            onDismiss={() => actions.dismiss(item)}
-          />
-        ) : (
-          <InboxNoteCard
-            key={key}
-            entry={entry}
-            session={label}
-            onRead={() => actions.read(item)}
-          />
-        )
-      }}
-      empty={t('inbox.allEmpty', 'Nothing is waiting for you across your workspaces.')}
+      render={renderItem}
+      empty={
+        hidesWaiting
+          ? t('inbox.shownEmpty', 'Nothing is waiting in the sources shown.')
+          : t('inbox.allEmpty', 'Nothing is waiting for you across your workspaces.')
+      }
       bottom={
         archived > 0 || archiveTruncated ? (
           <div className="flex shrink-0 justify-center border-t border-sidebar-border px-2 py-1.5">
@@ -86,22 +126,50 @@ export function InboxFeedView({
   )
 }
 
-/** The right sidebar's Inbox panel: what agent sessions on this computer need from their owner, and its archive. */
+/** Hidden sources the Inbox holds nothing of now, named as the feed names them. */
+function useAbsentHiddenSources(feed: InboxFeed): FeedSource[] {
+  const t = useTranslate()
+  const present = new Set(feed.sources.map(({ source }) => source.key))
+  const keys = [...feed.hidden].filter((key) => !present.has(key))
+  const words = {
+    noWorkspace: t('inbox.noWorkspace', 'No workspace'),
+    session: t('inbox.absentSession', 'Agent session'),
+    unknown: t('inbox.absentSource', 'No longer in Orca')
+  }
+  const placeState = useAppStoreFields(INBOX_PLACE_KEYS, selectInboxPlaceState)
+  return keys.map((key) => ({
+    key,
+    label: selectInboxAbsentSourceLabel(placeState, feed.bots, key, words)
+  }))
+}
+
+/** The right sidebar's Inbox panel: what agent sessions and bots on this computer need from their owner, and
+ *  its archive. */
 export default function InboxPanel(): React.JSX.Element | null {
   const t = useTranslate()
   const [page, setPage] = useState<'feed' | 'archive'>('feed')
   const [archiveLimit, setArchiveLimit] = useState(ARCHIVE_PAGE)
   const feed = useInboxFeed(archiveLimit)
+  const absent = useAbsentHiddenSources(feed)
+  const saved = useAppStoreKey('inboxSourceFilter')
+  const setFilter = appStoreActions.setInboxSourceFilter
   const actions = inboxOwnerActions(t)
-  const deletes = useInboxArchiveDelete(feed.archive, actions.deleteArchived)
+  const deletes = useInboxArchiveDelete(feed.archiveAll, actions.deleteArchived)
   if (!feed.loaded) {
     return null
+  }
+  const filter: InboxFilterControls = {
+    level: feed.level,
+    absent,
+    onLevelChange: (level) => setFilter({ ...saved, level }),
+    onSourceShownChange: (key, shown) => setFilter(withInboxSourceShown(saved, key, shown))
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {page === 'archive' ? (
         <InboxArchiveView
-          archive={feed.archive}
+          content={feed}
+          filter={filter}
           deletes={deletes}
           truncated={feed.archiveTruncated}
           canShowOlder={archiveLimit < OWNER_INBOX_ARCHIVE_LIMIT_MAX}
@@ -117,9 +185,11 @@ export default function InboxPanel(): React.JSX.Element | null {
         />
       ) : (
         <InboxFeedView
-          feed={feed}
+          content={feed}
+          filter={filter}
+          deletes={deletes}
           actions={actions}
-          archived={feed.archive.filter((item) => !deletes.gone.has(item.key)).length}
+          archiveTruncated={feed.archiveTruncated}
           onOpenArchive={() => setPage('archive')}
         />
       )}

@@ -3391,6 +3391,14 @@
     "transcriptUnavailable": "Transcript unavailable"
   },
   "inbox": {
+    "filter": {
+      "deleteAllFrom_one": "Delete {{count}} from {{source}}",
+      "deleteAllFrom_other": "Delete all {{count}} from {{source}}",
+      "deleteAll_one": "Delete {{count}}",
+      "deleteAll_other": "Delete all {{count}}",
+      "deleteConfirm_one": "Delete {{count}} · {{source}}?",
+      "deleteConfirm_other": "Delete {{count}} · {{source}}?"
+    },
     "markAllRead_one": "Mark {{count}} note read",
     "markAllRead_other": "Mark {{count}} notes read"
   },

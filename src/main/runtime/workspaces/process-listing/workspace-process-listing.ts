@@ -26,6 +26,7 @@ import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authorit
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
+import { ANY_WORKSPACE_CHANGE } from '../../../../shared/owner-inbox/owner-inbox-entry'
 
 export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
@@ -301,7 +302,11 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           backfillInstalledBotBackgroundChats(() => this.wiredBots()),
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
         ...structuredHostBotChatSweeps(this as unknown as OrcaRuntimeService),
-        redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
+        onStructuredHostInstalled: () => {
+          this.redriveRestoredStructuredMail()
+          // The Inbox names chats from the host's records, so its readers read again.
+          this.notifyOwnerInboxChanged(ANY_WORKSPACE_CHANGE)
+        }
       },
       request
     )

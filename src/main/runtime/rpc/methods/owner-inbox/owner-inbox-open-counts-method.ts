@@ -3,6 +3,7 @@ import type { OwnerInboxOpenCounts } from '../../../../../shared/owner-inbox/own
 import { countOpenOwnerInboxEntries } from '../../../orchestration/db/owner-inbox/owner-inbox-open-counts'
 import { defineMethod, notShared } from '../../core'
 import { ownerOnly } from '../bots-caller-gates'
+import { ownerInboxChatsOf } from './owner-inbox-chats'
 
 export const OWNER_INBOX_OPEN_COUNT_METHODS = [
   defineMethod({
@@ -14,9 +15,10 @@ export const OWNER_INBOX_OPEN_COUNT_METHODS = [
       // Like a list, a count opens no database for a host no agent ever wrote to.
       const db = context.runtime.getExistingOrchestrationDb()
       if (!db) {
-        return { groups: [] }
+        return { groups: [], chatRoots: {} }
       }
-      return { groups: countOpenOwnerInboxEntries(db) }
+      const groups = countOpenOwnerInboxEntries(db)
+      return { groups, chatRoots: ownerInboxChatsOf(groups).chatRoots }
     }
   })
 ]

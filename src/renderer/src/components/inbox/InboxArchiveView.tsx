@@ -1,20 +1,37 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import { InboxPage } from './InboxPage'
-import { InboxArchiveCard } from './InboxArchiveCard'
-import type { InboxFeedItem } from './use-inbox-feed'
+import type { InboxEntryFeedItem, InboxFeedContent } from './all-owner-feed-items'
+import { inboxSourceCounts, type InboxSourceCount } from './inbox-source-counts'
+import { inboxFilterRows } from './InboxSourceFilterMenu'
+import { InboxPage, useChipSelection, type InboxFilterControls } from './InboxPage'
+import { archivedAt, InboxArchiveCard } from './InboxArchiveCard'
 import type { InboxArchiveDeletes } from './use-inbox-archive-delete'
 
-/** The Inbox's archive page: what the owner dealt with, or an agent took back, newest first. */
+/** Counts of `items` by source, named as the feed names them, so a source reads the same on both pages. */
+function countsNamedAs(
+  items: readonly InboxEntryFeedItem[],
+  sources: readonly InboxSourceCount[]
+): InboxSourceCount[] {
+  const named = new Map(sources.map(({ source }) => [source.key, source]))
+  return inboxSourceCounts(items).map(({ source, count }) => ({
+    source: named.get(source.key) ?? source,
+    count
+  }))
+}
+
+/** The Inbox's archive page: what the owner dealt with, or an agent took back, newest first, by source. */
 export function InboxArchiveView({
-  archive,
+  content,
+  filter,
   deletes,
   truncated,
   canShowOlder,
   onShowOlder,
   onBack
 }: {
-  archive: readonly InboxFeedItem[]
+  /** `archive`: archived entries of the sources shown; `archiveAll`: hidden ones too, for the filter's deletes. */
+  content: Pick<InboxFeedContent, 'archive' | 'archiveAll' | 'sources' | 'hidden'>
+  filter: InboxFilterControls
   deletes: InboxArchiveDeletes
   truncated: boolean
   canShowOlder: boolean
@@ -22,14 +39,30 @@ export function InboxArchiveView({
   onBack: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { archive, archiveAll, sources, hidden } = content
   const { deleting, gone, remove } = deletes
   const kept = gone.size > 0 ? archive.filter((item) => !gone.has(item.key)) : archive
+  const rows = inboxFilterRows(
+    countsNamedAs(
+      archiveAll.filter((item) => !gone.has(item.key)),
+      sources
+    ),
+    sources,
+    hidden,
+    filter.absent
+  )
+  const selection = useChipSelection(rows.shown, kept)
+
   return (
     <InboxPage
       page="archive"
       onBack={onBack}
-      items={kept}
-      at={(item) => item.sortAt}
+      rows={rows}
+      filter={filter}
+      deletes={deletes}
+      selection={selection}
+      total={kept.length}
+      at={(item) => archivedAt(item.entry)}
       render={(item) => (
         <InboxArchiveCard
           key={item.key}
