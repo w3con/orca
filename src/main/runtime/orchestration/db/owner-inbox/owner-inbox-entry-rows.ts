@@ -27,7 +27,7 @@ export type OwnerInboxRow = {
   orca_session_id: string | null
   title: string
   body: string
-  /** A question's quick replies: `{options, recommended}`; rows written before that hold a whole ask. */
+  /** A question's quick replies: `{options, recommended}`. */
   ask_json: string | null
   state: OwnerInboxState
   answer_text: string | null
@@ -51,21 +51,13 @@ export type OwnerInboxFilter = {
   worktreeId?: string
 }
 
-/** A question's stored quick replies, or null; an older row's whole ask gives its first decision's. */
+/** A question's stored quick replies, or null. */
 function parseReplies(json: string | null): QuestionReplies | null {
   if (!json) {
     return null
   }
   try {
-    const stored: unknown = JSON.parse(json)
-    const legacy =
-      stored &&
-      typeof stored === 'object' &&
-      'questions' in stored &&
-      Array.isArray(stored.questions)
-        ? stored.questions[0]
-        : stored
-    const parsed = QuestionRepliesSchema.safeParse(legacy)
+    const parsed = QuestionRepliesSchema.safeParse(JSON.parse(json))
     return parsed.success ? parsed.data : null
   } catch {
     return null
