@@ -34,25 +34,20 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
   return reach.kind === 'reachable' || reach.kind === 'unverifiable'
 }
 
-/** The terminal that is still the process which asked; a replaced or exited one is not. */
-function askingTerminalOf(
-  runtime: OrcaRuntimeService,
-  paneKey: string | null,
-  incarnation: string | null
-): string | null {
-  const handle = paneKey && incarnation ? runtime.getTerminalHandleForPaneKey(paneKey) : null
-  const live = handle ? runtime.getOrchestrationDispatchAuthority(handle) : null
-  return handle && live?.processIncarnation === incarnation ? handle : null
-}
-
-/** The mailbox of the agent that asked, if it is still that agent and running: its terminal process as
- *  recorded when it asked, else its chat. */
+/** The mailbox of the agent that asked, if it is still that agent and running: its terminal agent as
+ *  proved when it asked, else its chat. */
 function recipientOf(
   runtime: OrcaRuntimeService,
   entry: QuestionEntry,
-  incarnation: string | null
+  identity: { processIncarnation: string | null; launchTokenHash: string | null }
 ): string {
-  const terminal = askingTerminalOf(runtime, entry.paneKey, incarnation)
+  const terminal =
+    entry.paneKey && identity.processIncarnation
+      ? runtime.confirmOrchestrationCompatibilityAgent(entry.paneKey, {
+          processIncarnation: identity.processIncarnation,
+          launchTokenHash: identity.launchTokenHash
+        })
+      : null
   if (terminal) {
     return terminal
   }
@@ -87,7 +82,7 @@ export function answerQuestionAndMailAsker(
   // recipient: the store says whether the same answer is a retry or a conflict.
   const to =
     existing.state === 'open'
-      ? recipientOf(runtime, existing, db.getOwnerInboxAskerIncarnation(existing.id))
+      ? recipientOf(runtime, existing, db.getOwnerInboxAskerIdentity(existing.id))
       : null
   const answered = runLifecycleWriteTransaction(db.db, 'answer_question', () => {
     const result = db.answerOwnerInboxQuestion(existing.id, text, revision)

@@ -39,6 +39,8 @@ export type OwnerInboxRow = {
   revision: number
   /** The asker's terminal process when it asked; an answer goes only to that process. */
   asker_incarnation: string | null
+  /** The hash of the launch token that proved that agent; null when its identity had none. */
+  asker_launch_hash: string | null
 }
 
 /** Who wrote an entry: the pane it runs in, or the chat session it is. */
@@ -48,6 +50,8 @@ export type OwnerInboxAsker = {
   orcaSessionId: string | null
   /** The terminal process behind the pane at that time; null for a chat with no terminal. */
   processIncarnation: string | null
+  /** The launch token's hash that proved this terminal agent; absent for a chat or a hand-typed agent. */
+  launchTokenHash?: string | null
 }
 
 export type OwnerInboxFilter = {

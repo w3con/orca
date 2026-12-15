@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS ${TABLE} (
   closed_at        INTEGER,
   closed_by        TEXT CHECK(closed_by IN ('agent', 'owner')),
   revision         INTEGER NOT NULL DEFAULT 1,
-  asker_incarnation TEXT
+  asker_incarnation TEXT,
+  asker_launch_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_worktree_state
   ON ${TABLE}(worktree_id, state);
