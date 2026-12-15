@@ -133,4 +133,15 @@ export type OwnerInboxList = {
   archive: OwnerInboxEntry[]
   archiveLimit: number
   archiveTruncated: boolean
+  /** Each chat's name and start, keyed by its first session. Absent from older hosts. */
+  chats?: Record<string, OwnerInboxChat>
+}
+
+/** A chat as the Inbox names it: its conversation name, or null when it has none, when it started and, as
+ *  raw ids, the agent and model its record carries. */
+export type OwnerInboxChat = {
+  name: string | null
+  startedAt: number
+  agent?: string
+  model?: string
 }

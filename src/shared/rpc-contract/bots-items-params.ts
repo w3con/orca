@@ -180,7 +180,9 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
     /** How many Closed items this read returns (default one page): a list's loaded depth in one read. */
     closedLimit: z.number().int().min(1).max(BOT_ITEM_LIMITS.listPage).optional(),
     /** Only these items (those still in scope), with the counts: what a notice named as changed. */
-    uids: z.array(z.string().min(1)).max(BOT_ITEM_LIMITS.listPageMax).optional()
+    uids: z.array(z.string().min(1)).max(BOT_ITEM_LIMITS.listPageMax).optional(),
+    /** Only unsnoozed `needs_you` items; for the owner's cross-bot feed. */
+    needsYouOnly: OptionalBoolean
   })
 )
 

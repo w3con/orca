@@ -2,7 +2,6 @@
 // Every comment and status change mails the item's chat, one mail per action and chat; a snooze mails none.
 import {
   BOT_ITEM_LIMITS,
-  BOT_ITEM_STATUSES,
   botItemEventId,
   parseBotItemEventId
 } from '../../../../shared/bots/bot-items'
@@ -27,6 +26,7 @@ import {
   withBotItemMarkWrites
 } from './bots-items-owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
+import { ownerListScope } from './bots-items-owner-list-scope'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
@@ -75,21 +75,15 @@ const LIST = defineMethod({
           context.runtime.bots.list().find((bot) => bot.id === params.botId)
         )
       )
-    if (params.uids) {
-      // What a notice named: those items (an absent one is deleted or out of scope), with the counts.
-      const named = await store.list({
-        botId: params.botId,
-        ...chat,
-        statuses: BOT_ITEM_STATUSES,
-        uids: params.uids,
-        limit: params.uids.length
-      })
+    const listed = ownerListScope(params)
+    if (listed) {
+      const found = await store.list({ botId: params.botId, ...chat, ...listed })
       return {
         items: botItemsForClient(
-          await ownerViews(context, params.botId, named.items, params.summary),
+          await ownerViews(context, params.botId, found.items, params.summary),
           context
         ),
-        counts: botItemCountsForClient(named.counts, context),
+        counts: botItemCountsForClient(found.counts, context),
         seenEventId: seenEventId()
       }
     }
