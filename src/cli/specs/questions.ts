@@ -8,7 +8,7 @@ const QUESTION_NOTES = [
 
 const NOTE_NOTES = [
   'Run from an agent session in an Orca terminal pane or chat on this computer. A note is news for your owner to read in Orca; it asks nothing and sends you no mail. To ask something, use `orca question add`.',
-  'Each text flag has a -file twin that reads a file or - (stdin), so quotes and backticks need no escaping.'
+  '--body-file reads a file or - (stdin), so quotes and backticks need no escaping.'
 ]
 
 export const QUESTION_COMMAND_SPECS: CommandSpec[] = [
