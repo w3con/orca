@@ -3,6 +3,7 @@ import type { OwnerInboxAsker } from '../../../orchestration/db/owner-inbox/owne
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { chatAskerAgentOf, paneAskerAgentOf } from './owner-inbox-asker-agent'
+import { handTypedTerminalAskerOf } from './owner-inbox-hand-typed-asker'
 
 const AGENT_SESSIONS_ONLY =
   'Questions and notes come only from an agent running in an Orca terminal pane or chat. Run this command from inside the agent (for example, Claude started in an Orca terminal), not from a plain shell. WSL terminals are not supported yet.'
@@ -40,6 +41,13 @@ export async function askerOf(
       launchTokenHash: terminal.launchTokenHash,
       ...paneAskerAgentOf(runtime, terminal.paneKey)
     }
+  }
+  const handTyped = await handTypedTerminalAskerOf(
+    runtime,
+    context.orchestrationCompatibilityEvidence
+  )
+  if (handTyped && handTyped.paneKey) {
+    return { ...handTyped, ...paneAskerAgentOf(runtime, handTyped.paneKey) }
   }
   throw new InvalidArgumentError(AGENT_SESSIONS_ONLY)
 }
