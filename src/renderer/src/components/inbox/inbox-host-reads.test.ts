@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { emitOwnerInboxStreamCameBackWindowEvent } from '@/lib/owner-inbox-changed-window-event'
+import { noteBotHostCameBack } from '@/lib/bot-host-link-read'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createInboxHostReads } from './inbox-host-reads'
 
@@ -42,7 +42,7 @@ describe("an inbox host's reads", () => {
     reads.start()
     expect(answers).toHaveLength(1)
 
-    emitOwnerInboxStreamCameBackWindowEvent('runtime:box')
+    noteBotHostCameBack('runtime:box')
     answers[0]('from before the outage')
     await vi.waitFor(() => expect(answers).toHaveLength(2))
     expect(reads.reads.get('runtime:box')?.value).toBeNull()
