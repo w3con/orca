@@ -129,13 +129,14 @@ export function InboxQuestionCard({
         <InboxCloseButton
           label={t('inbox.archiveUnanswered', 'Archive without answering')}
           disabled={doing !== null}
-          onClose={() =>
+          onClose={() => {
+            setReworded(false)
             run('archive', () =>
               onDismiss().catch((failure: unknown) => {
                 throw refusalOf(failure, t, draft !== null)
               })
             )
-          }
+          }}
         />
       }
     >

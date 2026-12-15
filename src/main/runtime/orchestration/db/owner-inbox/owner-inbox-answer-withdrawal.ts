@@ -10,50 +10,70 @@ export function questionAnswerMailId(questionId: string): string {
   return `${ANSWER_MAIL_PREFIX}${questionId}`
 }
 
-/** Takes back every answer to a question the ended launch asked that it never read, and reopens those
- *  questions for the owner. Returns the worktrees of the reopened ones. */
+/** The launch that ended: by its token's hash, else by the process the restored receipt names. */
+export type EndedLaunch = { launchTokenHash: string } | { processIncarnation: string }
+
+/** Takes back every answer to a question the ended launch asked that it never read, even one the agent has
+ *  since removed, and reopens the questions still answered for the owner. Returns the worktrees of the
+ *  reopened ones. */
 export function withdrawUnreadQuestionAnswers(
   this: OrchestrationDb,
-  launchTokenHash: string
+  launch: EndedLaunch
 ): (string | null)[] {
+  // Without its token (an Orca restart forgot it) the launch is told by its terminal process, which only a
+  // launched agent's question records together with a token hash.
+  const [asked, key] =
+    'launchTokenHash' in launch
+      ? ['e.asker_launch_hash = ?', launch.launchTokenHash]
+      : ['e.asker_incarnation = ? AND e.asker_launch_hash IS NOT NULL', launch.processIncarnation]
   return runLifecycleWriteTransaction(this.db, 'withdraw_question_answers', () => {
     const unread = this.db
       .prepare(
-        `SELECT e.id AS id, e.worktree_id AS worktree_id
+        `SELECT e.id AS id, e.state AS state, e.worktree_id AS worktree_id
          FROM owner_inbox_entries e
          JOIN messages m ON m.id = '${ANSWER_MAIL_PREFIX}' || e.id
-         WHERE e.kind = 'question' AND e.state = 'answered' AND e.asker_launch_hash = ? AND m.read = 0`
+         WHERE e.kind = 'question' AND e.state IN ('answered', 'removed')
+           AND ${asked} AND m.read = 0`
       )
-      .all(launchTokenHash)
+      .all(key)
     const now = Date.now()
     const worktrees: (string | null)[] = []
     for (const row of unread) {
       this.db.prepare('DELETE FROM messages WHERE id = ?').run(questionAnswerMailId(String(row.id)))
-      this.db
-        .prepare(
-          `UPDATE owner_inbox_entries
-           SET state = 'open', answer_text = NULL, closed_at = NULL, closed_by = NULL, updated_at = ?
-           WHERE id = ?`
-        )
-        .run(now, row.id)
-      worktrees.push(typeof row.worktree_id === 'string' ? row.worktree_id : null)
+      // A removed question stays removed: only its mail goes.
+      if (row.state === 'answered') {
+        this.db
+          .prepare(
+            `UPDATE owner_inbox_entries
+             SET state = 'open', answer_text = NULL, closed_at = NULL, closed_by = NULL, updated_at = ?
+             WHERE id = ?`
+          )
+          .run(now, row.id)
+        worktrees.push(typeof row.worktree_id === 'string' ? row.worktree_id : null)
+      }
     }
     return worktrees
   })
 }
 
-/** Runs when a terminal launch ends, on its token; the notifier tells the owner's windows to read again. */
+/** Runs when a terminal launch ends, on its token, or on its restored receipt's process when Orca no longer
+ *  holds the token; the notifier tells the owner's windows to read again. */
 export function takeBackAnswers(
   db: OrchestrationDb | null | undefined,
-  launchToken: string | null | undefined,
+  pty: { launchToken?: string | null },
+  receipt: { processIncarnation: string } | undefined,
   notifier: Partial<Pick<RuntimeNotifier, 'ownerInboxChanged'>> | null
 ): void {
-  if (!db || !launchToken) {
+  const launch: EndedLaunch | null = pty.launchToken
+    ? { launchTokenHash: createHash('sha256').update(pty.launchToken).digest('hex') }
+    : receipt
+      ? { processIncarnation: receipt.processIncarnation }
+      : null
+  if (!db || !launch) {
     return
   }
   try {
-    const hash = createHash('sha256').update(launchToken).digest('hex')
-    for (const worktreeId of db.withdrawUnreadQuestionAnswers(hash)) {
+    for (const worktreeId of db.withdrawUnreadQuestionAnswers(launch)) {
       notifier?.ownerInboxChanged?.({ worktreeId })
     }
   } catch {

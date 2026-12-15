@@ -22,6 +22,8 @@ export type NativeChatFileLinkContext = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId: string | null
+  /** The host the files were selected on, for a context whose caller names one (the Inbox). */
+  hostId?: ExecutionHostId
   /** The chat's own tab (terminal or agent-session); editor opens place beside its group. */
   sourceTabId?: string
   /** Where relative paths resolve when not worktreePath: a group member's own folder, or the
@@ -145,7 +147,8 @@ function localWorkspaceContext(
     resolved && {
       worktreeId: resolved.worktreeId,
       worktreePath: resolved.worktreePath,
-      runtimeEnvironmentId: resolved.runtimeEnvironmentId
+      runtimeEnvironmentId: resolved.runtimeEnvironmentId,
+      hostId: LOCAL_EXECUTION_HOST_ID
     }
   )
 }
