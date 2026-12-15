@@ -27,7 +27,7 @@ export type OwnerInboxRow = {
   orca_session_id: string | null
   title: string
   body: string
-  /** A question's quick replies: `{options, recommended}`; rows written before that hold a whole ask. */
+  /** A question's quick replies: `{options, recommended}`. */
   ask_json: string | null
   state: OwnerInboxState
   answer_text: string | null
@@ -36,6 +36,9 @@ export type OwnerInboxRow = {
   updated_at: number
   closed_at: number | null
   closed_by: OwnerInboxCloser | null
+  revision: number
+  /** The asker's terminal process when it asked; an answer goes only to that process. */
+  asker_incarnation: string | null
 }
 
 /** Who wrote an entry: the pane it runs in, or the chat session it is. */
@@ -43,6 +46,8 @@ export type OwnerInboxAsker = {
   worktreeId: string | null
   paneKey: string | null
   orcaSessionId: string | null
+  /** The terminal process behind the pane at that time; null for a chat with no terminal. */
+  processIncarnation: string | null
 }
 
 export type OwnerInboxFilter = {
@@ -51,21 +56,13 @@ export type OwnerInboxFilter = {
   worktreeId?: string
 }
 
-/** A question's stored quick replies, or null; an older row's whole ask gives its first decision's. */
+/** A question's stored quick replies, or null. */
 function parseReplies(json: string | null): QuestionReplies | null {
   if (!json) {
     return null
   }
   try {
-    const stored: unknown = JSON.parse(json)
-    const legacy =
-      stored &&
-      typeof stored === 'object' &&
-      'questions' in stored &&
-      Array.isArray(stored.questions)
-        ? stored.questions[0]
-        : stored
-    const parsed = QuestionRepliesSchema.safeParse(legacy)
+    const parsed = QuestionRepliesSchema.safeParse(JSON.parse(json))
     return parsed.success ? parsed.data : null
   } catch {
     return null
@@ -88,7 +85,8 @@ export function toEntry(row: OwnerInboxRow): OwnerInboxEntry {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     closedAt: row.closed_at,
-    closedBy: row.closed_by
+    closedBy: row.closed_by,
+    revision: row.revision
   }
   // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the table's CHECK and every write keep each kind to its own states.
   return row.kind === 'question'
@@ -115,6 +113,9 @@ export function ownedBy(row: OwnerInboxRow, session: SessionRef): boolean {
   )
 }
 
+/** The archive's order, also the key that merges pages from several hosts. */
+const ARCHIVE_ORDER_SQL = 'closed_at DESC, id'
+
 export function selectEntries(
   db: OrchestrationDb,
   query: {
@@ -123,7 +124,7 @@ export function selectEntries(
     worktreeId?: string
     // Absent: any session. Present with neither key: no session.
     session?: SessionRef
-    // Oldest first by default; newest first by when it was last changed, which is when it closed.
+    // Oldest first by default; newest first by when it closed, then by id: the order the archive pages in.
     newestFirst?: boolean
     limit?: number
   }
@@ -159,7 +160,7 @@ export function selectEntries(
   const rows = db.db
     .prepare(
       `SELECT * FROM owner_inbox_entries WHERE ${where.join(' AND ')}
-       ORDER BY ${query.newestFirst ? 'updated_at DESC, rowid DESC' : 'created_at, rowid'}${cutInSql ? ' LIMIT ?' : ''}`
+       ORDER BY ${query.newestFirst ? ARCHIVE_ORDER_SQL : 'created_at, rowid'}${cutInSql ? ' LIMIT ?' : ''}`
     )
     .all(...args, ...(cutInSql ? [query.limit!] : []))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow.

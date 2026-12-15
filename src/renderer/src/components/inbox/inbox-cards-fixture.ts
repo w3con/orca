@@ -28,7 +28,8 @@ const shared = {
   createdAt: at(0),
   updatedAt: at(0),
   closedAt: null,
-  closedBy: null
+  closedBy: null,
+  revision: 1
 }
 
 const entry = (fields: Partial<NoteEntry> & Pick<NoteEntry, 'id'>): NoteEntry => ({

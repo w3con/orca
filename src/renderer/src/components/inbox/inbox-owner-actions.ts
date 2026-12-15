@@ -3,6 +3,8 @@
 import { toast } from 'sonner'
 import type { Translate } from '@/i18n/use-translate'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
+import { emitOwnerInboxChangedWindowEvent } from '@/lib/owner-inbox-changed-window-event'
+import { ANY_WORKSPACE_CHANGE } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import { setBotItemsStatus } from '../bots/items/bot-item-bulk-writes'
 import { commentOnBotItem } from '../bots/items/use-bot-items'
 import type { InboxEntryFeedItem, BotFeedItem } from './all-owner-feed-items'
@@ -17,7 +19,8 @@ import {
   groupByInboxHost,
   markNoteRead,
   markNotesRead,
-  onEachInboxHost
+  onEachInboxHost,
+  questionRefusalCode
 } from './inbox-owner-calls'
 import type { InboxArchiveDeleter } from './use-inbox-archive-delete'
 
@@ -41,10 +44,24 @@ export function inboxOwnerActions(t: Translate): InboxOwnerActions {
     (item: InboxEntryFeedItem) =>
     (entry: InboxEntryFeedItem['entry']): void =>
       settleInboxEntry(item.host.hostId, entry)
+  // A question the agent reworded is read again, so the card shows what the owner now answers.
+  const rereadIfChanged =
+    (item: InboxEntryFeedItem) =>
+    (failure: unknown): never => {
+      if (questionRefusalCode(failure) === 'question_changed') {
+        emitOwnerInboxChangedWindowEvent(item.host.hostId, ANY_WORKSPACE_CHANGE)
+      }
+      throw failure
+    }
   return {
     answer: (item, text) =>
-      answerQuestion(item.host.target, item.entry.id, text).then(settle(item)),
-    dismiss: (item) => dismissQuestion(item.host.target, item.entry.id).then(settle(item)),
+      answerQuestion(item.host.target, item.entry.id, item.entry.revision, text)
+        .then(settle(item))
+        .catch(rereadIfChanged(item)),
+    dismiss: (item) =>
+      dismissQuestion(item.host.target, item.entry.id, item.entry.revision)
+        .then(settle(item))
+        .catch(rereadIfChanged(item)),
     read: (item) => markNoteRead(item.host.target, item.entry.id).then(settle(item)),
     readNotes: async (notes) => {
       const { done, failed } = await onEachInboxHost(groupByInboxHost(notes), markNotesRead)

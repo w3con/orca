@@ -14,12 +14,14 @@ const OTHER_PANE = 'tab_a:22222222-2222-4222-8222-222222222222'
 const terminalAsker: OwnerInboxAsker = {
   worktreeId: 'wt_1',
   paneKey: PANE,
-  orcaSessionId: null
+  orcaSessionId: null,
+  processIncarnation: 'pty_a:inc_1'
 }
 const chatAsker: OwnerInboxAsker = {
   worktreeId: 'wt_1',
   paneKey: null,
-  orcaSessionId: 'chat_root'
+  orcaSessionId: 'chat_root',
+  processIncarnation: null
 }
 
 describe('owner inbox entry store', () => {
@@ -82,108 +84,9 @@ describe('owner inbox entry store', () => {
       createdAt: question.createdAt,
       updatedAt: question.createdAt,
       closedAt: null,
-      closedBy: null
-    })
-  })
-
-  it('renames a table from before closed_by and gives its rows who closed them and when, once', () => {
-    const path = databasePath()
-    openDb(path)
-    open.pop()!.close()
-    const old = new Database(path)
-    old.exec(`DROP TABLE owner_inbox_entries;
-      CREATE TABLE session_board_entries (
-        id TEXT PRIMARY KEY, kind TEXT NOT NULL, worktree_id TEXT, pane_key TEXT, orca_session_id TEXT,
-        title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ask_json TEXT,
-        state TEXT NOT NULL DEFAULT 'open', answer_text TEXT, close_note TEXT,
-        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER);
-      CREATE INDEX idx_session_board_entries_session ON session_board_entries(orca_session_id)`)
-    const insert = old.prepare(
-      `INSERT INTO session_board_entries
-         (id, kind, pane_key, title, ask_json, state, answer_text, close_note, created_at, updated_at, closed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 100, ?, ?)`
-    )
-    const legacyAsk = JSON.stringify({
-      questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }], recommended: 0 }]
-    })
-    insert.run(
-      'q_dismissed',
-      'question',
-      PANE,
-      'Ship?',
-      null,
-      'removed',
-      null,
-      'Your owner archived this question without answering.',
-      300,
-      300
-    )
-    insert.run(
-      'q_answered',
-      'question',
-      PANE,
-      'Merge now?',
-      legacyAsk,
-      'answered',
-      'Wait',
-      null,
-      200,
-      null
-    )
-    insert.run(
-      'q_withdrawn',
-      'question',
-      PANE,
-      'Reset?',
-      null,
-      'removed',
-      null,
-      'recorded',
-      400,
-      400
-    )
-    insert.run('n_open', 'note', PANE, 'Green', null, 'open', null, null, 100, null)
-    old.close()
-
-    const upgraded = openDb(path)
-    const named = (pattern: string): unknown[] =>
-      upgraded.db
-        .prepare('SELECT name FROM sqlite_master WHERE name LIKE ? ORDER BY name')
-        .all(pattern)
-    expect(named('%session_board%')).toEqual([])
-    expect(named('%owner_inbox%')).toEqual([
-      { name: 'idx_owner_inbox_entries_pane_suffix' },
-      { name: 'idx_owner_inbox_entries_session' },
-      { name: 'idx_owner_inbox_entries_worktree_state' },
-      { name: 'owner_inbox_entries' },
-      { name: 'sqlite_autoindex_owner_inbox_entries_1' }
-    ])
-    expect(upgraded.getOwnerInboxEntry('q_dismissed')).toMatchObject({
-      closedBy: 'owner',
-      closeNote: null,
-      closedAt: 300
-    })
-    expect(isDismissedQuestion(upgraded.getOwnerInboxEntry('q_dismissed')!)).toBe(true)
-    expect(upgraded.getOwnerInboxEntry('q_answered')).toMatchObject({
-      closedBy: 'owner',
-      closedAt: 200,
-      ask: { questions: [{ prompt: 'Merge now?', options: [{ label: 'Yes' }], recommended: 0 }] }
-    })
-    expect(upgraded.getOwnerInboxEntry('q_withdrawn')).toMatchObject({
-      closedBy: 'agent',
-      closeNote: 'recorded'
-    })
-    expect(upgraded.getOwnerInboxEntry('n_open')).toMatchObject({
       closedBy: null,
-      closedAt: null
+      revision: 1
     })
-    open.pop()!.close()
-    // Opening again finds nothing left to upgrade.
-    const reopened = openDb(path)
-    expect(reopened.getOwnerInboxEntry('q_withdrawn')).toMatchObject({ closedBy: 'agent' })
-    // The answer's backfilled close is what retention reads.
-    expect(reopened.deleteOwnerInboxArchivedBefore(250)).toBe(1)
-    expect(reopened.getOwnerInboxEntry('q_answered')).toBeUndefined()
   })
 
   it('lists an asker only its own questions, and keeps removed ones as history', () => {
@@ -245,7 +148,7 @@ describe('owner inbox entry store', () => {
     })
     db.removeOwnerInboxEntry('question', withdrawn.id, terminalAsker, undefined)
 
-    expect(() => db.answerOwnerInboxQuestion(withdrawn.id, 'yes')).toThrowError(
+    expect(() => db.answerOwnerInboxQuestion(withdrawn.id, 'yes', 1)).toThrowError(
       expect.objectContaining({ code: 'answer_conflict' })
     )
     expect(db.getOwnerInboxEntry(withdrawn.id)).toMatchObject({
@@ -298,18 +201,31 @@ describe('owner inbox entry store', () => {
     )
   })
 
-  it('cuts the archive to its limit, newest first, and says it left older entries out', () => {
+  it('orders the archive by when entries closed, then id, and cuts it there', () => {
     const db = openDb(':memory:')
-    const ids = ['a', 'b', 'c'].map((title) => {
+    const close = (title: string, closedAt: number): string => {
       const note = db.addOwnerInboxEntry({ kind: 'note', asker: terminalAsker, title, body: '' })
       db.markOwnerInboxNoteRead(note.id)
-      return note.id
-    })
+      db.db
+        .prepare('UPDATE owner_inbox_entries SET closed_at = ?, id = ? WHERE id = ?')
+        .run(closedAt, `n_${title}`, note.id)
+      return `n_${title}`
+    }
+    const [old, tieB, tieA, newest] = [
+      close('old', 1000),
+      close('b', 2000),
+      close('a', 2000),
+      close('newest', 3000)
+    ]
+    // Its agent taking the old one back later changes updated_at, not when it closed.
+    db.db
+      .prepare('UPDATE owner_inbox_entries SET updated_at = ? WHERE id = ?')
+      .run(4_000_000_000_000, old)
 
-    const inbox = db.listOwnerInbox({ worktreeId: 'wt_1' }, 2)
+    const inbox = db.listOwnerInbox({ worktreeId: 'wt_1' }, 3)
 
-    expect(inbox.archive.map((entry) => entry.id)).toEqual([ids[2], ids[1]])
-    expect(inbox).toMatchObject({ archiveLimit: 2, archiveTruncated: true })
+    expect(inbox.archive.map((entry) => entry.id)).toEqual([newest, tieA, tieB])
+    expect(inbox).toMatchObject({ archiveLimit: 3, archiveTruncated: true })
   })
 
   it('deletes by id only archived entries, never one still waiting', () => {
@@ -341,7 +257,7 @@ describe('owner inbox entry store', () => {
       ask: { questions: [{ prompt: 'Merge today?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
     })
 
-    expect(db.answerOwnerInboxQuestion(question.id, 'Wait').entry).toMatchObject({
+    expect(db.answerOwnerInboxQuestion(question.id, 'Wait', 2).entry).toMatchObject({
       closedBy: 'owner',
       closedAt: expect.any(Number)
     })

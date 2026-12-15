@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { QuestionEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
@@ -9,6 +9,7 @@ import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
 import { InboxAnswerField } from './InboxAnswerField'
 import { InboxAvatar } from './InboxAvatar'
 import { InboxCloseButton } from './InboxCloseButton'
+import { questionRefusalCode } from './inbox-owner-calls'
 import { useOwnerAction } from './use-owner-action'
 
 function useQuestionShape(entry: QuestionEntry) {
@@ -19,6 +20,27 @@ function useQuestionShape(entry: QuestionEntry) {
     // The card draws the body itself, above the replies.
     return { body: '', decisions: asked.decisions.slice(0, 1) }
   }, [entry.ask, entry.title])
+}
+
+/** The refusals the host gives for its own reasons, in the owner's words; any other failure shows as it came. */
+function refusalOf(failure: unknown, t: Translate): unknown {
+  const code = questionRefusalCode(failure)
+  if (code === 'question_changed') {
+    return new Error(
+      t(
+        'inbox.questionChanged',
+        'The agent changed this question. Read it again, then send; your text is kept.'
+      )
+    )
+  }
+  return code === 'asker_unavailable'
+    ? new Error(
+        t(
+          'inbox.askerUnavailable',
+          'The agent that asked is no longer running here, so it cannot get your answer. The question stays open.'
+        )
+      )
+    : failure
 }
 
 /** An open question: its context, quick replies and free text, and a cross that archives it unanswered. */
@@ -46,7 +68,11 @@ export function InboxQuestionCard({
   const answer = (text: string): void => {
     const words = text.trim()
     if (words && doing === null) {
-      run('answer', () => onAnswer(words))
+      run('answer', () =>
+        onAnswer(words).catch((failure: unknown) => {
+          throw refusalOf(failure, t)
+        })
+      )
     }
   }
 
@@ -66,7 +92,13 @@ export function InboxQuestionCard({
         <InboxCloseButton
           label={t('inbox.archiveUnanswered', 'Archive without answering')}
           disabled={doing !== null}
-          onClose={() => run('archive', onDismiss)}
+          onClose={() =>
+            run('archive', () =>
+              onDismiss().catch((failure: unknown) => {
+                throw refusalOf(failure, t)
+              })
+            )
+          }
         />
       }
     >
