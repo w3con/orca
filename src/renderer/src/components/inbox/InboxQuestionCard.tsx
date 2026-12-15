@@ -22,16 +22,21 @@ function useQuestionShape(entry: QuestionEntry) {
   }, [entry.ask, entry.title])
 }
 
-/** The refusals the host gives for its own reasons, in the owner's words; any other failure shows as it came. */
-function refusalOf(failure: unknown, t: Translate): unknown {
-  const code = questionRefusalCode(failure)
-  if (code === 'question_changed') {
-    return new Error(
-      t(
-        'inbox.questionChanged',
+/** What the owner is told when the agent changed the question; their typed text stays only if there is one. */
+function changedText(t: Translate, hasDraft: boolean): string {
+  return hasDraft
+    ? t(
+        'inbox.questionChangedKept',
         'The agent changed this question. Read it again, then send; your text is kept.'
       )
-    )
+    : t('inbox.questionChanged', 'The agent changed this question. Read it again, then answer.')
+}
+
+/** The refusals the host gives for its own reasons, in the owner's words; any other failure shows as it came. */
+function refusalOf(failure: unknown, t: Translate, hasDraft: boolean): unknown {
+  const code = questionRefusalCode(failure)
+  if (code === 'question_changed') {
+    return new Error(changedText(t, hasDraft))
   }
   return code === 'asker_unavailable'
     ? new Error(
@@ -63,18 +68,39 @@ export function InboxQuestionCard({
   const t = useTranslate()
   const shape = useQuestionShape(entry)
   const [draft, setDraft] = useState<string | null>(null)
+  // The wording the draft was started on: text typed for an old one is not sent as the answer to a new one.
+  const [draftRevision, setDraftRevision] = useState(entry.revision)
+  const [reworded, setReworded] = useState(false)
   const { doing, error, run } = useOwnerAction<'answer' | 'archive'>()
+
+  const changeDraft = (value: string | null): void => {
+    if (draft === null && value !== null) {
+      setDraftRevision(entry.revision)
+    }
+    setReworded(false)
+    setDraft(value)
+  }
+  const sendDraft = (text: string): void => {
+    if (draftRevision !== entry.revision) {
+      setDraftRevision(entry.revision)
+      setReworded(true)
+      return
+    }
+    answer(text)
+  }
 
   const answer = (text: string): void => {
     const words = text.trim()
     if (words && doing === null) {
       run('answer', () =>
         onAnswer(words).catch((failure: unknown) => {
-          throw refusalOf(failure, t)
+          throw refusalOf(failure, t, draft !== null)
         })
       )
     }
   }
+
+  const shownError = reworded ? changedText(t, true) : error
 
   return (
     <InboxCard
@@ -95,7 +121,7 @@ export function InboxQuestionCard({
           onClose={() =>
             run('archive', () =>
               onDismiss().catch((failure: unknown) => {
-                throw refusalOf(failure, t)
+                throw refusalOf(failure, t, draft !== null)
               })
             )
           }
@@ -111,18 +137,18 @@ export function InboxQuestionCard({
           shownTitle={entry.title}
           actions={{
             send: answer,
-            edit: setDraft,
-            type: (words) => setDraft(words ?? ''),
+            edit: changeDraft,
+            type: (words) => changeDraft(words ?? ''),
             restore: () => false
           }}
         />
         {draft !== null ? (
-          <InboxAnswerField value={draft} onChange={setDraft} onSend={answer} />
+          <InboxAnswerField value={draft} onChange={changeDraft} onSend={sendDraft} />
         ) : null}
       </fieldset>
-      {error ? (
+      {shownError ? (
         <p role="alert" className="text-xs text-destructive">
-          {error}
+          {shownError}
         </p>
       ) : null}
     </InboxCard>
