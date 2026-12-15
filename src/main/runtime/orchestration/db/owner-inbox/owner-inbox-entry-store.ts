@@ -102,10 +102,12 @@ export function listOwnerInboxEntriesForAsker(
     .map(toEntry)
 }
 
-function entryNotFound(kind: OwnerInboxKind, id: string): OrchestrationError {
-  return new OrchestrationError(`${kind}_not_found`, `No ${kind} ${id} of yours was found.`, {
-    effectsApplied: false
-  })
+function entryNotFound(kind: OwnerInboxKind, id: string, removing = false): OrchestrationError {
+  // The owner may delete a settled entry from the archive, so a removal names that end first.
+  const message = removing
+    ? `No ${kind} ${id} in your Inbox entries: it may already be ${OWNER_INBOX_KIND_SPECS[kind].settled} and deleted from the Inbox archive; nothing more to do.`
+    : `No ${kind} ${id} of yours was found.`
+  return new OrchestrationError(`${kind}_not_found`, message, { effectsApplied: false })
 }
 
 /** A question answers only the agent that asked, so only that agent changes or takes it back: a chat by its
@@ -128,7 +130,8 @@ function ownEntryRow(
   db: OrchestrationDb,
   kind: OwnerInboxKind,
   id: string,
-  asker: OwnerInboxAsker
+  asker: OwnerInboxAsker,
+  removing = false
 ): OwnerInboxRow {
   const found = db.db
     .prepare('SELECT * FROM owner_inbox_entries WHERE id = ? AND kind = ?')
@@ -136,7 +139,7 @@ function ownEntryRow(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow or nothing.
   const row = found as OwnerInboxRow | undefined
   if (!row || !ownedBy(row, asker) || !isSameAgent(row, asker)) {
-    throw entryNotFound(kind, id)
+    throw entryNotFound(kind, id, removing)
   }
   return row
 }
@@ -150,7 +153,7 @@ export function removeOwnerInboxEntry(
   asker: OwnerInboxAsker,
   note: string | undefined
 ): OwnerInboxEntry {
-  const row = ownEntryRow(this, kind, id, asker)
+  const row = ownEntryRow(this, kind, id, asker, true)
   if (row.state !== 'removed') {
     const now = Date.now()
     this.db

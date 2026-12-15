@@ -853,9 +853,11 @@ import { WorkerStartParams } from './orchestration/orchestration-worker-start-pa
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
 import {
   InboxOwnerAnswer,
+  InboxOwnerDelete,
   InboxOwnerDismiss,
   InboxOwnerList,
   InboxOwnerMarkNoteRead,
+  InboxOwnerMarkRead,
   NotesAdd,
   NotesList,
   NotesRemove,
@@ -2111,9 +2113,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'inbox.owner.answer': InboxOwnerAnswer,
   'inbox.owner.counts': null,
+  'inbox.owner.delete': InboxOwnerDelete,
   'inbox.owner.dismiss': InboxOwnerDismiss,
   'inbox.owner.list': InboxOwnerList,
   'inbox.owner.markNoteRead': InboxOwnerMarkNoteRead,
+  'inbox.owner.markRead': InboxOwnerMarkRead,
   'jira.addIssueComment': IssueCommentOfJiraParams,
   'jira.attachmentImage': AttachmentImage,
   'jira.cancelGenerateIssueSummary': CancelGenerateIssueSummary,

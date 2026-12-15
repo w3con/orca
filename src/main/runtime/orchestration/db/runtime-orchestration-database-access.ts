@@ -111,7 +111,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
         },
         filename,
         this.orchestrationCheckpoints,
-        () => this.botItemDispatchHolds
+        () => this.botItemDispatchHolds,
+        this.ownerInboxRetention()
       )
       this.orchestrationDbMaintenance = maintenance
       try {
