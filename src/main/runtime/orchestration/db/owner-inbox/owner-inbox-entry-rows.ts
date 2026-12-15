@@ -27,7 +27,7 @@ export type OwnerInboxRow = {
   orca_session_id: string | null
   title: string
   body: string
-  /** A question's quick replies: `{options, recommended}`. */
+  /** A question's quick replies: `{options, recommended}`; rows written before that hold a whole ask. */
   ask_json: string | null
   state: OwnerInboxState
   answer_text: string | null
@@ -44,6 +44,8 @@ export type OwnerInboxRow = {
   /** The agent and model the asker named when it asked, as raw ids; for display only. */
   asker_agent: string | null
   asker_model: string | null
+  /** 1 for a row the in-place upgrade found, asked before identities were recorded; 0 for any other. */
+  asker_legacy: number
 }
 
 /** Who wrote an entry: the pane it runs in, or the chat session it is. */
@@ -66,13 +68,21 @@ export type OwnerInboxFilter = {
   worktreeId?: string
 }
 
-/** A question's stored quick replies, or null. */
+/** A question's stored quick replies, or null; an older row's whole ask gives its first decision's. */
 function parseReplies(json: string | null): QuestionReplies | null {
   if (!json) {
     return null
   }
   try {
-    const parsed = QuestionRepliesSchema.safeParse(JSON.parse(json))
+    const stored: unknown = JSON.parse(json)
+    const legacy =
+      stored &&
+      typeof stored === 'object' &&
+      'questions' in stored &&
+      Array.isArray(stored.questions)
+        ? stored.questions[0]
+        : stored
+    const parsed = QuestionRepliesSchema.safeParse(legacy)
     return parsed.success ? parsed.data : null
   } catch {
     return null
