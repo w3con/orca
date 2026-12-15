@@ -198,18 +198,31 @@ describe('owner inbox entry store', () => {
     )
   })
 
-  it('cuts the archive to its limit, newest first, and says it left older entries out', () => {
+  it('orders the archive by when entries closed, then id, and cuts it there', () => {
     const db = openDb(':memory:')
-    const ids = ['a', 'b', 'c'].map((title) => {
+    const close = (title: string, closedAt: number): string => {
       const note = db.addOwnerInboxEntry({ kind: 'note', asker: terminalAsker, title, body: '' })
       db.markOwnerInboxNoteRead(note.id)
-      return note.id
-    })
+      db.db
+        .prepare('UPDATE owner_inbox_entries SET closed_at = ?, id = ? WHERE id = ?')
+        .run(closedAt, `n_${title}`, note.id)
+      return `n_${title}`
+    }
+    const [old, tieB, tieA, newest] = [
+      close('old', 1000),
+      close('b', 2000),
+      close('a', 2000),
+      close('newest', 3000)
+    ]
+    // Its agent taking the old one back later changes updated_at, not when it closed.
+    db.db
+      .prepare('UPDATE owner_inbox_entries SET updated_at = ? WHERE id = ?')
+      .run(4_000_000_000_000, old)
 
-    const inbox = db.listOwnerInbox({ worktreeId: 'wt_1' }, 2)
+    const inbox = db.listOwnerInbox({ worktreeId: 'wt_1' }, 3)
 
-    expect(inbox.archive.map((entry) => entry.id)).toEqual([ids[2], ids[1]])
-    expect(inbox).toMatchObject({ archiveLimit: 2, archiveTruncated: true })
+    expect(inbox.archive.map((entry) => entry.id)).toEqual([newest, tieA, tieB])
+    expect(inbox).toMatchObject({ archiveLimit: 3, archiveTruncated: true })
   })
 
   it('deletes by id only archived entries, never one still waiting', () => {

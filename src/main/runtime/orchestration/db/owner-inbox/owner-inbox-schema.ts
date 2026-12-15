@@ -27,6 +27,7 @@ CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_worktree_state
 CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_pane_suffix
   ON ${TABLE}(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL});
 CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_session ON ${TABLE}(orca_session_id);
+CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_archive ON ${TABLE}(closed_at DESC, id);
 `
 
 export function installOwnerInboxSchema(db: OrchestrationDb): void {

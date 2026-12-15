@@ -120,8 +120,8 @@ export const ANY_WORKSPACE_CHANGE: OwnerInboxChange = { worktreeId: null }
 
 /**
  * What `inbox.owner.list` answers with. `feed` is the questions waiting and the notes unread, oldest first.
- * `archive` is the answered and removed questions and the read and removed notes, newest first, at most
- * `archiveLimit`; `archiveTruncated` says older ones were left out.
+ * `archive` is the answered and removed questions and the read and removed notes, by `closedAt` newest
+ * first and then `id`, at most `archiveLimit`; `archiveTruncated` says older ones were left out.
  */
 export type OwnerInboxList = {
   feed: OwnerInboxEntry[]

@@ -24,7 +24,7 @@ function sessionOf(filter: OwnerInboxFilter): SessionRef | undefined {
 /**
  * What the owner sees of a session or workspace. The feed is what still needs them: questions waiting for
  * an answer and notes not yet read, oldest first. The archive is what they dealt with, or the agent took
- * back, newest first and cut to `archiveLimit`.
+ * back, newest closed first (then by id) and cut to `archiveLimit`.
  */
 export function listOwnerInbox(
   this: OrchestrationDb,

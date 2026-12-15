@@ -107,6 +107,9 @@ export function ownedBy(row: OwnerInboxRow, session: SessionRef): boolean {
   )
 }
 
+/** The archive's order, also the key that merges pages from several hosts. */
+const ARCHIVE_ORDER_SQL = 'closed_at DESC, id'
+
 export function selectEntries(
   db: OrchestrationDb,
   query: {
@@ -115,7 +118,7 @@ export function selectEntries(
     worktreeId?: string
     // Absent: any session. Present with neither key: no session.
     session?: SessionRef
-    // Oldest first by default; newest first by when it was last changed, which is when it closed.
+    // Oldest first by default; newest first by when it closed, then by id: the order the archive pages in.
     newestFirst?: boolean
     limit?: number
   }
@@ -151,7 +154,7 @@ export function selectEntries(
   const rows = db.db
     .prepare(
       `SELECT * FROM owner_inbox_entries WHERE ${where.join(' AND ')}
-       ORDER BY ${query.newestFirst ? 'updated_at DESC, rowid DESC' : 'created_at, rowid'}${cutInSql ? ' LIMIT ?' : ''}`
+       ORDER BY ${query.newestFirst ? ARCHIVE_ORDER_SQL : 'created_at, rowid'}${cutInSql ? ' LIMIT ?' : ''}`
     )
     .all(...args, ...(cutInSql ? [query.limit!] : []))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow.
