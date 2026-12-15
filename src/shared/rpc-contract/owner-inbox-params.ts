@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_ITEM_ASK_LIMITS, OptionSchema as BotItemAskOptionSchema } from '../bots/bot-item-ask'
-import { OWNER_INBOX_LIMITS } from '../owner-inbox/owner-inbox-entry'
+import { OWNER_INBOX_ARCHIVE_LIMIT_MAX, OWNER_INBOX_LIMITS } from '../owner-inbox/owner-inbox-entry'
 import {
   OptionalBoolean,
   OptionalPlainString,
@@ -132,6 +132,20 @@ export const InboxOwnerList = lazyZodSchema(() =>
   z.object({
     paneKey: OptionalString,
     orcaSessionId: OptionalString,
-    worktreeId: OptionalString
+    worktreeId: OptionalString,
+    // 0 reads the feed alone.
+    archiveLimit: z.number().int().min(0).max(OWNER_INBOX_ARCHIVE_LIMIT_MAX).optional()
   })
 )
+
+const InboxOwnerIds = () =>
+  z.object({
+    ids: z
+      .array(requiredString('Name each entry by its id.'))
+      .min(1)
+      .max(OWNER_INBOX_ARCHIVE_LIMIT_MAX)
+  })
+
+export const InboxOwnerDelete = lazyZodSchema(InboxOwnerIds)
+
+export const InboxOwnerMarkRead = lazyZodSchema(InboxOwnerIds)

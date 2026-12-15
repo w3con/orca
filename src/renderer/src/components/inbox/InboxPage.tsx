@@ -1,35 +1,50 @@
-// The Inbox page: its header, and the cards under day headings (or why there are none).
-import { useTranslate } from '@/i18n/use-translate'
+// One Inbox page, the feed or its archive: the header, the cards under day headings (or why there are none),
+// and what the page keeps below them.
 import { InboxDayList } from './InboxDayList'
+import { InboxPageHeader } from './InboxPageHeader'
 
 export function InboxPage<T extends { key: string }>({
+  page,
+  onBack,
+  actions,
+  notice,
   items,
   at,
   render,
-  empty
+  empty,
+  footer,
+  bottom
 }: {
+  page: 'feed' | 'archive'
+  onBack?: () => void
+  /** At the right of the header. */
+  actions?: React.ReactNode
+  /** Under the title, e.g. an action's refusal. */
+  notice?: React.ReactNode
   items: readonly T[]
   at: (item: T) => number
   render: (item: T) => React.JSX.Element
   /** Why the page shows no card. */
   empty: string
+  /** Under the cards, scrolled with them. */
+  footer?: React.ReactNode
+  /** Pinned under the cards. */
+  bottom?: React.ReactNode
 }): React.JSX.Element {
-  const t = useTranslate()
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
-        {/* Session History's header title. */}
-        <h2 className="truncate text-xs font-semibold text-foreground">
-          {t('inbox.tab', 'Inbox')}
-        </h2>
-      </div>
+      <InboxPageHeader page={page} onBack={onBack} actions={actions}>
+        {notice}
+      </InboxPageHeader>
       <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-2">
         {items.length > 0 ? (
           <InboxDayList items={items} at={at} render={render} />
         ) : (
           <p className="px-2 py-3 text-center text-xs text-muted-foreground">{empty}</p>
         )}
+        {footer}
       </div>
+      {bottom}
     </div>
   )
 }

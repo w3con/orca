@@ -111,11 +111,15 @@ describe('owner inbox methods', () => {
       const question = await ask(PANE_A, 'Merge now?')
 
       const note = await tell(PANE_A, 'Branch is green')
+      const archived = await tell(PANE_A, 'Deploy finished')
+      await call('inbox.owner.markNoteRead', { id: archived.id }, context('owner'))
 
       for (const [name, params] of [
         ['inbox.owner.list', {}],
         ['inbox.owner.counts', {}],
         ['inbox.owner.markNoteRead', { id: note.id }],
+        ['inbox.owner.markRead', { ids: [note.id] }],
+        ['inbox.owner.delete', { ids: [archived.id] }],
         ['inbox.owner.answer', { id: question.id, text: 'yes', revision: 1 }],
         ['inbox.owner.dismiss', { id: question.id, revision: 1 }]
       ] as const) {
@@ -129,6 +133,7 @@ describe('owner inbox methods', () => {
         answerText: null
       })
       expect(db.getOwnerInboxEntry(note.id)).toMatchObject({ state: 'open' })
+      expect(db.getOwnerInboxEntry(archived.id)).toMatchObject({ state: 'read' })
       expect(answerMails()).toEqual([])
     })
 
@@ -185,6 +190,48 @@ describe('owner inbox methods', () => {
     })
   })
 
+  describe('reading notes in a batch', () => {
+    it('reads only the open notes named, leaving questions and closed entries as they were', async () => {
+      const unread = await tell(PANE_A, 'Branch is green')
+      const unreadElsewhere = await tell(PANE_B, 'Deploy finished')
+      const notNamed = await tell(PANE_A, 'Not in this batch')
+      const read = await tell(PANE_A, 'Already read')
+      const takenBack = await tell(PANE_A, 'Taken back')
+      const question = await ask(PANE_A, 'Merge now?')
+      const owner = context('owner')
+      await call('inbox.owner.markNoteRead', { id: read.id }, owner)
+      await call('notes.remove', { id: takenBack.id }, asAgentIn(PANE_A))
+      const readBefore = db.getOwnerInboxEntry(read.id)
+
+      const ids = [unread.id, unreadElsewhere.id, read.id, takenBack.id, question.id, 'no_such_id']
+      const result = z
+        .object({ notes: z.array(z.object({ id: z.string(), state: z.string() })) })
+        .parse(await call('inbox.owner.markRead', { ids }, owner))
+
+      expect(result.notes.map(({ id, state }) => [id, state]).toSorted()).toEqual(
+        [
+          [unread.id, 'read'],
+          [unreadElsewhere.id, 'read']
+        ].toSorted()
+      )
+      expect(db.getOwnerInboxEntry(unread.id)).toMatchObject({
+        state: 'read',
+        closedAt: expect.any(Number)
+      })
+      expect(db.getOwnerInboxEntry(unreadElsewhere.id)).toMatchObject({
+        state: 'read',
+        closedAt: expect.any(Number)
+      })
+      expect(db.getOwnerInboxEntry(notNamed.id)).toMatchObject({ state: 'open' })
+      expect(db.getOwnerInboxEntry(read.id)).toEqual(readBefore)
+      expect(db.getOwnerInboxEntry(takenBack.id)).toMatchObject({ state: 'removed' })
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
+        state: 'open',
+        answerText: null
+      })
+    })
+  })
+
   describe('delivering the owner answer', () => {
     it('mails the terminal now in the pane once, however often the same answer is sent', async () => {
       const question = await ask(PANE_A, 'Merge now?')
@@ -205,8 +252,11 @@ describe('owner inbox methods', () => {
       ])
       expect(notifyMessageArrived).toHaveBeenCalledTimes(1)
       expect(notifyMessageArrived).toHaveBeenCalledWith('term_live_a', 'status')
-      // Answered, it leaves the owner's feed but stays on the asker's until it removes it.
-      expect(await call('inbox.owner.list', {}, owner)).toEqual({ feed: [] })
+      // Answered, it leaves the owner's feed for the archive but stays on the asker's until it removes it.
+      expect(await call('inbox.owner.list', {}, owner)).toMatchObject({
+        feed: [],
+        archive: [{ id: question.id, state: 'answered' }]
+      })
       expect(await call('questions.list', {}, asAgentIn(PANE_A))).toMatchObject({
         questions: [{ id: question.id, state: 'answered' }]
       })

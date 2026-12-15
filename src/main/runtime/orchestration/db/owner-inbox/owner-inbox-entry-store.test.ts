@@ -119,7 +119,7 @@ describe('owner inbox entry store', () => {
       db.listOwnerInboxEntriesForAsker('question', chatAsker).map((entry) => entry.id)
     ).toEqual([chat.id])
     expect(
-      db.listOwnerInbox({ paneKey: PANE_MOVED_TO_OTHER_TAB }).feed.map((entry) => entry.id)
+      db.listOwnerInbox({ paneKey: PANE_MOVED_TO_OTHER_TAB }, 50).feed.map((entry) => entry.id)
     ).toEqual([mine.id])
     expect(() => db.removeOwnerInboxEntry('question', mine.id, chatAsker, undefined)).toThrowError(
       expect.objectContaining({ code: 'question_not_found' })
@@ -134,8 +134,8 @@ describe('owner inbox entry store', () => {
         .listOwnerInboxEntriesForAsker('question', terminalAsker, { all: true })
         .map((entry) => entry.id)
     ).toEqual([mine.id])
-    expect(db.listOwnerInbox({ paneKey: PANE }).feed.map((entry) => entry.id)).toEqual([])
-    expect(db.listOwnerInbox({ worktreeId: 'wt_1' }).feed).toHaveLength(2)
+    expect(db.listOwnerInbox({ paneKey: PANE }, 50).feed.map((entry) => entry.id)).toEqual([])
+    expect(db.listOwnerInbox({ worktreeId: 'wt_1' }, 50).feed).toHaveLength(2)
   })
 
   it('refuses an answer for a removed question and leaves it unanswered', () => {
@@ -157,7 +157,7 @@ describe('owner inbox entry store', () => {
     })
   })
 
-  it('moves only an open note to read, once, and takes it out of the feed', () => {
+  it('moves only an open note to read, once, and shows it to the owner in the archive instead of the feed', () => {
     const db = openDb(':memory:')
     const note = db.addOwnerInboxEntry({
       kind: 'note',
@@ -194,9 +194,51 @@ describe('owner inbox entry store', () => {
     expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'open' })
     expect(db.getOwnerInboxEntry(withdrawn.id)).toMatchObject({ state: 'removed' })
 
-    expect(db.listOwnerInbox({ paneKey: PANE }).feed.map((entry) => entry.id)).toEqual([
-      question.id
-    ])
+    const inbox = db.listOwnerInbox({ paneKey: PANE }, 50)
+    expect(inbox.feed.map((entry) => entry.id)).toEqual([question.id])
+    expect(inbox.archive.map((entry) => entry.id).toSorted()).toEqual(
+      [note.id, withdrawn.id].toSorted()
+    )
+  })
+
+  it('orders the archive by when entries closed, then id, and cuts it there', () => {
+    const db = openDb(':memory:')
+    const close = (title: string, closedAt: number): string => {
+      const note = db.addOwnerInboxEntry({ kind: 'note', asker: terminalAsker, title, body: '' })
+      db.markOwnerInboxNoteRead(note.id)
+      db.db
+        .prepare('UPDATE owner_inbox_entries SET closed_at = ?, id = ? WHERE id = ?')
+        .run(closedAt, `n_${title}`, note.id)
+      return `n_${title}`
+    }
+    const [old, tieB, tieA, newest] = [
+      close('old', 1000),
+      close('b', 2000),
+      close('a', 2000),
+      close('newest', 3000)
+    ]
+    // Its agent taking the old one back later changes updated_at, not when it closed.
+    db.db
+      .prepare('UPDATE owner_inbox_entries SET updated_at = ? WHERE id = ?')
+      .run(4_000_000_000_000, old)
+
+    const inbox = db.listOwnerInbox({ worktreeId: 'wt_1' }, 3)
+
+    expect(inbox.archive.map((entry) => entry.id)).toEqual([newest, tieA, tieB])
+    expect(inbox).toMatchObject({ archiveLimit: 3, archiveTruncated: true })
+  })
+
+  it('deletes by id only archived entries, never one still waiting', () => {
+    const db = openDb(':memory:')
+    const add = (title: string) =>
+      db.addOwnerInboxEntry({ kind: 'note', asker: terminalAsker, title, body: '' }).id
+    const waiting = add('Still waiting')
+    const read = add('Read')
+    db.markOwnerInboxNoteRead(read)
+
+    expect(db.deleteOwnerInboxArchivedEntries([waiting, read])).toBe(1)
+    expect(db.getOwnerInboxEntry(waiting)).toMatchObject({ state: 'open' })
+    expect(db.getOwnerInboxEntry(read)).toBeUndefined()
   })
 
   it('keeps a question changing only while it waits, and its answer as when it closed', () => {
@@ -229,5 +271,6 @@ describe('owner inbox entry store', () => {
     const removed = db.removeOwnerInboxEntry('question', question.id, terminalAsker, 'recorded')
     expect(removed).toMatchObject({ state: 'removed', closedAt: 1000, closedBy: 'owner' })
     expect(isDismissedQuestion(removed)).toBe(false)
+    expect(db.deleteOwnerInboxArchivedBefore(2000)).toBe(1)
   })
 })

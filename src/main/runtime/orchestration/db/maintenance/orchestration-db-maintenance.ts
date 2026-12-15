@@ -13,6 +13,7 @@ export type { BotItemDispatchHoldsReader }
 const MINUTE = 60_000
 const STARTUP_SHRINK_DELAY_MS = 10_000
 const PRUNE_INTERVAL_MS = 60 * MINUTE
+const DAY = 24 * 60 * MINUTE
 // Runs examined per page, kept or not.
 const RUNS_PER_PAGE = 64
 const EXPIRED_ROWS_PER_STEP = 256
@@ -42,6 +43,13 @@ export async function reclaimOrchestrationFreePagesAtQuit(
   return { pages: before - free(), ms: Math.round(performance.now() - started) }
 }
 
+/** How long the owner keeps archived Inbox entries, and who hears that some were deleted. */
+export type OwnerInboxRetention = {
+  /** Null keeps them. */
+  days: () => number | null
+  deleted: () => void
+}
+
 /** Prunes settled internal history every hour, at a tenth of the thread; free pages return at quit. */
 export class OrchestrationDbMaintenance {
   private readonly stopped = new AbortController()
@@ -53,6 +61,8 @@ export class OrchestrationDbMaintenance {
   private leftoversRemoved = false
   // This session's last prune, kept even when persisting it fails, so a failed write doesn't rescan every minute.
   private prunedAt = Number.NEGATIVE_INFINITY
+  // Per session, so each start runs one pass and a long session one a day.
+  private inboxPrunedAt = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly orchestrationDb: OrchestrationDb,
@@ -60,7 +70,8 @@ export class OrchestrationDbMaintenance {
     private readonly runPartyLiveness: RunPartyLiveness,
     private readonly filename?: string,
     sharedCheckpoints?: OrchestrationCheckpointThread,
-    private readonly botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined
+    private readonly botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined,
+    private readonly inboxRetention?: OwnerInboxRetention
   ) {
     if (sharedCheckpoints) {
       this.checkpoints = sharedCheckpoints
@@ -128,6 +139,10 @@ export class OrchestrationDbMaintenance {
   }
 
   private async pass(): Promise<void> {
+    if (this.inboxRetention && Date.now() - this.inboxPrunedAt >= DAY) {
+      this.inboxPrunedAt = Date.now()
+      await this.slice(() => this.pruneOwnerInbox(this.inboxRetention!))
+    }
     const pruned = this.pruneIsDue()
     if (pruned && !(await this.prune())) {
       return
@@ -139,6 +154,20 @@ export class OrchestrationDbMaintenance {
     // Only shrink SQLite's page cache after an hourly prune sweep, not every 60s during active use.
     if (pruned) {
       this.shrinkMemory()
+    }
+  }
+
+  private pruneOwnerInbox(retention: OwnerInboxRetention): void {
+    try {
+      const days = retention.days()
+      if (
+        days !== null &&
+        this.orchestrationDb.deleteOwnerInboxArchivedBefore(Date.now() - days * DAY) > 0
+      ) {
+        retention.deleted()
+      }
+    } catch (error) {
+      console.warn('[orchestration] Inbox archive retention failed', error)
     }
   }
 

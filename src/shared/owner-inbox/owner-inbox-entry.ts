@@ -13,13 +13,15 @@ export const OWNER_INBOX_KIND_SPECS = {
     plural: 'questions',
     states: ['open', 'answered', 'removed'],
     // A question stays until the agent removes it, answered or not.
-    askerStates: ['open', 'answered']
+    askerStates: ['open', 'answered'],
+    settled: 'answered'
   },
   note: {
     plural: 'notes',
     states: ['open', 'read', 'removed'],
     // A note stays until the owner reads it.
-    askerStates: ['open']
+    askerStates: ['open'],
+    settled: 'read'
   }
 } as const
 
@@ -34,6 +36,30 @@ export const OWNER_INBOX_LIMITS = {
   body: BOT_ITEM_LIMITS.description,
   answer: BOT_ITEM_LIMITS.description
 } as const
+
+/** The oldest closed entries the owner's archive leaves out beyond this many. */
+export const OWNER_INBOX_ARCHIVE_LIMIT = 50
+/** The most archived entries one read, or one delete, may name. */
+export const OWNER_INBOX_ARCHIVE_LIMIT_MAX = 1000
+
+/** Days Settings offers to keep archived entries; null keeps them for good. */
+export const OWNER_INBOX_RETENTION_DAY_CHOICES = [30, 90, 365] as const
+const DEFAULT_OWNER_INBOX_RETENTION_DAYS = 90
+
+export type InboxArchiveSettings = {
+  /** Days the Inbox keeps archived questions and notes before deleting them; null keeps them. Unset: 90. */
+  inboxArchiveRetentionDays?: number | null
+}
+
+/** Days archived entries are kept, or null to keep them; anything but a positive whole number keeps the default. */
+export function ownerInboxRetentionDays(value: number | null | undefined): number | null {
+  if (value === null) {
+    return null
+  }
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
+    ? value
+    : DEFAULT_OWNER_INBOX_RETENTION_DAYS
+}
 
 const AGENT_VERBS = ['add', 'update', 'remove', 'list'] as const
 
@@ -94,7 +120,14 @@ export type OwnerInboxChange = Pick<OwnerInboxEntry, 'worktreeId'>
 /** A change readers of every workspace re-read for. */
 export const ANY_WORKSPACE_CHANGE: OwnerInboxChange = { worktreeId: null }
 
-/** What `inbox.owner.list` answers with: the questions waiting and the notes unread, oldest first. */
+/**
+ * What `inbox.owner.list` answers with. `feed` is the questions waiting and the notes unread, oldest first.
+ * `archive` is the answered and removed questions and the read and removed notes, by `closedAt` newest
+ * first and then `id`, at most `archiveLimit`; `archiveTruncated` says older ones were left out.
+ */
 export type OwnerInboxList = {
   feed: OwnerInboxEntry[]
+  archive: OwnerInboxEntry[]
+  archiveLimit: number
+  archiveTruncated: boolean
 }

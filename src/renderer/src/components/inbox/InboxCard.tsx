@@ -11,6 +11,9 @@ import { BotItemMarkdown } from '../bots/items/BotItemMarkdown'
 import { NativeChatMessageTimestamp } from '../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { InboxFileLinks } from './InboxFileLinks'
 
+/** A card's line of text outside Markdown: Session History's preview size, wrapping any long word. */
+export const INBOX_CARD_LINE = 'text-[12px] leading-4 [overflow-wrap:anywhere]'
+
 // Session History's row title.
 const INBOX_CARD_TITLE =
   'text-[13px] font-medium leading-5 text-foreground [overflow-wrap:anywhere]'
