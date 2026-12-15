@@ -214,16 +214,23 @@ function DropdownMenuRadioItem({
   children,
   density,
   indicator = 'dot',
+  fillChecked = false,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem> & {
   density?: MenuDensity
   indicator?: 'dot' | 'check'
+  /** Fill the checked row too, for a short choice list read at a glance (e.g. the Inbox's Group by). */
+  fillChecked?: boolean
 }) {
   const rowDensity = useMenuDensity(density)
   return (
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
-      className={cn(menuIndicatorItemVariants({ density: rowDensity }), className)}
+      className={cn(
+        menuIndicatorItemVariants({ density: rowDensity }),
+        fillChecked && 'data-[state=checked]:bg-accent',
+        className
+      )}
       {...props}
     >
       <span className={MENU_ITEM_INDICATOR_CLASS}>

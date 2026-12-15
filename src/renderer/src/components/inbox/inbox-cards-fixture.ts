@@ -153,6 +153,7 @@ export const feedItem = (entry: OwnerInboxEntry, sortAt = entry.createdAt): Inbo
   kind: 'entry',
   key: entry.id,
   entry,
+  source: { key: `session:${entry.id}`, label: SESSIONS[entry.id] ?? 'App' },
   label: SESSIONS[entry.id] ?? 'App',
   sortAt
 })
@@ -195,6 +196,7 @@ const reportItem = makeTestBotItem(90, {
 export const botFeedItem: BotFeedItem = {
   kind: 'bot',
   key: 'bot-report',
+  source: { key: 'bot:cos', label: fixtureCos.name },
   label: fixtureCos.name,
   bot: fixtureCos,
   item: reportItem,

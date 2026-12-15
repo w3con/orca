@@ -18,6 +18,8 @@ export type InboxEntries = {
   entries: readonly OwnerInboxEntry[]
   archive: readonly OwnerInboxEntry[]
   archiveTruncated: boolean
+  /** A chat's first session for each session a /clear moved past it. */
+  chatRoots: Readonly<Record<string, string>>
   /** Each chat's name and start, by its first session. */
   chats: Readonly<Record<string, OwnerInboxChat>>
 }
@@ -29,6 +31,7 @@ const EMPTY: InboxEntries = {
   entries: [],
   archive: [],
   archiveTruncated: false,
+  chatRoots: {},
   chats: {}
 }
 
@@ -69,6 +72,7 @@ function build(): InboxEntries {
     entries: held?.feed ?? [],
     archive: held?.archive.slice(0, archiveLimit()) ?? [],
     archiveTruncated: held?.archiveTruncated ?? false,
+    chatRoots: held?.chatRoots ?? {},
     chats: held?.chats ?? {}
   }
 }
