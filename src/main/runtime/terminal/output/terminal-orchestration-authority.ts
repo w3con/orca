@@ -194,7 +194,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     // receipt-only pane's key comes from.
     const paneKeys = this.collectPaneKeysForPty(ptyId)
     const changed = Boolean(pty.launchToken || pty.launchIncarnationId)
-    takeBackAnswers(this.getOrchestrationDbIfAvailable?.(), pty.launchToken, this.notifier)
+    takeBackAnswers(this.getOrchestrationDbIfAvailable?.(), pty, receipt, this.notifier)
     this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
     this.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
     pty.launchAgent = null
