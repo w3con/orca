@@ -33357,6 +33357,8 @@
     "archiveNoteTakenBack": "The agent took this note back.",
     "allSources": "All",
     "allEmpty": "Nothing is waiting for you across your workspaces.",
+    "readFailed": "Couldn't read your Inbox.",
+    "retry": "Try again",
     "shownEmpty": "Nothing is waiting in the sources shown.",
     "filter": {
       "label": "Filter sources",

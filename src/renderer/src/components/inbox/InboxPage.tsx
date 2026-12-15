@@ -70,7 +70,7 @@ export function InboxPage<T extends FeedItem>({
   at: (item: T) => number
   render: (item: T) => React.JSX.Element
   /** Why the page shows no card. */
-  empty: string
+  empty: React.ReactNode
   /** Under the cards, scrolled with them. */
   footer?: React.ReactNode
   /** Pinned under the cards. */
