@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { useShallow } from '@/store/shallow'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OWNER_INBOX_ARCHIVE_LIMIT_MAX } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import { withInboxSourceShown } from '../../../../shared/owner-inbox/inbox-source-filter'
 import { InboxArchiveView } from './InboxArchiveView'
@@ -14,11 +16,7 @@ import { inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxMarkAllReadButton, useInboxMarkAllRead } from './InboxMarkAllRead'
 import { InboxPage, useChipSelection, type InboxFilterControls } from './InboxPage'
 import { useInboxArchiveDelete, type InboxArchiveDeletes } from './use-inbox-archive-delete'
-import {
-  INBOX_PLACE_KEYS,
-  selectInboxAbsentSourceLabel,
-  selectInboxPlaceState
-} from './inbox-source-label'
+import { selectInboxAbsentSourceLabel } from './inbox-source-label'
 import { inboxOwnerActions, type InboxOwnerActions } from './inbox-owner-actions'
 import { useInboxFeed, type InboxFeed } from './use-inbox-feed'
 import type { FeedItem, FeedSource, InboxFeedContent } from './all-owner-feed-items'
@@ -66,6 +64,7 @@ export function InboxFeedView({
       <InboxQuestionCard
         key={item.key}
         entry={item.entry}
+        hostId={item.host.hostId}
         session={item.label}
         onAnswer={(text) => actions.answer(item, text)}
         onDismiss={() => actions.dismiss(item)}
@@ -74,6 +73,7 @@ export function InboxFeedView({
       <InboxNoteCard
         key={item.key}
         entry={item.entry}
+        hostId={item.host.hostId}
         session={item.label}
         onRead={() => actions.read(item)}
       />
@@ -136,15 +136,18 @@ function useAbsentHiddenSources(feed: InboxFeed): FeedSource[] {
     session: t('inbox.absentSession', 'Agent session'),
     unknown: t('inbox.absentSource', 'No longer in Orca')
   }
-  const placeState = useAppStoreFields(INBOX_PLACE_KEYS, selectInboxPlaceState)
-  return keys.map((key) => ({
-    key,
-    label: selectInboxAbsentSourceLabel(placeState, feed.bots, key, words)
-  }))
+  // A computer's name reads the settings, server catalog and statuses together.
+  // oxlint-disable-next-line app-store-performance/no-wildcard-subscription -- only hidden sources the Inbox holds nothing of are named here
+  const labels = useAppStore(
+    useShallow((state) =>
+      keys.map((key) => selectInboxAbsentSourceLabel(state, feed.bots, key, words, t))
+    )
+  )
+  return keys.map((key, index) => ({ key, label: labels[index] }))
 }
 
-/** The right sidebar's Inbox panel: what agent sessions and bots on this computer need from their owner, and
- *  its archive. */
+/** The right sidebar's Inbox panel: what agent sessions and bots on this computer and the owner's paired servers
+ *  need from their owner, and its archive. */
 export default function InboxPanel(): React.JSX.Element | null {
   const t = useTranslate()
   const [page, setPage] = useState<'feed' | 'archive'>('feed')

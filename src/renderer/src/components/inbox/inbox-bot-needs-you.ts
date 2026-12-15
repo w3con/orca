@@ -1,5 +1,5 @@
-// This computer's bots, and the items of those counted "Needs you". A reader of the counts alone follows what
-// the host already publishes; only a reader of the items reads each bot's shared Items list (one read per bot
+// The inbox hosts' bots, and the items of those counted "Needs you". A reader of the counts alone follows what
+// each host already publishes; only a reader of the items reads each bot's shared Items list (one read per bot
 // with its Items tab, re-read on that bot's item notices only).
 import { useEffect, useSyncExternalStore } from 'react'
 import {
@@ -9,9 +9,9 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isBotItemSnoozed, type BotItem } from '../../../../shared/bots/bot-items'
 import { botItemsLastRead, followBotItems } from '../bots/items/use-bot-items'
+import { readInboxHosts, subscribeInboxHosts } from './inbox-hosts'
 
 export type BotNeedsYouEntry = {
   /** As listed, so carrying the host that runs it. */
@@ -25,7 +25,7 @@ export type BotNeedsYouEntry = {
 }
 
 export type InboxBots = {
-  /** Every bot this computer lists. */
+  /** Every bot the inbox hosts list, in host order. */
   all: readonly Bot[]
   /** The bots whose host counts a Needs you item, with those items. */
   needsYou: readonly BotNeedsYouEntry[]
@@ -60,7 +60,7 @@ function needsYouItems(held: Followed, bot: Bot): readonly BotItem[] {
 /** Follows the counted bots' item lists while an items reader is open, and publishes; an unchanged answer keeps its arrays. */
 function sync(): void {
   const followItems = itemReaders > 0
-  const all = readHostBots(LOCAL_EXECUTION_HOST_ID)
+  const all = readInboxHosts().flatMap((host) => readHostBots(host.hostId))
   const counted = all.filter((bot) => (readBotItemsNeedingOwner(bot) ?? 0) > 0)
   const keys = new Set(counted.map(botRefKey))
   for (const [key, held] of followed) {
@@ -108,7 +108,12 @@ function sync(): void {
 function subscribeInboxBots(listener: () => void): () => void {
   listeners.add(listener)
   if (!stopFollowing) {
-    stopFollowing = subscribeToBotChanges(sync)
+    const stopCatalog = subscribeToBotChanges(sync)
+    const stopHosts = subscribeInboxHosts(sync)
+    stopFollowing = () => {
+      stopCatalog()
+      stopHosts()
+    }
     sync()
   }
   return () => {
@@ -139,7 +144,7 @@ function wantInboxBotItems(): () => void {
 
 const readInboxBots = (): InboxBots => bots
 
-/** This computer's bots and their Needs you, followed while any reader holds them. `items`: read each counted
+/** The inbox hosts' bots and their Needs you, followed while any reader holds them. `items`: read each counted
  *  bot's items too; without it only the counts its host publishes. */
 export function useInboxBots(items: boolean): InboxBots {
   useEffect(() => (items ? wantInboxBotItems() : undefined), [items])

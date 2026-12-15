@@ -28,9 +28,10 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     this.emitClientEvent({ type: 'peerMailReturned' })
   }
 
-  /** A question an agent session keeps for its owner changed: this host's windows re-read. */
+  /** A question an agent session keeps for its owner changed: this host's windows, and windows paired to it, re-read. */
   notifyOwnerInboxChanged(change: OwnerInboxChange): void {
     this.notifier?.ownerInboxChanged?.(change)
+    this.emitClientEvent({ type: 'ownerInboxChanged', ...change })
   }
 
   /** How long this host's Inbox keeps archived entries; a deletion has every window re-read. */

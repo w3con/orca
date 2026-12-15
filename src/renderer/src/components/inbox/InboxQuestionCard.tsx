@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { QuestionEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
@@ -50,11 +51,14 @@ function refusalOf(failure: unknown, t: Translate, hasDraft: boolean): unknown {
 /** An open question: its context, quick replies and free text, and a cross that archives it unanswered. */
 export function InboxQuestionCard({
   entry,
+  hostId,
   session,
   onAnswer,
   onDismiss
 }: {
   entry: QuestionEntry
+  /** The computer whose inbox holds the question. */
+  hostId: ExecutionHostId
   /** Where the question came from, as the Inbox labels its source; shown as the card's author. */
   session: string
   onAnswer: (text: string) => Promise<unknown>
@@ -109,6 +113,7 @@ export function InboxQuestionCard({
       at={entry.createdAt}
       title={entry.title}
       workspaceId={entry.worktreeId}
+      hostId={hostId}
       action={
         <InboxCloseButton
           label={t('inbox.archiveUnanswered', 'Archive without answering')}
@@ -135,7 +140,7 @@ export function InboxQuestionCard({
             edit: changeDraft,
             type: (words) => changeDraft(words ?? ''),
             restore: () => false,
-            otherDraftsScope: (askId) => `inbox-other:${askId}`
+            otherDraftsScope: (askId) => `inbox-other:${hostId}:${askId}`
           }}
         />
         {draft !== null ? (

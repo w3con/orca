@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OwnerInboxEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import { InboxCard, InboxMarkdown } from './InboxCard'
 import { InboxAvatar } from './InboxAvatar'
@@ -9,10 +10,13 @@ import { useOwnerAction } from './use-owner-action'
 /** An unread note: its words, and a check at its top right that reads it into the archive. */
 export function InboxNoteCard({
   entry,
+  hostId,
   session,
   onRead
 }: {
   entry: OwnerInboxEntry
+  /** The computer whose inbox holds the note. */
+  hostId: ExecutionHostId
   /** Where the note came from, as the Inbox labels its source. */
   session: string
   onRead: () => Promise<unknown>
@@ -29,6 +33,7 @@ export function InboxNoteCard({
       at={entry.createdAt}
       title={entry.title}
       workspaceId={entry.worktreeId}
+      hostId={hostId}
       action={
         <InboxCloseButton
           icon={Check}

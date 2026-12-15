@@ -9,6 +9,7 @@ import {
 } from '../bots/items/BotItemActivityCard'
 import { BotItemMarkdown } from '../bots/items/BotItemMarkdown'
 import { NativeChatMessageTimestamp } from '../native-chat/messages/rows/NativeChatMessageTimestamp'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { InboxFileLinks } from './InboxFileLinks'
 
 /** A card's line of text outside Markdown: Session History's preview size, wrapping any long word. */
@@ -63,8 +64,9 @@ type InboxCardProps = {
   action?: React.ReactNode
   title?: string
   quiet?: boolean
-  /** The workspace whose files the body's paths open in. */
+  /** The workspace whose files the body's paths open in, on `hostId` (this computer when unset). */
   workspaceId: string | null
+  hostId?: ExecutionHostId
   children?: React.ReactNode
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children' | 'title'>
 
@@ -78,6 +80,7 @@ export const InboxCard = forwardRef<HTMLDivElement, InboxCardProps>(function Inb
     title,
     quiet = false,
     workspaceId,
+    hostId,
     children,
     className,
     ...surface
@@ -109,7 +112,9 @@ export const InboxCard = forwardRef<HTMLDivElement, InboxCardProps>(function Inb
           </div>
         </div>
         {title ? <p className={INBOX_CARD_TITLE}>{title}</p> : null}
-        <InboxFileLinks workspaceId={workspaceId}>{children}</InboxFileLinks>
+        <InboxFileLinks workspaceId={workspaceId} hostId={hostId}>
+          {children}
+        </InboxFileLinks>
       </div>
     </div>
   )

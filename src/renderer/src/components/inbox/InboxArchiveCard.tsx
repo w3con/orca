@@ -6,6 +6,7 @@ import {
   type OwnerInboxEntry
 } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import { cn } from '@/lib/class-names'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { INBOX_CARD_LINE, InboxCard, InboxMarkdown } from './InboxCard'
 import { InboxAvatar } from './InboxAvatar'
 import { InboxCloseButton } from './InboxCloseButton'
@@ -47,11 +48,14 @@ function QuestionOutcome({ entry }: { entry: QuestionEntry }): React.JSX.Element
 /** A card of the archive: the question with how it ended, or the note as it was read or taken back. */
 export function InboxArchiveCard({
   entry,
+  hostId,
   session,
   deleting,
   onDelete
 }: {
   entry: OwnerInboxEntry
+  /** The computer whose inbox holds the entry. */
+  hostId: ExecutionHostId
   /** Where the entry came from, as the Inbox labels its source. */
   session: string
   deleting: boolean
@@ -78,6 +82,7 @@ export function InboxArchiveCard({
       action={action}
       title={entry.title}
       workspaceId={entry.worktreeId}
+      hostId={hostId}
     >
       {entry.kind === 'question' ? (
         <QuestionOutcome entry={entry} />
