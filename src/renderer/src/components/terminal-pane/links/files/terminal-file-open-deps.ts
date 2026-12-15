@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
 import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
 
@@ -6,6 +7,8 @@ export type TerminalFileOpenDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
+  /** The host the file was selected on, when the caller names one. */
+  hostId?: ExecutionHostId
   wslDistro?: string | null
   /** Shift+modifier: the OS default app, or the other link-routing browser for a local HTML file. */
   openWithSystemDefault?: boolean
