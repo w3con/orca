@@ -38,7 +38,7 @@ export function InboxMarkdown({ text }: { text: string }): React.JSX.Element {
 function SourceLabel({ source }: { source: string }): React.JSX.Element {
   const cut = source.indexOf(' · ')
   return (
-    <span title={source} className="min-w-0 truncate">
+    <span title={source} className="max-w-full min-w-0 truncate">
       <span className="font-medium text-foreground/80">
         {cut === -1 ? source : source.slice(0, cut)}
       </span>
@@ -52,13 +52,20 @@ function SourceLabel({ source }: { source: string }): React.JSX.Element {
   )
 }
 
-/** "· Model" after the source, muted. */
-function ModelLabel({ model }: { model: string }): React.JSX.Element {
+/** "· Model" after the source. It wraps onto the clipped second line when the source plus a 4rem stub
+ *  leave no room, so it never costs the source width; with room it grows to its text, then ellipsizes. */
+function SourceWithModel({ source, model }: { source: string; model: string }): React.JSX.Element {
   return (
-    <span title={model} className="max-w-[35%] shrink-0 truncate">
-      <span className="text-muted-foreground/55">· </span>
-      {model}
-    </span>
+    <div className="flex h-4 min-w-0 flex-wrap content-start items-center overflow-hidden">
+      <SourceLabel source={source} />
+      <span
+        title={model}
+        className="max-w-fit shrink-0 grow basis-16 overflow-hidden text-ellipsis whitespace-pre"
+      >
+        <span className="text-muted-foreground/55"> · </span>
+        {model}
+      </span>
+    </div>
   )
 }
 
@@ -113,8 +120,11 @@ export const InboxCard = forwardRef<HTMLDivElement, InboxCardProps>(function Inb
       >
         <div className="flex h-5 min-w-0 items-center gap-1.5 text-2xs leading-4 text-muted-foreground">
           <span className="flex shrink-0">{avatar}</span>
-          <SourceLabel source={source} />
-          {model ? <ModelLabel model={model} /> : null}
+          {model ? (
+            <SourceWithModel source={source} model={model} />
+          ) : (
+            <SourceLabel source={source} />
+          )}
           {tag}
           <div className="ml-auto flex shrink-0 items-center gap-1 pl-1">
             <NativeChatMessageTimestamp
