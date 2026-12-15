@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import { getIntlLocale } from '@/i18n/i18n'
 import type { Bot } from '../../../../shared/bot-types'
 import { findWorktreeById, type WorktreeLookupState } from '@/store/github/refresh/worktree-refresh'
+import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -89,9 +90,7 @@ export function selectInboxPlace(
 ): InboxPlace | null {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
-    const folder = selectFolderWorkspaces(state).find(
-      (entry) => entry.id === scope.folderWorkspaceId
-    )
+    const folder = selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, hostId ?? LOCAL)
     if (!folder) {
       return null
     }
@@ -148,7 +147,7 @@ export function selectInboxSourceKeyLabel(
       return repo ? withGroup(state, repo.projectGroupId, repo.displayName) : null
     }
     case 'folder': {
-      const folder = selectFolderWorkspaces(state).find((entry) => entry.id === ref.id)
+      const folder = selectFolderWorkspaceOnHost(state, ref.id, ref.hostId)
       return folder ? withGroup(state, folder.projectGroupId, folder.name) : null
     }
     case 'workspace':

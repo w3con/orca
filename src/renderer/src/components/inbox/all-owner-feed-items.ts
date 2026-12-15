@@ -85,13 +85,12 @@ const unnamedChatLabel = (
 
 /** A paired server's place is its own source: the same workspace id there is another workspace. */
 function onInboxHost(source: FeedSource, host: Pick<InboxHost, 'hostId' | 'name'>): FeedSource {
-  return host.hostId === LOCAL_EXECUTION_HOST_ID
-    ? source
-    : {
-        ...source,
-        key: inboxSourceKeyOnHost(source.key, host.hostId),
-        host: host.name ?? host.hostId
-      }
+  if (host.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return source
+  }
+  const key = inboxSourceKeyOnHost(source.key, host.hostId)
+  // A group is the owner's own, whichever computer its projects are on.
+  return key === source.key ? source : { ...source, key, host: host.name ?? host.hostId }
 }
 
 /** The agent session an entry came from: its chat's session id, else its pane. */
@@ -161,10 +160,8 @@ export function inboxEntrySource(
       : home
     return { source, label: home.label }
   }
-  // A group is the owner's own, whichever computer its projects are on.
   const level = place?.[lookup.level]
-  const source = level && lookup.level !== 'group' ? onInboxHost(level, host) : level
-  return { source: source ?? home, label: home.label }
+  return { source: (level && onInboxHost(level, host)) ?? home, label: home.label }
 }
 
 /**
