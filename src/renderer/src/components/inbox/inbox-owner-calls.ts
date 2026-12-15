@@ -18,23 +18,37 @@ export const markNotesRead = (
     ids: [...ids]
   }).then((result) => result.notes)
 
+/** `revision`: the wording of the question the owner read; the host refuses it once the agent changed it. */
 export const answerQuestion = (
   target: RuntimeClientTarget,
   id: string,
+  revision: number,
   text: string
 ): Promise<OwnerInboxEntry> =>
   callRuntimeRpc<{ question: OwnerInboxEntry }>(target, 'inbox.owner.answer', {
     id,
+    revision,
     text
   }).then((result) => result.question)
 
 export const dismissQuestion = (
   target: RuntimeClientTarget,
-  id: string
+  id: string,
+  revision: number
 ): Promise<OwnerInboxEntry> =>
-  callRuntimeRpc<{ question: OwnerInboxEntry }>(target, 'inbox.owner.dismiss', { id }).then(
-    (result) => result.question
-  )
+  callRuntimeRpc<{ question: OwnerInboxEntry }>(target, 'inbox.owner.dismiss', {
+    id,
+    revision
+  }).then((result) => result.question)
+
+/** Why a host kept a question open on an owner's answer or archive, when it says. */
+export function questionRefusalCode(
+  failure: unknown
+): 'question_changed' | 'asker_unavailable' | null {
+  const code =
+    typeof failure === 'object' && failure !== null && 'code' in failure ? failure.code : null
+  return code === 'question_changed' || code === 'asker_unavailable' ? code : null
+}
 
 /** Deletes archived entries from the Inbox; the host refuses to delete an open one. */
 export const deleteArchivedEntries = (

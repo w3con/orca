@@ -33388,6 +33388,8 @@
       "yesterday": "Yesterday"
     },
     "absentSession": "Agent session",
-    "absentSource": "No longer in Orca"
+    "absentSource": "No longer in Orca",
+    "questionChanged": "The agent changed this question. Read it again, then send; your text is kept.",
+    "askerUnavailable": "The agent that asked is no longer running here, so it cannot get your answer. The question stays open."
   }
 }

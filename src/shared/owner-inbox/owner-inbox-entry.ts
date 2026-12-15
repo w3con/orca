@@ -86,6 +86,8 @@ type OwnerInboxEntryBase = {
   /** When it left the feed; a later removal by its agent keeps it. */
   closedAt: number | null
   closedBy: OwnerInboxCloser | null
+  /** Counts the changes its agent made to the words; an owner's answer or archive names the one it read. */
+  revision: number
 }
 
 export type QuestionEntry = OwnerInboxEntryBase & {

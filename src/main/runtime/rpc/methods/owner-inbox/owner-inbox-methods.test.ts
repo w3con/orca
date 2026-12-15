@@ -58,10 +58,15 @@ describe('owner inbox methods', () => {
     context('agent', { paneKey, terminalHandle: 'term_old', launchToken: 'secret' })
 
   const QuestionResult = z.object({
-    question: z.object({ id: z.string(), state: z.string(), answerText: z.string().nullable() })
+    question: z.object({
+      id: z.string(),
+      revision: z.number(),
+      state: z.string(),
+      answerText: z.string().nullable()
+    })
   })
-  const answer = async (id: string, text: string, ctx: RpcContext) =>
-    QuestionResult.parse(await call('inbox.owner.answer', { id, text }, ctx)).question
+  const answer = async (id: string, text: string, ctx: RpcContext, revision = 1) =>
+    QuestionResult.parse(await call('inbox.owner.answer', { id, text, revision }, ctx)).question
 
   async function ask(paneKey: string, title: string) {
     return QuestionResult.parse(await call('questions.add', { title }, asAgentIn(paneKey))).question
@@ -94,8 +99,8 @@ describe('owner inbox methods', () => {
         ['inbox.owner.markNoteRead', { id: note.id }],
         ['inbox.owner.markRead', { ids: [note.id] }],
         ['inbox.owner.delete', { ids: [archived.id] }],
-        ['inbox.owner.answer', { id: question.id, text: 'yes' }],
-        ['inbox.owner.dismiss', { id: question.id }]
+        ['inbox.owner.answer', { id: question.id, text: 'yes', revision: 1 }],
+        ['inbox.owner.dismiss', { id: question.id, revision: 1 }]
       ] as const) {
         await expect(
           Promise.resolve().then(() => call(name, params, asAgentIn(PANE_A)))
@@ -216,14 +221,50 @@ describe('owner inbox methods', () => {
       })
       await expect(
         Promise.resolve().then(() =>
-          call('inbox.owner.answer', { id: question.id, text: 'Now' }, owner)
+          call('inbox.owner.answer', { id: question.id, text: 'Now', revision: 1 }, owner)
         )
       ).rejects.toMatchObject({ code: 'answer_conflict' })
       await expect(
-        Promise.resolve().then(() => call('inbox.owner.dismiss', { id: question.id }, owner))
+        Promise.resolve().then(() =>
+          call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
+        )
       ).rejects.toMatchObject({ code: 'question_not_open' })
       expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'answered' })
       expect(answerMails()).toHaveLength(1)
+    })
+
+    it('refuses an answer to a question its agent reworded, then takes the one that names the new wording once', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      const owner = context('owner')
+      await call(
+        'questions.update',
+        { id: question.id, title: 'Merge after lunch?' },
+        asAgentIn(PANE_A)
+      )
+
+      for (const [name, params] of [
+        ['inbox.owner.answer', { id: question.id, text: 'Now', revision: 1 }],
+        ['inbox.owner.dismiss', { id: question.id, revision: 1 }]
+      ] as const) {
+        await expect(Promise.resolve().then(() => call(name, params, owner))).rejects.toMatchObject(
+          { code: 'question_changed' }
+        )
+      }
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
+        state: 'open',
+        revision: 2,
+        title: 'Merge after lunch?'
+      })
+      expect(answerMails()).toEqual([])
+
+      const first = await answer(question.id, 'After lunch', owner, 2)
+      const again = await answer(question.id, 'After lunch', owner, 2)
+      expect(again).toEqual(first)
+      expect(answerMails()).toHaveLength(1)
+      // The answered wording is not the one an older read names.
+      await expect(
+        Promise.resolve().then(() => answer(question.id, 'After lunch', owner, 1))
+      ).rejects.toMatchObject({ code: 'answer_conflict' })
     })
 
     it('archives a question without answering it, once, with no mail', async () => {
@@ -231,8 +272,8 @@ describe('owner inbox methods', () => {
       const note = await tell(PANE_A, 'Branch is green')
       const owner = context('owner')
 
-      await call('inbox.owner.dismiss', { id: question.id }, owner)
-      await call('inbox.owner.dismiss', { id: question.id }, owner)
+      await call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
+      await call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
 
       const dismissed = db.getOwnerInboxEntry(question.id)!
       expect(dismissed).toMatchObject({
@@ -242,7 +283,9 @@ describe('owner inbox methods', () => {
       })
       expect(isDismissedQuestion(dismissed)).toBe(true)
       await expect(
-        Promise.resolve().then(() => call('inbox.owner.dismiss', { id: note.id }, owner))
+        Promise.resolve().then(() =>
+          call('inbox.owner.dismiss', { id: note.id, revision: 1 }, owner)
+        )
       ).rejects.toMatchObject({ code: 'question_not_found' })
       expect(db.getOwnerInboxEntry(note.id)).toMatchObject({ state: 'open' })
       expect(answerMails()).toEqual([])
@@ -260,7 +303,11 @@ describe('owner inbox methods', () => {
 
       await expect(
         Promise.resolve().then(() =>
-          call('inbox.owner.answer', { id: question.id, text: 'yes' }, context('owner'))
+          call(
+            'inbox.owner.answer',
+            { id: question.id, text: 'yes', revision: 1 },
+            context('owner')
+          )
         )
       ).rejects.toThrow()
 
@@ -277,7 +324,11 @@ describe('owner inbox methods', () => {
 
       await expect(
         Promise.resolve().then(() =>
-          call('inbox.owner.answer', { id: question.id, text: 'yes' }, context('owner'))
+          call(
+            'inbox.owner.answer',
+            { id: question.id, text: 'yes', revision: 1 },
+            context('owner')
+          )
         )
       ).rejects.toMatchObject({ code: 'terminal_not_found' })
 

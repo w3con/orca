@@ -36,6 +36,7 @@ export type OwnerInboxRow = {
   updated_at: number
   closed_at: number | null
   closed_by: OwnerInboxCloser | null
+  revision: number
 }
 
 /** Who wrote an entry: the pane it runs in, or the chat session it is. */
@@ -80,7 +81,8 @@ export function toEntry(row: OwnerInboxRow): OwnerInboxEntry {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     closedAt: row.closed_at,
-    closedBy: row.closed_by
+    closedBy: row.closed_by,
+    revision: row.revision
   }
   // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the table's CHECK and every write keep each kind to its own states.
   return row.kind === 'question'

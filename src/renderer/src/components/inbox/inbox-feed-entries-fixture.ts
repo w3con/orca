@@ -36,7 +36,8 @@ const base: QuestionEntry = {
   createdAt: minutes(0),
   updatedAt: minutes(0),
   closedAt: null,
-  closedBy: null
+  closedBy: null,
+  revision: 1
 }
 
 export const options: QuestionEntry = {
@@ -72,6 +73,7 @@ const note: NoteEntry = {
   state: 'open',
   closedAt: null,
   closedBy: null,
+  revision: 1,
   title: 'The branch is green again',
   body: 'The flaky `checkout` spec was a clock race. Fixed in `a1b2c3d`; CI passes on **all three** platforms.',
   createdAt: minutes(-12),

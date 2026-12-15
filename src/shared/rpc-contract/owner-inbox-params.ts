@@ -89,16 +89,22 @@ export const QuestionsRemove = lazyZodSchema(() =>
 
 export const QuestionsList = lazyZodSchema(() => z.object({ all: OptionalBoolean }))
 
+const QuestionRevision = () =>
+  z.number().int().min(1, 'Name the question revision you read, from its entry.')
+
 export const InboxOwnerAnswer = lazyZodSchema(() =>
   z.object({
     id: entryId('question'),
+    revision: QuestionRevision(),
     text: requiredString('An answer needs its text.').pipe(
       z.string().max(OWNER_INBOX_LIMITS.answer)
     )
   })
 )
 
-export const InboxOwnerDismiss = lazyZodSchema(() => z.object({ id: entryId('question') }))
+export const InboxOwnerDismiss = lazyZodSchema(() =>
+  z.object({ id: entryId('question'), revision: QuestionRevision() })
+)
 
 export const NotesAdd = lazyZodSchema(() =>
   z.object({

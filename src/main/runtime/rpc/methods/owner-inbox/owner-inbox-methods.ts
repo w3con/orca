@@ -37,7 +37,12 @@ export const OWNER_INBOX_METHODS = [
           effectsApplied: false
         })
       }
-      const { entry, first } = answerQuestionAndMailAsker(context.runtime, existing, params.text)
+      const { entry, first } = answerQuestionAndMailAsker(
+        context.runtime,
+        existing,
+        params.text,
+        params.revision
+      )
       return { question: first ? changed(context, entry) : entry }
     }
   }),
@@ -49,7 +54,7 @@ export const OWNER_INBOX_METHODS = [
       ownerOnly(context, OWNER_ONLY)
       const { entry, changed: dismissed } = context.runtime
         .getOrchestrationDb()
-        .dismissOwnerInboxQuestion(params.id)
+        .dismissOwnerInboxQuestion(params.id, params.revision)
       return { question: dismissed ? changed(context, entry) : entry }
     }
   }),

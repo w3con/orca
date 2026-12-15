@@ -14,6 +14,7 @@ import {
   lookupOrcaAgentSession,
   structuredSessionMailReach
 } from '../../../orchestration/mailbox/routing/structured-session-mail-address'
+import { questionChanged } from '../../../orchestration/db/owner-inbox/owner-inbox-question-changed'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { runLifecycleWriteTransaction } from '../../../orchestration/db/lifecycle-write-transaction-runner'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -59,14 +60,19 @@ function answerBody(entry: QuestionEntry, text: string): string {
 export function answerQuestionAndMailAsker(
   runtime: OrcaRuntimeService,
   existing: QuestionEntry,
-  text: string
+  text: string,
+  revision: number
 ): { entry: QuestionEntry; first: boolean } {
   const db = runtime.getOrchestrationDb()
+  // Ahead of the recipient: an owner who read an old wording needs that said, whoever could hear it.
+  if (existing.state === 'open' && existing.revision !== revision) {
+    throw questionChanged(existing)
+  }
   // Before the claim: an asker that cannot hear leaves the question open. A settled question needs no
   // recipient: the store says whether the same answer is a retry or a conflict.
   const to = existing.state === 'open' ? recipientOf(runtime, existing) : null
   const answered = runLifecycleWriteTransaction(db.db, 'answer_question', () => {
-    const result = db.answerOwnerInboxQuestion(existing.id, text)
+    const result = db.answerOwnerInboxQuestion(existing.id, text, revision)
     if (result.first && to) {
       db.insertMessage({
         id: questionAnswerMailId(existing.id),

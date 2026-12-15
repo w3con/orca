@@ -10,6 +10,7 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
+import { questionChanged } from './owner-inbox-question-changed'
 import {
   attachOwnerInboxOwnerStore,
   type OwnerInboxOwnerStoreMethods
@@ -142,35 +143,39 @@ export function updateOwnerInboxEntry(
       { effectsApplied: false }
     )
   }
+  const next = {
+    title: change.title ?? row.title,
+    body: change.body ?? row.body,
+    askJson: change.replies ? JSON.stringify(change.replies) : row.ask_json
+  }
+  const reworded =
+    next.title !== row.title || next.body !== row.body || next.askJson !== row.ask_json
   this.db
     .prepare(
-      `UPDATE owner_inbox_entries SET title = ?, body = ?, ask_json = ?, updated_at = ? WHERE id = ?`
+      `UPDATE owner_inbox_entries
+       SET title = ?, body = ?, ask_json = ?, updated_at = ?, revision = revision + ?
+       WHERE id = ?`
     )
-    .run(
-      change.title ?? row.title,
-      change.body ?? row.body,
-      change.replies ? JSON.stringify(change.replies) : row.ask_json,
-      Date.now(),
-      id
-    )
+    .run(next.title, next.body, next.askJson, Date.now(), reworded ? 1 : 0, id)
   return this.getOwnerInboxEntry(id)!
 }
 
-/** First answer wins and closes the question: a waiting question takes it, the same text again is a
- *  no-op, any other is refused. */
+/** First answer to the wording the owner read wins and closes the question: a waiting question takes it,
+ *  the same text for the same revision again is a no-op, any other is refused. */
 export function answerOwnerInboxQuestion(
   this: OrchestrationDb,
   id: string,
-  text: string
+  text: string,
+  revision: number
 ): { entry: QuestionEntry; first: boolean } {
   const now = Date.now()
   const claimed = this.db
     .prepare(
       `UPDATE owner_inbox_entries
        SET state = 'answered', answer_text = ?, updated_at = ?, closed_at = ?, closed_by = 'owner'
-       WHERE id = ? AND kind = 'question' AND state = 'open'`
+       WHERE id = ? AND kind = 'question' AND state = 'open' AND revision = ?`
     )
-    .run(text, now, now, id)
+    .run(text, now, now, id, revision)
   const entry = this.getOwnerInboxEntry(id)
   if (!entry || entry.kind !== 'question') {
     throw new OrchestrationError('question_not_found', `No question ${id} was found.`, {
@@ -180,7 +185,10 @@ export function answerOwnerInboxQuestion(
   if (claimed.changes === 1) {
     return { entry, first: true }
   }
-  if (entry.state === 'answered' && entry.answerText === text) {
+  if (entry.state === 'open') {
+    throw questionChanged(entry)
+  }
+  if (entry.state === 'answered' && entry.answerText === text && entry.revision === revision) {
     return { entry, first: false }
   }
   throw new OrchestrationError(

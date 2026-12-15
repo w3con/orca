@@ -82,7 +82,8 @@ describe('owner inbox entry store', () => {
       createdAt: question.createdAt,
       updatedAt: question.createdAt,
       closedAt: null,
-      closedBy: null
+      closedBy: null,
+      revision: 1
     })
   })
 
@@ -145,7 +146,7 @@ describe('owner inbox entry store', () => {
     })
     db.removeOwnerInboxEntry('question', withdrawn.id, terminalAsker, undefined)
 
-    expect(() => db.answerOwnerInboxQuestion(withdrawn.id, 'yes')).toThrowError(
+    expect(() => db.answerOwnerInboxQuestion(withdrawn.id, 'yes', 1)).toThrowError(
       expect.objectContaining({ code: 'answer_conflict' })
     )
     expect(db.getOwnerInboxEntry(withdrawn.id)).toMatchObject({
@@ -254,7 +255,7 @@ describe('owner inbox entry store', () => {
       ask: { questions: [{ prompt: 'Merge today?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
     })
 
-    expect(db.answerOwnerInboxQuestion(question.id, 'Wait').entry).toMatchObject({
+    expect(db.answerOwnerInboxQuestion(question.id, 'Wait', 2).entry).toMatchObject({
       closedBy: 'owner',
       closedAt: expect.any(Number)
     })
