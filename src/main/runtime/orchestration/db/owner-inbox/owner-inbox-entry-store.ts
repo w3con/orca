@@ -39,9 +39,9 @@ export function addOwnerInboxEntry(
   this.db
     .prepare(
       `INSERT INTO owner_inbox_entries (
-         id, kind, worktree_id, pane_key, orca_session_id, asker_incarnation,
+         id, kind, worktree_id, pane_key, orca_session_id, asker_incarnation, asker_launch_hash,
          title, body, ask_json, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -50,6 +50,7 @@ export function addOwnerInboxEntry(
       asker.paneKey,
       asker.orcaSessionId,
       asker.processIncarnation,
+      asker.launchTokenHash ?? null,
       entry.title,
       entry.body,
       entry.replies ? JSON.stringify(entry.replies) : null,
@@ -65,13 +66,20 @@ export function getOwnerInboxEntry(this: OrchestrationDb, id: string): OwnerInbo
   return row ? toEntry(row as OwnerInboxRow) : undefined
 }
 
-/** The terminal process that asked a question, which its answer may reach; null when none was recorded. */
-export function getOwnerInboxAskerIncarnation(this: OrchestrationDb, id: string): string | null {
+/** The terminal agent that asked a question, as its asker proved itself then; nulls when none was recorded. */
+export function getOwnerInboxAskerIdentity(
+  this: OrchestrationDb,
+  id: string
+): { processIncarnation: string | null; launchTokenHash: string | null } {
   const row = this.db
-    .prepare('SELECT asker_incarnation FROM owner_inbox_entries WHERE id = ?')
+    .prepare('SELECT asker_incarnation, asker_launch_hash FROM owner_inbox_entries WHERE id = ?')
     .get(id)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the one selected column of a table this file creates.
-  return (row as Pick<OwnerInboxRow, 'asker_incarnation'> | undefined)?.asker_incarnation ?? null
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the two selected columns of a table this file creates.
+  const found = row as Pick<OwnerInboxRow, 'asker_incarnation' | 'asker_launch_hash'> | undefined
+  return {
+    processIncarnation: found?.asker_incarnation ?? null,
+    launchTokenHash: found?.asker_launch_hash ?? null
+  }
 }
 
 /** The asker's own entries of a kind; `all` adds the closed ones its asker no longer sees. */
@@ -94,6 +102,21 @@ function entryNotFound(kind: OwnerInboxKind, id: string, removing = false): Orch
   return new OrchestrationError(`${kind}_not_found`, message, { effectsApplied: false })
 }
 
+/** A question answers only the agent that asked, so only that agent changes or takes it back: a chat by its
+ *  session, a terminal agent by the process and launch it proved. A newer agent in the pane is another. */
+function isSameAgent(row: OwnerInboxRow, asker: OwnerInboxAsker): boolean {
+  if (row.kind !== 'question') {
+    return true
+  }
+  if (asker.orcaSessionId !== null && row.orca_session_id === asker.orcaSessionId) {
+    return true
+  }
+  return (
+    row.asker_incarnation === asker.processIncarnation &&
+    row.asker_launch_hash === (asker.launchTokenHash ?? null)
+  )
+}
+
 /** The asker's own entry of a kind. Another session's reads as absent, so ids leak nothing. */
 function ownEntryRow(
   db: OrchestrationDb,
@@ -107,7 +130,7 @@ function ownEntryRow(
     .get(id, kind)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of a table this file creates returns OwnerInboxRow or nothing.
   const row = found as OwnerInboxRow | undefined
-  if (!row || !ownedBy(row, asker)) {
+  if (!row || !ownedBy(row, asker) || !isSameAgent(row, asker)) {
     throw entryNotFound(kind, id, removing)
   }
   return row
@@ -211,7 +234,7 @@ export function answerOwnerInboxQuestion(
 export type OwnerInboxEntryStoreMethods = OwnerInboxOwnerStoreMethods & {
   addOwnerInboxEntry: typeof addOwnerInboxEntry
   getOwnerInboxEntry: typeof getOwnerInboxEntry
-  getOwnerInboxAskerIncarnation: typeof getOwnerInboxAskerIncarnation
+  getOwnerInboxAskerIdentity: typeof getOwnerInboxAskerIdentity
   listOwnerInboxEntriesForAsker: typeof listOwnerInboxEntriesForAsker
   removeOwnerInboxEntry: typeof removeOwnerInboxEntry
   updateOwnerInboxEntry: typeof updateOwnerInboxEntry
@@ -223,7 +246,7 @@ export function attachOwnerInboxEntryStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     addOwnerInboxEntry,
     getOwnerInboxEntry,
-    getOwnerInboxAskerIncarnation,
+    getOwnerInboxAskerIdentity,
     listOwnerInboxEntriesForAsker,
     removeOwnerInboxEntry,
     updateOwnerInboxEntry,

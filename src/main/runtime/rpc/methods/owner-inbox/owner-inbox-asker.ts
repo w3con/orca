@@ -35,7 +35,8 @@ export async function askerOf(
       worktreeId: runtime.getTerminalWorktreeIdForPaneKey(terminal.paneKey),
       paneKey: terminal.paneKey,
       orcaSessionId: null,
-      processIncarnation: terminal.processIncarnation
+      processIncarnation: terminal.processIncarnation,
+      launchTokenHash: terminal.launchTokenHash
     }
   }
   const handTyped = await handTypedTerminalAskerOf(

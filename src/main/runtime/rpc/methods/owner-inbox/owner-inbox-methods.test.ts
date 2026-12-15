@@ -16,12 +16,15 @@ describe('owner inbox methods', () => {
   let liveHandles: Record<string, string>
   // The process behind each pane now; a question records the one that asked.
   let liveProcesses: Record<string, string>
+  // The agent launch running in each pane's process now; a question records the one that asked.
+  let liveLaunches: Record<string, string>
   let notifyMessageArrived: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     db = new OrchestrationDb(':memory:')
     liveHandles = { [PANE_A]: 'term_live_a', [PANE_B]: 'term_live_b' }
     liveProcesses = { [PANE_A]: 'pty_a:inc_1', [PANE_B]: 'pty_b:inc_1' }
+    liveLaunches = { [PANE_A]: 'launch_a1', [PANE_B]: 'launch_b1' }
     notifyMessageArrived = vi.fn()
   })
   afterEach(() => db.close())
@@ -36,15 +39,21 @@ describe('owner inbox methods', () => {
           ? {
               paneKey: proof.paneKey,
               terminalHandle: proof.terminalHandle ?? 'term_old',
-              processIncarnation: liveProcesses[proof.paneKey]
+              processIncarnation: liveProcesses[proof.paneKey],
+              launchTokenHash: liveLaunches[proof.paneKey]
             }
           : null,
       getTerminalWorktreeIdForPaneKey: () => 'wt_1',
       getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
-      getOrchestrationDispatchAuthority: (handle: string) => {
-        const paneKey = Object.keys(liveHandles).find((pane) => liveHandles[pane] === handle)
-        return paneKey ? { processIncarnation: liveProcesses[paneKey] } : null
-      },
+      // Orca's own check is tested in asking-agent-confirmation.test.ts; here it answers from the maps above.
+      confirmOrchestrationCompatibilityAgent: (
+        paneKey: string,
+        identity: { processIncarnation: string; launchTokenHash: string | null }
+      ) =>
+        liveProcesses[paneKey] === identity.processIncarnation &&
+        liveLaunches[paneKey] === identity.launchTokenHash
+          ? (liveHandles[paneKey] ?? null)
+          : null,
       notifyMessageArrived,
       notifyOwnerInboxChanged: vi.fn()
     }
@@ -146,6 +155,26 @@ describe('owner inbox methods', () => {
         state: 'open'
       })
       expect(await call('notes.list', {}, other)).toEqual({ notes: [] })
+    })
+
+    it('keeps a question from a newer agent in the pane, which could never get its answer', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
+      const newer = asAgentIn(PANE_A)
+
+      for (const [name, params] of [
+        ['questions.update', { id: question.id, title: 'Reworded' }],
+        ['questions.remove', { id: question.id }]
+      ] as const) {
+        await expect(Promise.resolve().then(() => call(name, params, newer))).rejects.toMatchObject(
+          { code: 'question_not_found' }
+        )
+      }
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
+        title: 'Merge now?',
+        state: 'open',
+        revision: 1
+      })
     })
 
     it('refuses a caller that is no verified agent session, and mail posing as the questions sender', async () => {
@@ -337,10 +366,18 @@ describe('owner inbox methods', () => {
       await expectKeptOpen(question.id, 'asker_unavailable')
     })
 
-    it('does not hand the answer to another agent that now runs in the same pane', async () => {
+    it('does not hand the answer to another agent that now runs in the pane', async () => {
       const question = await ask(PANE_A, 'Merge now?')
-      // The asking agent exited and the pane started a new one under the same handle.
+      // The asking agent exited and the pane started a new process.
       liveProcesses = { ...liveProcesses, [PANE_A]: 'pty_a:inc_2' }
+
+      await expectKeptOpen(question.id, 'asker_unavailable')
+    })
+
+    it('does not hand the answer to another agent started in the same terminal process', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      // The shell survived the first agent; the next one is another launch in the same process.
+      liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
 
       await expectKeptOpen(question.id, 'asker_unavailable')
     })

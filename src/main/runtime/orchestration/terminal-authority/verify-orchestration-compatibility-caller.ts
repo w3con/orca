@@ -9,13 +9,19 @@ import type {
   OrchestrationCompatibilityTerminalAuthority
 } from './orchestration-compatibility-authority'
 import { createHash } from 'node:crypto'
+import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { confirmAskingAgent, type AskingAgentIdentity } from './asking-agent-confirmation'
 
 export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller extends OrcaRuntimeWithSerializeHeadlessTerminalBuffer {
   abstract getOrchestrationDispatchAuthority(
     handle: string
   ): OrchestrationCompatibilityTerminalAuthority | null
+  abstract getTerminalHandleForPaneKey(
+    paneKey: string,
+    context?: TerminalIdentityReadContext
+  ): string | null
 
   verifyOrchestrationCompatibilityCaller(
     evidence: OrchestrationCompatibilityEvidence | null | undefined,
@@ -105,6 +111,25 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
       attestation.paneKey,
       terminalHandle,
       launchTokenHash
+    )
+  }
+
+  /** The terminal of the agent that `identity` proved, if that agent still runs in `paneKey`; see
+   *  `confirmAskingAgent`. */
+  confirmOrchestrationCompatibilityAgent(
+    paneKey: string,
+    identity: AskingAgentIdentity
+  ): string | null {
+    return confirmAskingAgent(
+      {
+        handleForPane: (pane) => this.getTerminalHandleForPaneKey(pane),
+        terminalOf: (handle) => this.getOrchestrationDispatchAuthority(handle),
+        launchEnded: (ptyId) => this.ptysById.get(ptyId)?.launchEvidence?.kind === 'gone',
+        restoredReceipt: (ptyId) => this.restoredOrchestrationAuthorityByPtyId.get(ptyId),
+        attest: (candidate) => this.attestAgentHookCompatibilityAuthorityFn?.(candidate) ?? null
+      },
+      paneKey,
+      identity
     )
   }
 
