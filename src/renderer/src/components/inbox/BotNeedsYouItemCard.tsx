@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
+import type { OwnerInboxChat } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import type { BotItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from '../bots/BotAvatar'
@@ -11,6 +12,7 @@ import { BotItemNeedsYouTag } from '../bots/items/BotItemNeedsYouTag'
 import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
 import { botItemOtherDraftsScope } from '../bots/items/bot-item-other-drafts'
 import { openBotItem } from '../bots/items/bot-item-open'
+import { inboxModelLabel } from './inbox-model-label'
 import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
 import { InboxAnswerField } from './InboxAnswerField'
 import { InboxCloseButton } from './InboxCloseButton'
@@ -59,6 +61,7 @@ function useSentState(item: BotItem): {
 export function BotNeedsYouItemCard({
   bot,
   item,
+  chat,
   at,
   onAnswer,
   onCancel
@@ -66,6 +69,8 @@ export function BotNeedsYouItemCard({
   /** As listed, so carrying the host that runs it. */
   bot: Bot
   item: BotItem
+  /** The chat that raised it, as its host names it; null when it doesn't. */
+  chat: Pick<OwnerInboxChat, 'agent' | 'model'> | null
   /** The time the feed orders the item by. */
   at: number
   /** Answers the item's question; refused with `isBotItemReplacedError` when a newer one replaced it. */
@@ -113,6 +118,7 @@ export function BotNeedsYouItemCard({
       aria-label={item.title}
       avatar={<BotAvatar bot={bot} className="size-5 rounded text-2xs" />}
       source={bot.name}
+      model={inboxModelLabel(chat ?? {})}
       tag={<BotItemNeedsYouTag />}
       at={at}
       title={item.title}

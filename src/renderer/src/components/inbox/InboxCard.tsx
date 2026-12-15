@@ -52,10 +52,22 @@ function SourceLabel({ source }: { source: string }): React.JSX.Element {
   )
 }
 
+/** "· Model" after the source, muted. */
+function ModelLabel({ model }: { model: string }): React.JSX.Element {
+  return (
+    <span title={model} className="max-w-[35%] shrink-0 truncate">
+      <span className="text-muted-foreground/55">· </span>
+      {model}
+    </span>
+  )
+}
+
 type InboxCardProps = {
   /** The 20 px kind tile or bot avatar, on the list's rail. */
   avatar: React.ReactNode
   source: string
+  /** The model that sent it, drawn after the source; null or absent when unknown. */
+  model?: string | null
   /** After the source, e.g. Needs you. */
   tag?: React.ReactNode
   /** The time the feed orders the card by. */
@@ -74,6 +86,7 @@ export const InboxCard = forwardRef<HTMLDivElement, InboxCardProps>(function Inb
   {
     avatar,
     source,
+    model,
     tag,
     at,
     action,
@@ -101,6 +114,7 @@ export const InboxCard = forwardRef<HTMLDivElement, InboxCardProps>(function Inb
         <div className="flex h-5 min-w-0 items-center gap-1.5 text-2xs leading-4 text-muted-foreground">
           <span className="flex shrink-0">{avatar}</span>
           <SourceLabel source={source} />
+          {model ? <ModelLabel model={model} /> : null}
           {tag}
           <div className="ml-auto flex shrink-0 items-center gap-1 pl-1">
             <NativeChatMessageTimestamp

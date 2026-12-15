@@ -88,6 +88,9 @@ type OwnerInboxEntryBase = {
   closedBy: OwnerInboxCloser | null
   /** Counts the changes its agent made to the words; an owner's answer or archive names the one it read. */
   revision: number
+  /** The agent and model that wrote it, as raw ids noted when it did; display only. Absent from older hosts. */
+  agent?: string | null
+  model?: string | null
 }
 
 export type QuestionEntry = OwnerInboxEntryBase & {
@@ -137,5 +140,11 @@ export type OwnerInboxList = {
   chats?: Record<string, OwnerInboxChat>
 }
 
-/** A chat as the Inbox names it: its conversation name, or null when it has none, and when it started. */
-export type OwnerInboxChat = { name: string | null; startedAt: number }
+/** A chat as the Inbox names it: its conversation name, or null when it has none, when it started and, as
+ *  raw ids, the agent and model its record carries. */
+export type OwnerInboxChat = {
+  name: string | null
+  startedAt: number
+  agent?: string
+  model?: string
+}

@@ -17,6 +17,7 @@ import {
   archived,
   botReference,
   cosBot,
+  cosChat,
   longTitle,
   plainLines,
   plainParagraph,
@@ -81,6 +82,7 @@ function renderCard(card: Card): React.JSX.Element {
       <BotNeedsYouItemCard
         bot={cosBot}
         item={botReference}
+        chat={cosChat}
         at={card.at}
         onAnswer={done}
         onCancel={done}

@@ -87,10 +87,14 @@ export const botReference = makeTestBotItem(90, {
 
 export const cosBot = fixtureCos
 
+/** The chat that raised the reference bot item, as its host names it. */
+export const cosChat = { agent: 'claude', model: 'claude-opus-5-5' }
+
 export const plainLines = entry({
   id: 'note-lines',
   title: 'Nightly backup',
   body: 'Backup finished in 14 minutes\nThree databases copied, one skipped\nThe skipped one is locked by a migration',
+  agent: 'codex',
   createdAt: at(0, -2)
 })
 
@@ -126,6 +130,8 @@ export const question = questionEntry({
       }
     ]
   },
+  agent: 'claude',
+  model: 'claude-opus-5-5',
   createdAt: at(0, -3)
 })
 
@@ -139,6 +145,8 @@ export const archived: OwnerInboxEntry[] = [
     state: 'answered',
     title: 'Merge the release branch now?',
     answerText: 'Wait for the smoke tests.',
+    agent: 'claude',
+    model: 'claude-sonnet-4-5',
     createdAt: at(9),
     updatedAt: at(9),
     closedAt: at(9)

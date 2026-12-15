@@ -8,6 +8,7 @@ import { BotItemQuestionLines } from '../bots/items/BotItemQuestionLines'
 import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
 import { InboxAnswerField } from './InboxAnswerField'
 import { InboxAvatar } from './InboxAvatar'
+import { inboxModelLabel } from './inbox-model-label'
 import { InboxCloseButton } from './InboxCloseButton'
 import { questionRefusalCode } from './inbox-owner-calls'
 import { useOwnerAction } from './use-owner-action'
@@ -109,6 +110,7 @@ export function InboxQuestionCard({
       data-inbox-question={entry.id}
       avatar={<InboxAvatar kind="question" />}
       source={session}
+      model={inboxModelLabel(entry)}
       tag={<BotItemNeedsYouTag />}
       at={entry.createdAt}
       title={entry.title}

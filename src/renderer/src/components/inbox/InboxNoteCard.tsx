@@ -4,6 +4,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { OwnerInboxEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import { InboxCard, InboxMarkdown } from './InboxCard'
 import { InboxAvatar } from './InboxAvatar'
+import { inboxModelLabel } from './inbox-model-label'
 import { InboxCloseButton } from './InboxCloseButton'
 import { useOwnerAction } from './use-owner-action'
 
@@ -30,6 +31,7 @@ export function InboxNoteCard({
       data-inbox-note={entry.id}
       avatar={<InboxAvatar kind="note" />}
       source={session}
+      model={inboxModelLabel(entry)}
       at={entry.createdAt}
       title={entry.title}
       workspaceId={entry.worktreeId}

@@ -52,7 +52,13 @@ export type InboxEntryFeedItem = FeedItemBase & {
 }
 
 // A listed bot carries the host that listed it, whatever its stored type says.
-export type BotFeedItem = FeedItemBase & { kind: 'bot'; bot: Bot; item: BotItem }
+export type BotFeedItem = FeedItemBase & {
+  kind: 'bot'
+  bot: Bot
+  item: BotItem
+  /** The chat that raised the item, as its host names it. */
+  chat: OwnerInboxChat | null
+}
 
 export type FeedItem = InboxEntryFeedItem | BotFeedItem
 
@@ -222,6 +228,7 @@ export function buildAllFeedItems(
         label: bot.name,
         bot,
         item,
+        chat: lookup.chat(item.chat.id),
         sortAt: Math.max(item.lastActivityAt, item.snoozedUntil ?? 0)
       })
     }
