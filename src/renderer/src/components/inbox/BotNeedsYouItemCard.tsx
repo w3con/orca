@@ -123,6 +123,7 @@ export function BotNeedsYouItemCard({
       at={at}
       title={item.title}
       workspaceId={folderWorkspaceKey(bot.folderWorkspaceId)}
+      hostId={bot.hostId}
       action={
         <InboxCloseButton
           label={t('inbox.botItem.cancelUnanswered', 'Cancel without answering')}

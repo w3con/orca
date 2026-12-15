@@ -1,6 +1,7 @@
 // Inbox sources with what waits in each, named apart where two would read the same.
 import { parseInboxSourceKey } from '../../../../shared/owner-inbox/inbox-source-key'
 import type { FeedItem, FeedSource } from './all-owner-feed-items'
+import { tellSourceHostsApart } from './inbox-host-labels'
 
 export type InboxSourceCount = { source: FeedSource; count: number }
 
@@ -59,7 +60,7 @@ export function inboxSourceCounts(
   }
   counted.forEach((item) => add(item, 1))
   listed.forEach((item) => add(item, 0))
-  const placed = tellApart([...counts.values()], ({ source, place }) =>
+  const placed = tellApart(tellSourceHostsApart([...counts.values()]), ({ source, place }) =>
     place !== source.label ? place : null
   )
   const apart = startLabel ? tellApart(placed, ({ firstAt }) => startLabel(firstAt)) : placed

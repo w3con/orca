@@ -1,5 +1,5 @@
-// Everything the owner does from the Inbox, sent to this computer's runtime or to the bot's host; an inbox
-// entry dealt with moves into the archive at once, ahead of the next read.
+// Everything the owner does from the Inbox, sent to the host that holds the entry or runs the bot; an inbox
+// entry dealt with moves into its host's archive at once, ahead of the next read.
 import { toast } from 'sonner'
 import type { Translate } from '@/i18n/use-translate'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
@@ -9,13 +9,17 @@ import { setBotItemsStatus } from '../bots/items/bot-item-bulk-writes'
 import { commentOnBotItem } from '../bots/items/use-bot-items'
 import type { InboxEntryFeedItem, BotFeedItem } from './all-owner-feed-items'
 import { isBotItemReplacedError } from './BotNeedsYouItemCard'
+import type { InboxNotesReadFailure } from './InboxMarkAllRead'
 import { settleInboxEntry } from './inbox-entry-store'
 import {
   answerQuestion,
+  inboxHostFailureText,
   deleteArchivedEntries,
   dismissQuestion,
+  groupByInboxHost,
   markNoteRead,
   markNotesRead,
+  onEachInboxHost,
   questionRefusalCode
 } from './inbox-owner-calls'
 import type { InboxArchiveDeleter } from './use-inbox-archive-delete'
@@ -24,8 +28,7 @@ export type InboxOwnerActions = {
   answer: (item: InboxEntryFeedItem, text: string) => Promise<void>
   dismiss: (item: InboxEntryFeedItem) => Promise<void>
   read: (item: InboxEntryFeedItem) => Promise<void>
-  /** Rejects with the host's refusal, when it refuses. */
-  readNotes: (notes: readonly InboxEntryFeedItem[]) => Promise<void>
+  readNotes: (notes: readonly InboxEntryFeedItem[]) => Promise<InboxNotesReadFailure>
   /** Deletes the Inbox entries only. */
   deleteArchived: InboxArchiveDeleter
   answerBot: (item: BotFeedItem, text: string) => Promise<void>
@@ -36,35 +39,51 @@ export type InboxOwnerActions = {
 const botItemsChanged = ({ bot }: BotFeedItem): void =>
   emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['items'] })
 
-// A question the agent reworded is read again, so the card shows what the owner now answers.
-const rereadIfChanged = (failure: unknown): never => {
-  if (questionRefusalCode(failure) === 'question_changed') {
-    emitOwnerInboxChangedWindowEvent(ANY_WORKSPACE_CHANGE)
-  }
-  throw failure
-}
-
 export function inboxOwnerActions(t: Translate): InboxOwnerActions {
+  const settle =
+    (item: InboxEntryFeedItem) =>
+    (entry: InboxEntryFeedItem['entry']): void =>
+      settleInboxEntry(item.host.hostId, entry)
+  // A question the agent reworded is read again, so the card shows what the owner now answers.
+  const rereadIfChanged =
+    (item: InboxEntryFeedItem) =>
+    (failure: unknown): never => {
+      if (questionRefusalCode(failure) === 'question_changed') {
+        emitOwnerInboxChangedWindowEvent(item.host.hostId, ANY_WORKSPACE_CHANGE)
+      }
+      throw failure
+    }
   return {
-    answer: ({ entry }, text) =>
-      answerQuestion(entry.id, entry.revision, text).then(settleInboxEntry).catch(rereadIfChanged),
-    dismiss: ({ entry }) =>
-      dismissQuestion(entry.id, entry.revision).then(settleInboxEntry).catch(rereadIfChanged),
-    read: ({ entry }) => markNoteRead(entry.id).then(settleInboxEntry),
+    answer: (item, text) =>
+      answerQuestion(item.host.target, item.entry.id, item.entry.revision, text)
+        .then(settle(item))
+        .catch(rereadIfChanged(item)),
+    dismiss: (item) =>
+      dismissQuestion(item.host.target, item.entry.id, item.entry.revision)
+        .then(settle(item))
+        .catch(rereadIfChanged(item)),
+    read: (item) => markNoteRead(item.host.target, item.entry.id).then(settle(item)),
     readNotes: async (notes) => {
-      const read = await markNotesRead(notes.map(({ entry }) => entry.id))
-      read.forEach(settleInboxEntry)
+      const { done, failed } = await onEachInboxHost(groupByInboxHost(notes), markNotesRead)
+      done.forEach(({ host, value }) =>
+        value.forEach((note) => settleInboxEntry(host.hostId, note))
+      )
+      return failed.length > 0
+        ? {
+            text: inboxHostFailureText(failed),
+            hostIds: new Set(failed.map(({ host }) => host.hostId))
+          }
+        : null
     },
     deleteArchived: async (items) => {
-      try {
-        await deleteArchivedEntries(items.map(({ entry }) => entry.id))
-      } catch (failure) {
+      const { done, failed } = await onEachInboxHost(groupByInboxHost(items), deleteArchivedEntries)
+      if (failed.length > 0) {
         toast.error(t('inbox.archiveDeleteFailed', 'Could not delete from the Inbox.'), {
-          description: failure instanceof Error ? failure.message : String(failure)
+          description: inboxHostFailureText(failed)
         })
-        return []
       }
-      return items.map((item) => item.key)
+      const deleted = new Set(done.map(({ host }) => host.hostId))
+      return items.filter((item) => deleted.has(item.host.hostId)).map((item) => item.key)
     },
     answerBot: (item, text) =>
       commentOnBotItem(

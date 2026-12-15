@@ -1,14 +1,16 @@
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
 import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '../../../../store/types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeRuntimeOwnerState } from '../../../../lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   resolveNativeChatSessionFolder,
+  resolveNativeChatTabDirectory,
   resolveNativeChatTabDirectoryResolution,
   type NativeChatTabDirectoryState
 } from '../../pane/routing/native-chat-tab-directory'
@@ -116,30 +118,39 @@ type WorkspaceFileLinkState = Readonly<
   Pick<AppState, (typeof FILE_LINK_CONTEXT_INPUT_KEYS)[number]>
 >
 
-/** A workspace's own file-link context on `hostId`, for text no chat tab owns (the Inbox): paths resolve from its folder there. */
+/** A workspace's own file-link context, for text no chat tab owns (the Inbox): paths resolve from its folder
+ *  on `hostId`, so a paired server's workspace never opens this computer's same-id one. */
 export function createWorkspaceFileLinkContextSelector(
   worktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ) {
+  const server = hostId === LOCAL_EXECUTION_HOST_ID ? null : parseExecutionHostId(hostId)
   let inputs: unknown[] | null = null
   let context: NativeChatFileLinkContext | null = null
   return (state: WorkspaceFileLinkState) => {
     const next = FILE_LINK_CONTEXT_INPUT_KEYS.map((key) => state[key])
     if (!inputs || next.some((input, index) => input !== inputs?.[index])) {
       inputs = next
-      context = workspaceContext(state, worktreeId, hostId)
+      context = server
+        ? serverWorkspaceContext(state, worktreeId, server)
+        : localWorkspaceContext(state, worktreeId)
     }
     return context
   }
 }
 
 // No tab: the workspace's directory, not a chat's pinned folder.
-function workspaceContext(
+function localWorkspaceContext(
   state: WorkspaceFileLinkState,
-  worktreeId: string,
-  hostId: ExecutionHostId
+  worktreeId: string
 ): NativeChatFileLinkContext | null {
-  const resolved = resolveNativeChatFileLinkContextForOwner(state, '', worktreeId, hostId)
+  // Named, so a paired server's same-id workspace that is active never answers for this computer's.
+  const resolved = resolveNativeChatFileLinkContextForOwner(
+    state,
+    '',
+    worktreeId,
+    LOCAL_EXECUTION_HOST_ID
+  )
   return (
     resolved && {
       worktreeId: resolved.worktreeId,
@@ -148,6 +159,21 @@ function workspaceContext(
       hostId: LOCAL_EXECUTION_HOST_ID
     }
   )
+}
+
+// The Inbox reads only paired servers (runtime hosts) besides this computer.
+function serverWorkspaceContext(
+  state: WorkspaceFileLinkState,
+  worktreeId: string,
+  server: ReturnType<typeof parseExecutionHostId>
+): NativeChatFileLinkContext | null {
+  if (server?.kind !== 'runtime') {
+    return null
+  }
+  const worktreePath = resolveNativeChatTabDirectory(state, '', worktreeId, server.id)
+  return worktreePath
+    ? { worktreeId, worktreePath, runtimeEnvironmentId: server.environmentId }
+    : null
 }
 
 export function resolveNativeChatFileLinkContextForOwner(

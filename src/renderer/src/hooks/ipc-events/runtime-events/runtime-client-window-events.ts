@@ -2,6 +2,7 @@ import { emitAutomationsChangedWindowEvent } from '@/components/automations/even
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
+import { emitOwnerInboxChangedWindowEvent } from '@/lib/owner-inbox-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
@@ -25,6 +26,12 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'peerMailReturned') {
     emitPeerMailReturnedWindowEvent(toRuntimeExecutionHostId(environmentId))
+    return true
+  }
+  if (event.type === 'ownerInboxChanged') {
+    emitOwnerInboxChangedWindowEvent(toRuntimeExecutionHostId(environmentId), {
+      worktreeId: event.worktreeId
+    })
     return true
   }
   if (event.type === 'mcpServersChanged') {

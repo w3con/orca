@@ -67,6 +67,7 @@ export function InboxArchiveView({
         <InboxArchiveCard
           key={item.key}
           entry={item.entry}
+          hostId={item.host.hostId}
           session={item.label}
           deleting={deleting.has(item.key)}
           onDelete={() => remove([item.key])}

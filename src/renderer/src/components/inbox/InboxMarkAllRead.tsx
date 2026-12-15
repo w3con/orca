@@ -3,13 +3,17 @@ import { CheckCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { InboxEntryFeedItem, FeedItem } from './all-owner-feed-items'
 
-/** Reading every unread note the feed shows: their count, and the run with the host's refusal kept to
- *  show inline while those notes still wait. */
+/** Hosts that refused to read their notes, and their refusals as one text; null when every host read them. */
+export type InboxNotesReadFailure = { text: string; hostIds: ReadonlySet<ExecutionHostId> } | null
+
+/** Reading every unread note the feed shows, on each host that holds one: their count, and the run with any
+ *  host's refusal kept to show inline while that host's notes still wait (the other hosts' are read all the same). */
 export function useInboxMarkAllRead(
   shown: readonly FeedItem[],
-  readNotes: (notes: readonly InboxEntryFeedItem[]) => Promise<void>
+  readNotes: (notes: readonly InboxEntryFeedItem[]) => Promise<InboxNotesReadFailure>
 ): { count: number; running: boolean; error: string | null; run: () => void } {
   const [running, setRunning] = useState(false)
   const [failure, setFailure] = useState<{ text: string; keys: ReadonlySet<string> } | null>(null)
@@ -27,12 +31,18 @@ export function useInboxMarkAllRead(
     setRunning(true)
     setFailure(null)
     void readNotes(clicked)
-      .catch((refused: unknown) =>
-        setFailure({
-          text: refused instanceof Error ? refused.message : String(refused),
-          keys: new Set(clicked.map((item) => item.key))
-        })
-      )
+      .then((refused) => {
+        if (refused) {
+          setFailure({
+            text: refused.text,
+            keys: new Set(
+              clicked
+                .filter((item) => refused.hostIds.has(item.host.hostId))
+                .map((item) => item.key)
+            )
+          })
+        }
+      })
       .finally(() => setRunning(false))
   }
   return { count: unread.length, running, error, run }
