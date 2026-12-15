@@ -373,14 +373,6 @@ describe('owner inbox methods', () => {
 
       await expectKeptOpen(question.id, 'asker_unavailable')
     })
-
-    it('does not hand the answer to another agent started in the same terminal process', async () => {
-      const question = await ask(PANE_A, 'Merge now?')
-      // The shell survived the first agent; the next one is another launch in the same process.
-      liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
-
-      await expectKeptOpen(question.id, 'asker_unavailable')
-    })
   })
 
   async function expectKeptOpen(id: string, code: string): Promise<void> {

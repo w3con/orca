@@ -8,8 +8,8 @@ const LAUNCH = 'hash_of_first_agent'
 type Pty = {
   processIncarnation: string
   launchTokenHash: string | null
-  launchEnded?: boolean
   restored?: boolean
+  receiptForOtherPane?: boolean
   committedHash?: string
 }
 
@@ -28,14 +28,16 @@ function confirm(pty: Pty | null, launchTokenHash: string | null = LAUNCH): stri
           launchTokenHash: pty.launchTokenHash,
           hostScope: { kind: 'local', hostId: 'local' }
         },
-      launchEnded: () => pty?.launchEnded === true,
+      hostScopesEqual: () => true,
       restoredReceipt: () =>
         pty?.restored
           ? {
               ptyId: 'pty_a',
               worktreeId: 'wt_1',
               terminalHandle: 'term_1',
-              paneKey: PANE,
+              paneKey: pty.receiptForOtherPane
+                ? 'tab_b:22222222-2222-4222-8222-222222222222'
+                : PANE,
               processIncarnation: pty.processIncarnation,
               hostScope: { kind: 'local', hostId: 'local' }
             }
@@ -54,10 +56,8 @@ describe('the agent that asked, still running in its pane', () => {
   })
 
   it('is not an agent started in the same terminal after the first one ended', () => {
-    // Same PTY process, so the process alone matches; the first agent's launch is gone.
-    expect(confirm({ processIncarnation: PROCESS, launchTokenHash: null, launchEnded: true })).toBe(
-      null
-    )
+    // Same PTY process, so the process alone matches; the first agent's launch is gone and left no receipt.
+    expect(confirm({ processIncarnation: PROCESS, launchTokenHash: null })).toBe(null)
     expect(confirm({ processIncarnation: PROCESS, launchTokenHash: 'hash_of_second_agent' })).toBe(
       null
     )
@@ -72,7 +72,7 @@ describe('the agent that asked, still running in its pane', () => {
     const reattached = { processIncarnation: PROCESS, launchTokenHash: null, restored: true }
     expect(confirm({ ...reattached, committedHash: LAUNCH })).toBe('term_1')
     expect(confirm({ ...reattached, committedHash: 'hash_of_second_agent' })).toBe(null)
-    expect(confirm({ ...reattached, committedHash: LAUNCH, launchEnded: true })).toBe(null)
+    expect(confirm({ ...reattached, committedHash: LAUNCH, receiptForOtherPane: true })).toBe(null)
   })
 
   it('judges an agent with no launch to prove (a chat worker, a hand-typed agent) by its process', () => {
