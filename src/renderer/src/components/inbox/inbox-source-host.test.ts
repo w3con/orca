@@ -3,7 +3,12 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import type { InboxSourceLevel } from '../../../../shared/owner-inbox/inbox-source-filter'
 import { inboxEntrySource, type InboxPlace, type InboxSourceLookup } from './all-owner-feed-items'
 import type { InboxHost } from './inbox-hosts'
-import { selectInboxPlace, type InboxPlaceState } from './inbox-source-label'
+import type { AppState } from '@/store/types'
+import {
+  selectInboxPlace,
+  selectInboxSourceKeyLabel,
+  type InboxPlaceState
+} from './inbox-source-label'
 
 const local: InboxHost = { hostId: 'local', target: { kind: 'local' }, name: null }
 const box: InboxHost = {
@@ -62,5 +67,19 @@ describe('an Inbox source on two computers', () => {
       'Notes on the box'
     )
     expect(selectInboxPlace(state, folderWorkspaceKey('f-1'))?.workspace.label).toBe('Notes')
+  })
+
+  it('names a project by the computer that registers it when two computers share its id', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming a project reads only these fields.
+    const state = {
+      projectGroups: [],
+      repos: [
+        { id: 'r-1', displayName: 'App' },
+        { id: 'r-1', displayName: 'App on the box', executionHostId: 'runtime:box' }
+      ]
+    } as unknown as AppState
+
+    expect(selectInboxSourceKeyLabel(state, [], 'repo:r-1\0runtime:box')).toBe('App on the box')
+    expect(selectInboxSourceKeyLabel(state, [], 'repo:r-1')).toBe('App')
   })
 })
