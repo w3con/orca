@@ -9,6 +9,7 @@ import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { INBOX_CARD_LINE, InboxCard, InboxMarkdown } from './InboxCard'
 import { InboxAvatar } from './InboxAvatar'
+import { inboxModelLabel } from './inbox-model-label'
 import { InboxCloseButton } from './InboxCloseButton'
 
 const LINE = cn(INBOX_CARD_LINE, 'text-muted-foreground')
@@ -78,6 +79,7 @@ export function InboxArchiveCard({
       aria-label={entry.title}
       avatar={<InboxAvatar kind={entry.kind} />}
       source={session}
+      model={inboxModelLabel(entry)}
       at={at}
       action={action}
       title={entry.title}

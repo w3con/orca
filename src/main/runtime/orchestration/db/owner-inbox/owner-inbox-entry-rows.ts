@@ -41,6 +41,9 @@ export type OwnerInboxRow = {
   asker_incarnation: string | null
   /** The hash of the launch token that proved that agent; null when its identity had none. */
   asker_launch_hash: string | null
+  /** The agent and model the asker named when it asked, as raw ids; for display only. */
+  asker_agent: string | null
+  asker_model: string | null
   /** 1 for a row the in-place upgrade found, asked before identities were recorded; 0 for any other. */
   asker_legacy: number
 }
@@ -54,6 +57,9 @@ export type OwnerInboxAsker = {
   processIncarnation: string | null
   /** The launch token's hash that proved this terminal agent; absent for a chat or a hand-typed agent. */
   launchTokenHash?: string | null
+  /** The agent and model it ran as, when known; shown on the card, never matched. */
+  agent?: string | null
+  model?: string | null
 }
 
 export type OwnerInboxFilter = {
@@ -100,7 +106,9 @@ export function toEntry(row: OwnerInboxRow): OwnerInboxEntry {
     updatedAt: row.updated_at,
     closedAt: row.closed_at,
     closedBy: row.closed_by,
-    revision: row.revision
+    revision: row.revision,
+    agent: row.asker_agent ?? null,
+    model: row.asker_model ?? null
   }
   // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the table's CHECK and every write keep each kind to its own states.
   return row.kind === 'question'

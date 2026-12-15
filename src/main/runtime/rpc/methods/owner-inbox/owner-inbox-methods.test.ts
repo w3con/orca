@@ -44,6 +44,7 @@ describe('owner inbox methods', () => {
             }
           : null,
       getTerminalWorktreeIdForPaneKey: () => 'wt_1',
+      getAgentStatusRowsForPane: () => [],
       getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
       // Orca's own check is tested in asking-agent-confirmation.test.ts; here it answers from the maps above.
       confirmOrchestrationCompatibilityAgent: (

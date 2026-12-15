@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS ${TABLE} (
   revision         INTEGER NOT NULL DEFAULT 1,
   asker_incarnation TEXT,
   asker_launch_hash TEXT,
+  asker_agent      TEXT,
+  asker_model      TEXT,
   asker_legacy     INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_worktree_state
@@ -69,7 +71,9 @@ UPDATE ${TABLE}
 const ADDED_COLUMNS = [
   ['revision', 'INTEGER NOT NULL DEFAULT 1'],
   ['asker_incarnation', 'TEXT'],
-  ['asker_launch_hash', 'TEXT']
+  ['asker_launch_hash', 'TEXT'],
+  ['asker_agent', 'TEXT'],
+  ['asker_model', 'TEXT']
 ] as const
 const ADD_LEGACY_MARK_SQL = `
 ALTER TABLE ${TABLE} ADD COLUMN asker_legacy INTEGER NOT NULL DEFAULT 0;
@@ -84,7 +88,7 @@ function hasTable(db: OrchestrationDb, name: string): boolean {
 }
 
 /** Brings an older table up to date once, in one write: renamed from the legacy name, then given closed_by,
- *  its revision, the process and launch of its asker, and the mark of the rows it found; all or nothing. A
+ *  its revision, the process, launch, agent and model of its asker, and the mark of the rows it found; all or nothing. A
  *  table already current changes nothing. */
 export function installOwnerInboxSchema(db: OrchestrationDb): void {
   const existing = hasTable(db, TABLE) ? TABLE : hasTable(db, LEGACY_TABLE) ? LEGACY_TABLE : null

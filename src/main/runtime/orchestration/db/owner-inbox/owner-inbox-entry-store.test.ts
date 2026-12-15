@@ -58,7 +58,7 @@ describe('owner inbox entry store', () => {
     expect(upgraded.db.pragma('user_version', { simple: true })).toBe(current)
     const question = upgraded.addOwnerInboxEntry({
       kind: 'question',
-      asker: terminalAsker,
+      asker: { ...terminalAsker, agent: 'claude', model: 'claude-opus-5-5' },
       title: 'Merge now?',
       body: 'The reviewer is out.',
       replies: { options: [{ label: 'Yes' }, { label: 'No' }] }
@@ -85,7 +85,9 @@ describe('owner inbox entry store', () => {
       updatedAt: question.createdAt,
       closedAt: null,
       closedBy: null,
-      revision: 1
+      revision: 1,
+      agent: 'claude',
+      model: 'claude-opus-5-5'
     })
   })
 
@@ -162,7 +164,11 @@ describe('owner inbox entry store', () => {
       { name: 'owner_inbox_entries' },
       { name: 'sqlite_autoindex_owner_inbox_entries_1' }
     ])
-    expect(upgraded.getOwnerInboxEntry('q_answered')).toMatchObject({ revision: 1 })
+    expect(upgraded.getOwnerInboxEntry('q_answered')).toMatchObject({
+      revision: 1,
+      agent: null,
+      model: null
+    })
     expect(upgraded.getOwnerInboxAskerIdentity('q_answered')).toEqual({
       processIncarnation: null,
       launchTokenHash: null,
@@ -230,7 +236,11 @@ describe('owner inbox entry store', () => {
       { id: 'q_open', state: 'open', closed_at: null }
     ]
     expect(snapshot(upgraded)).toEqual(rows)
-    expect(upgraded.getOwnerInboxEntry('q_open')).toMatchObject({ revision: 1 })
+    expect(upgraded.getOwnerInboxEntry('q_open')).toMatchObject({
+      revision: 1,
+      agent: null,
+      model: null
+    })
     // The rows the upgrade found are marked; one written afterwards, with no identity, is not.
     const written = upgraded.addOwnerInboxEntry({
       kind: 'question',
