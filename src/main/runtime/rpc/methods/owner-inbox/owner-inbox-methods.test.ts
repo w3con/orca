@@ -373,6 +373,36 @@ describe('owner inbox methods', () => {
 
       await expectKeptOpen(question.id, 'asker_unavailable')
     })
+    // A column default is not a record of age: only the in-place upgrade marks a row as asked before identities.
+    it.each([
+      [
+        'hands a question asked before identities were recorded to the pane terminal now, and lets the pane change it',
+        1
+      ],
+      ['gives no such fallback to a question this build wrote with no identity', 0]
+    ] as const)('%s', async (_, legacy) => {
+      const question = await ask(PANE_A, 'Merge now?')
+      db.db
+        .prepare(
+          'UPDATE owner_inbox_entries SET asker_incarnation = NULL, asker_launch_hash = NULL, asker_legacy = ? WHERE id = ?'
+        )
+        .run(legacy, question.id)
+      liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
+      const newer = asAgentIn(PANE_A)
+
+      if (legacy === 0) {
+        await expect(
+          Promise.resolve().then(() =>
+            call('questions.update', { id: question.id, title: 'Merge today?' }, newer)
+          )
+        ).rejects.toMatchObject({ code: 'question_not_found' })
+        await expectKeptOpen(question.id, 'asker_unavailable')
+        return
+      }
+      await call('questions.update', { id: question.id, title: 'Merge today?' }, newer)
+      await answer(question.id, 'Yes', context('owner'), 2)
+      expect(answerMails()).toMatchObject([{ to_handle: 'term_live_a' }])
+    })
   })
 
   async function expectKeptOpen(id: string, code: string): Promise<void> {
