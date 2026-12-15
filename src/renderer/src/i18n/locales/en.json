@@ -25585,6 +25585,16 @@
       }
     },
     "settings": {
+      "orchestration": {
+        "inboxArchiveRetentionTitle": "Delete Inbox archive after",
+        "inboxArchiveRetentionDescription": "Answered questions and read notes leave this computer's Inbox archive after this long. Each server keeps its own (90 days by default). Agents and their chats are not affected.",
+        "inboxArchiveRetentionKeywordInbox": "inbox",
+        "inboxArchiveRetentionKeywordArchive": "archive",
+        "inboxArchiveRetentionKeywordQuestions": "questions",
+        "inboxArchiveRetentionDays_one": "{{count}} day",
+        "inboxArchiveRetentionDays_other": "{{count}} days",
+        "inboxArchiveRetentionNever": "Never"
+      },
       "TerminalRendering": {
         "boldBrightTitle": "Bold text in bright colors",
         "boldBrightDescription": "Draw bold text in the bright variant of the eight base ANSI colors. Turn off to keep them in their normal colors."
@@ -35522,8 +35532,22 @@
     "answerLabel": "Your answer",
     "send": "Send",
     "markRead": "Mark read",
+    "markAllRead_one": "Mark {{count}} note read",
+    "markAllRead_other": "Mark {{count}} notes read",
     "archiveUnanswered": "Archive without answering",
     "noWorkspace": "No workspace",
+    "archive": "Archive",
+    "archiveTruncated": "Older entries are not shown.",
+    "archiveEmpty": "The archive is empty.",
+    "archiveShowOlder": "Show older",
+    "archiveDelete": "Delete from the Inbox",
+    "archiveDeleteFailed": "Could not delete from the Inbox.",
+    "backToInbox": "Inbox",
+    "archiveAnswer": "Answer:",
+    "archiveDismissed": "Archived without an answer.",
+    "archiveClosedWith": "Closed by the agent:",
+    "archiveClosed": "Closed by the agent.",
+    "archiveNoteTakenBack": "The agent took this note back.",
     "allEmpty": "Nothing is waiting for you across your workspaces.",
     "readFailed": "Couldn't read your Inbox.",
     "retry": "Try again",

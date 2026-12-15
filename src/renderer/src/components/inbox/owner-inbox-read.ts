@@ -10,13 +10,13 @@ const RETRY_AFTER_MS = 10_000
 export type OwnerInboxRead<T> = {
   /** The last answer; null until one lands. A failed refresh keeps it. */
   value: () => T | null
-  /** Whether an answer has landed. */
-  loaded: () => boolean
+  /** What `stamp` said when the read behind the held answer was sent; null before one has landed. */
+  loadedWith: () => number | null
   /** Whether the latest read failed. Before any answer has landed, nothing is known, which is not an empty inbox. */
   failed: () => boolean
   /** Changes what the read holds, ahead of the next read; nothing before an answer has landed. */
   amend: (change: (held: T) => T) => void
-  /** Reads again now, as after a failure. */
+  /** Reads again now, as after a failure or a wider ask. */
   retry: () => void
   start: () => void
   stop: () => void
@@ -25,11 +25,13 @@ export type OwnerInboxRead<T> = {
 export function createOwnerInboxRead<T>(options: {
   method: string
   params: () => unknown
+  /** What a read records as loaded with, taken when it is sent. */
+  stamp?: () => number
   /** Told whenever what the read holds changes. */
   onChange: () => void
 }): OwnerInboxRead<T> {
   let value: T | null = null
-  let loaded = false
+  let loadedWith: number | null = null
   let failed = false
   let reading = false
   let again = false
@@ -46,13 +48,17 @@ export function createOwnerInboxRead<T>(options: {
     reading = true
     again = false
     const mine = lifetime
+    const stamp = options.stamp?.() ?? 0
+    let firstAnswer = false
     void callRuntimeRpc<T>(ownBotHost().target, options.method, options.params(), {
       background: true
     })
       .then((answer) => {
         // A notice during the read means this answer may predate a change already made.
         if (mine === lifetime && (!again || value === null)) {
+          firstAnswer = loadedWith === null
           value = answer
+          loadedWith = stamp
           failed = false
         }
       })
@@ -68,8 +74,7 @@ export function createOwnerInboxRead<T>(options: {
         }
         reading = false
         // With a read queued, only a first answer shows; a failure waits for the queued read to settle.
-        if (!again || (!loaded && value !== null)) {
-          loaded = value !== null
+        if (!again || firstAnswer) {
           options.onChange()
         }
         if (again) {
@@ -82,7 +87,7 @@ export function createOwnerInboxRead<T>(options: {
 
   return {
     value: () => value,
-    loaded: () => loaded,
+    loadedWith: () => loadedWith,
     failed: () => failed,
     amend: (change) => {
       if (value !== null) {
@@ -103,7 +108,7 @@ export function createOwnerInboxRead<T>(options: {
       reading = false
       again = false
       value = null
-      loaded = false
+      loadedWith = null
       failed = false
     }
   }

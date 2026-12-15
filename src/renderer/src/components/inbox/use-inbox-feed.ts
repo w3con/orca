@@ -11,6 +11,7 @@ import {
 } from './inbox-source-label'
 import { useInboxEntries } from './inbox-entry-store'
 import { useInboxOpenCounts } from './inbox-open-counts-store'
+import { archivedAt } from './InboxArchiveCard'
 
 /** An entry as the Inbox lists it. */
 export type InboxFeedItem = {
@@ -24,35 +25,43 @@ export type InboxFeedItem = {
 
 export type InboxFeed = {
   loaded: boolean
-  /** Reading the inbox failed, so what waits is unknown. */
+  /** The latest read failed; until something loads, what waits is unknown. */
   failed: boolean
   /** What waits, newest first. */
   items: readonly InboxFeedItem[]
+  /** What the owner dealt with, or an agent took back, newest first. */
+  archive: readonly InboxFeedItem[]
+  archiveTruncated: boolean
 }
 
 const placeFields = (fields: InboxPlaceState): InboxPlaceState => fields
 
-export function useInboxFeed(): InboxFeed {
+/** The Inbox panel's feed and archive; `archiveLimit`: archived entries to read. */
+export function useInboxFeed(archiveLimit: number): InboxFeed {
   const t = useTranslate()
-  const inbox = useInboxEntries()
+  const inbox = useInboxEntries(archiveLimit)
   const state = useAppStoreFields(INBOX_PLACE_KEYS, placeFields)
   const noWorkspace = t('inbox.noWorkspace', 'No workspace')
-  const items = inbox.entries.map((entry) => ({
+  const itemOf = (entry: OwnerInboxEntry, sortAt: number): InboxFeedItem => ({
     key: entry.id,
     entry,
-    sortAt: entry.createdAt,
+    sortAt,
     label: entry.worktreeId
       ? (selectInboxWorkspaceLabel(state, entry.worktreeId) ??
         getWorktreePathBasenameFromId(entry.worktreeId) ??
         noWorkspace)
       : noWorkspace
-  }))
+  })
   return {
-    loaded: inbox.loaded,
+    loaded: inbox.loaded && (archiveLimit === 0 || inbox.archiveLoaded),
     failed: inbox.failed,
-    items: items.sort((a, b) => b.sortAt - a.sortAt)
+    items: inbox.entries.map((entry) => itemOf(entry, entry.createdAt)).sort(newestFirst),
+    archive: inbox.archive.map((entry) => itemOf(entry, archivedAt(entry))),
+    archiveTruncated: inbox.archiveTruncated
   }
 }
+
+const newestFirst = (a: InboxFeedItem, b: InboxFeedItem): number => b.sortAt - a.sortAt
 
 /** What the Inbox's tab counts as waiting: the host's published count of open entries. */
 export function useInboxWaitingCount(): number {

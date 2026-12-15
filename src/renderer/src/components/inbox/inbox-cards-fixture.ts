@@ -1,5 +1,10 @@
 // Synthetic Inbox questions and notes across several days, for the card layout fixture.
-import type { NoteEntry, QuestionEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
+import type { InboxFeedItem } from './use-inbox-feed'
+import type {
+  NoteEntry,
+  OwnerInboxEntry,
+  QuestionEntry
+} from '../../../../shared/owner-inbox/owner-inbox-entry'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -93,4 +98,58 @@ export const decision = noteEntry({
     'The image build passed on all three platforms after the cache fix. I left the old cache key in place for a week, e.g. for branches that have not rebased yet. ' +
     'Nothing needs your answer.',
   createdAt: at(1, 3)
+})
+
+const OLD = new Date(today.getFullYear() - 1, 10, 28, 9, 15).getTime()
+
+export const archived: OwnerInboxEntry[] = [
+  { ...plainLines, state: 'read', closedAt: at(0, -1), updatedAt: at(0, -1), closedBy: 'owner' },
+  {
+    ...withOptions,
+    state: 'answered',
+    answerText: 'eu-west',
+    closedAt: at(1),
+    updatedAt: at(1),
+    closedBy: 'owner'
+  },
+  questionEntry({
+    id: 'question-archived',
+    state: 'answered',
+    title: 'Merge the release branch now?',
+    answerText: 'Wait for the smoke tests.',
+    agent: 'claude',
+    model: 'claude-sonnet-4-5',
+    createdAt: at(9),
+    updatedAt: at(9),
+    closedAt: at(9),
+    closedBy: 'owner'
+  }),
+  { ...longTitle, state: 'removed', closedAt: at(4), updatedAt: at(4), closedBy: 'agent' },
+  noteEntry({
+    id: 'note-archived',
+    state: 'read',
+    title: 'Dependencies updated',
+    body: 'Bumped `vite` and `vitest`; no code changes were needed.',
+    createdAt: OLD,
+    updatedAt: OLD,
+    closedAt: OLD,
+    closedBy: 'owner'
+  })
+]
+
+const SESSIONS: Record<string, string> = {
+  [withOptions.id]: 'App',
+  [freeText.id]: 'API',
+  [longTitle.id]: 'Infra',
+  [plainLines.id]: 'Docs',
+  [decision.id]: 'App',
+  'note-archived': 'Docs'
+}
+
+/** An entry as the Inbox lists it, named by the project it came from. */
+export const feedItem = (entry: OwnerInboxEntry, sortAt = entry.createdAt): InboxFeedItem => ({
+  key: entry.id,
+  entry,
+  label: SESSIONS[entry.id] ?? 'App',
+  sortAt
 })
