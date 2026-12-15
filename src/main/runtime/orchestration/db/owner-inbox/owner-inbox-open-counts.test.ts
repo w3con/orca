@@ -28,7 +28,7 @@ describe('the owner inbox badge count', () => {
     ) =>
       db.addOwnerInboxEntry({
         kind,
-        asker: { worktreeId, paneKey, orcaSessionId },
+        asker: { worktreeId, paneKey, orcaSessionId, processIncarnation: null },
         title: 'Merge now?',
         body: ''
       })
