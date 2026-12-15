@@ -25,6 +25,8 @@ const WS_COS = folderWorkspaceKey(fixtureCos.folderWorkspaceId)
 const AT = new Date(2026, 10, 20, 15, 56).getTime()
 const minutes = (n: number): number => AT + n * 60_000
 
+const unclosed = { closedAt: null, closedBy: null, revision: 1 } as const
+
 const base: QuestionEntry = {
   id: 'question-1',
   kind: 'question',
@@ -39,9 +41,7 @@ const base: QuestionEntry = {
   closeNote: null,
   createdAt: minutes(0),
   updatedAt: minutes(0),
-  closedAt: null,
-  closedBy: null,
-  revision: 1
+  ...unclosed
 }
 
 export const options: QuestionEntry = {
@@ -75,9 +75,7 @@ const note: NoteEntry = {
   paneKey: null,
   orcaSessionId: null,
   state: 'open',
-  closedAt: null,
-  closedBy: null,
-  revision: 1,
+  ...unclosed,
   title: 'The branch is green again',
   body: 'The flaky `checkout` spec was a clock race. Fixed in `a1b2c3d`; CI passes on **all three** platforms.',
   createdAt: minutes(-12),
