@@ -1,9 +1,14 @@
-// Everything the owner does from the Inbox, sent to this computer's runtime; an entry dealt with moves into
-// the archive at once, ahead of the next read.
+// Everything the owner does from the Inbox, sent to this computer's runtime or to the bot's host; an inbox
+// entry dealt with moves into the archive at once, ahead of the next read.
 import { toast } from 'sonner'
 import type { Translate } from '@/i18n/use-translate'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitOwnerInboxChangedWindowEvent } from '@/lib/owner-inbox-changed-window-event'
 import { ANY_WORKSPACE_CHANGE } from '../../../../shared/owner-inbox/owner-inbox-entry'
+import { setBotItemsStatus } from '../bots/items/bot-item-bulk-writes'
+import { commentOnBotItem } from '../bots/items/use-bot-items'
+import type { InboxEntryFeedItem, BotFeedItem } from './all-owner-feed-items'
+import { isBotItemReplacedError } from './BotNeedsYouItemCard'
 import { settleInboxEntry } from './inbox-entry-store'
 import {
   answerQuestion,
@@ -14,17 +19,22 @@ import {
   questionRefusalCode
 } from './inbox-owner-calls'
 import type { InboxArchiveDeleter } from './use-inbox-archive-delete'
-import type { InboxFeedItem } from './use-inbox-feed'
 
 export type InboxOwnerActions = {
-  answer: (item: InboxFeedItem, text: string) => Promise<void>
-  dismiss: (item: InboxFeedItem) => Promise<void>
-  read: (item: InboxFeedItem) => Promise<void>
+  answer: (item: InboxEntryFeedItem, text: string) => Promise<void>
+  dismiss: (item: InboxEntryFeedItem) => Promise<void>
+  read: (item: InboxEntryFeedItem) => Promise<void>
   /** Rejects with the host's refusal, when it refuses. */
-  readNotes: (notes: readonly InboxFeedItem[]) => Promise<void>
+  readNotes: (notes: readonly InboxEntryFeedItem[]) => Promise<void>
   /** Deletes the Inbox entries only. */
   deleteArchived: InboxArchiveDeleter
+  answerBot: (item: BotFeedItem, text: string) => Promise<void>
+  cancelBot: (item: BotFeedItem) => Promise<void>
 }
+
+// The bot may ask again on the same item without changing its status, so its items are read again.
+const botItemsChanged = ({ bot }: BotFeedItem): void =>
+  emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['items'] })
 
 // A question the agent reworded is read again, so the card shows what the owner now answers.
 const rereadIfChanged = (failure: unknown): never => {
@@ -55,6 +65,26 @@ export function inboxOwnerActions(t: Translate): InboxOwnerActions {
         return []
       }
       return items.map((item) => item.key)
-    }
+    },
+    answerBot: (item, text) =>
+      commentOnBotItem(
+        item.bot,
+        item.item.uid,
+        text,
+        [],
+        undefined,
+        item.item.waitingAsk ?? item.item.question?.eventId
+      ).then(
+        () => botItemsChanged(item),
+        (failure: unknown) => {
+          // A newer question replaced this one: read it.
+          if (isBotItemReplacedError(failure)) {
+            botItemsChanged(item)
+          }
+          throw failure
+        }
+      ),
+    cancelBot: (item) =>
+      setBotItemsStatus(item.bot, [item.item.uid], 'canceled').then(() => botItemsChanged(item))
   }
 }

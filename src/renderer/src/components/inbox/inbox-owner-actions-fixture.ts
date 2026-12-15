@@ -8,5 +8,7 @@ export const ACTIONS: InboxOwnerActions = {
   dismiss: done,
   read: done,
   readNotes: done,
-  deleteArchived: () => Promise.resolve([])
+  deleteArchived: () => Promise.resolve([]),
+  answerBot: done,
+  cancelBot: done
 }

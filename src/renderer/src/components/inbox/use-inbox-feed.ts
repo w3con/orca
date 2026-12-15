@@ -1,8 +1,8 @@
-// What the Inbox shows, and its tab's count of what waits. The panel reads every entry; the tab only the
-// counts the host publishes, so a closed Inbox loads no list.
+// What the Inbox shows, and its tab's count of what waits. The panel reads every entry and bot item; the tab
+// only the counts each host publishes, so a closed Inbox loads no list.
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { OwnerInboxEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
+import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
 import {
   INBOX_PLACE_KEYS,
@@ -11,26 +11,22 @@ import {
 } from './inbox-source-label'
 import { useInboxEntries } from './inbox-entry-store'
 import { useInboxOpenCounts } from './inbox-open-counts-store'
-import { archivedAt } from './InboxArchiveCard'
-
-/** An entry as the Inbox lists it. */
-export type InboxFeedItem = {
-  key: string
-  entry: OwnerInboxEntry
-  /** The workspace the entry came from, as its card names its source. */
-  label: string
-  /** The time the Inbox orders it by. */
-  sortAt: number
-}
+import { useInboxBots, type InboxBots } from './inbox-bot-needs-you'
+import {
+  buildAllFeedItems,
+  buildInboxEntryFeedItems,
+  type FeedItem,
+  type InboxEntryFeedItem
+} from './all-owner-feed-items'
 
 export type InboxFeed = {
   loaded: boolean
   /** The latest read failed; until something loads, what waits is unknown. */
   failed: boolean
   /** What waits, newest first. */
-  items: readonly InboxFeedItem[]
+  items: readonly FeedItem[]
   /** What the owner dealt with, or an agent took back, newest first. */
-  archive: readonly InboxFeedItem[]
+  archive: readonly InboxEntryFeedItem[]
   archiveTruncated: boolean
 }
 
@@ -40,30 +36,33 @@ const placeFields = (fields: InboxPlaceState): InboxPlaceState => fields
 export function useInboxFeed(archiveLimit: number): InboxFeed {
   const t = useTranslate()
   const inbox = useInboxEntries(archiveLimit)
+  const bots: InboxBots = useInboxBots(true)
   const state = useAppStoreFields(INBOX_PLACE_KEYS, placeFields)
   const noWorkspace = t('inbox.noWorkspace', 'No workspace')
-  const itemOf = (entry: OwnerInboxEntry, sortAt: number): InboxFeedItem => ({
-    key: entry.id,
-    entry,
-    sortAt,
-    label: entry.worktreeId
-      ? (selectInboxWorkspaceLabel(state, entry.worktreeId) ??
-        getWorktreePathBasenameFromId(entry.worktreeId) ??
+  // A bot's home folder is the bot; any other workspace is named by its project and branch.
+  const labelOf = ({ worktreeId }: { worktreeId: string | null }): string =>
+    !worktreeId
+      ? noWorkspace
+      : (botOfHomeWorkspace(bots.all, worktreeId)?.name ??
+        selectInboxWorkspaceLabel(state, worktreeId) ??
+        getWorktreePathBasenameFromId(worktreeId) ??
         noWorkspace)
-      : noWorkspace
-  })
   return {
     loaded: inbox.loaded && (archiveLimit === 0 || inbox.archiveLoaded),
     failed: inbox.failed,
-    items: inbox.entries.map((entry) => itemOf(entry, entry.createdAt)).sort(newestFirst),
-    archive: inbox.archive.map((entry) => itemOf(entry, archivedAt(entry))),
+    items: buildAllFeedItems(
+      buildInboxEntryFeedItems(inbox.entries, labelOf),
+      bots.needsYou,
+      (chatId) => inbox.chats[chatId] ?? null
+    ),
+    archive: buildInboxEntryFeedItems(inbox.archive, labelOf),
     archiveTruncated: inbox.archiveTruncated
   }
 }
 
-const newestFirst = (a: InboxFeedItem, b: InboxFeedItem): number => b.sortAt - a.sortAt
-
-/** What the Inbox's tab counts as waiting: the host's published count of open entries. */
+/** What the Inbox's tab counts as waiting: the host's published count of open entries, and each bot's published
+ *  Needs you count. */
 export function useInboxWaitingCount(): number {
-  return useInboxOpenCounts().groups.reduce((sum, { count }) => sum + count, 0)
+  const entries = useInboxOpenCounts().groups.reduce((sum, { count }) => sum + count, 0)
+  return useInboxBots(false).needsYou.reduce((sum, { count }) => sum + count, entries)
 }

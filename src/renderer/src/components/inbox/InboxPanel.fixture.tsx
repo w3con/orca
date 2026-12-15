@@ -5,6 +5,7 @@ import { InboxArchiveView } from './InboxArchiveView'
 import { InboxFeedView } from './InboxPanel'
 import {
   archived,
+  botFeedItem,
   decision,
   feedItem,
   freeText,
@@ -18,9 +19,10 @@ import { useInboxArchiveDelete } from './use-inbox-archive-delete'
 const noop = (): void => {}
 
 const feed = {
-  items: [withOptions, plainLines, freeText, decision]
-    .map((entry) => feedItem(entry))
-    .sort((a, b) => b.sortAt - a.sortAt),
+  items: [
+    ...[withOptions, plainLines, freeText, decision].map((entry) => feedItem(entry)),
+    botFeedItem
+  ].sort((a, b) => b.sortAt - a.sortAt),
   archiveTruncated: false
 }
 const archive = archived.map((entry) => feedItem(entry, archivedAt(entry)))

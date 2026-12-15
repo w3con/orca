@@ -3,17 +3,20 @@ import { CheckCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { InboxFeedItem } from './use-inbox-feed'
+import type { InboxEntryFeedItem, FeedItem } from './all-owner-feed-items'
 
 /** Reading every unread note the feed shows: their count, and the run with the host's refusal kept to
  *  show inline while those notes still wait. */
 export function useInboxMarkAllRead(
-  shown: readonly InboxFeedItem[],
-  readNotes: (notes: readonly InboxFeedItem[]) => Promise<void>
+  shown: readonly FeedItem[],
+  readNotes: (notes: readonly InboxEntryFeedItem[]) => Promise<void>
 ): { count: number; running: boolean; error: string | null; run: () => void } {
   const [running, setRunning] = useState(false)
   const [failure, setFailure] = useState<{ text: string; keys: ReadonlySet<string> } | null>(null)
-  const unread = shown.filter(({ entry }) => entry.kind === 'note' && entry.state === 'open')
+  const unread = shown.filter(
+    (item): item is InboxEntryFeedItem =>
+      item.kind === 'entry' && item.entry.kind === 'note' && item.entry.state === 'open'
+  )
   const error = failure && unread.some((item) => failure.keys.has(item.key)) ? failure.text : null
   const run = (): void => {
     if (running) {

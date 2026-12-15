@@ -22,6 +22,7 @@ import { BotReadMoreFailed } from '../../../../../shared/bots/bot-read-more-fail
 import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../bot-host-read-asks'
 import {
   createBotHostRead,
+  followBotHostNotices,
   useBotHostRead,
   type BotHostRead,
   type BotHostReadState
@@ -124,6 +125,18 @@ export function isBotItemsReadCurrent(bot: BotRef, read: BotItemsRead): boolean 
 /** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
 export function botItemsLastRead(bot: BotRef): readonly BotItem[] | null {
   return itemsRead.snapshot(botRefKey(bot))?.items ?? null
+}
+
+/** Outside React, as a mounted Items tab: reads the bot's list now and on its notices, telling `listener` each
+ *  time the list it holds changes; `botItemsLastRead` reads it. */
+export function followBotItems(bot: BotRef, listener: () => void): () => void {
+  const stop = itemsRead.subscribe(bot, listener)
+  itemsRead.request(bot)
+  const stopNotices = followBotHostNotices(itemsRead, bot, ITEMS_KINDS)
+  return () => {
+    stopNotices()
+    stop()
+  }
 }
 
 /** The item as an Items tab last read it, without subscribing; null until one has. */

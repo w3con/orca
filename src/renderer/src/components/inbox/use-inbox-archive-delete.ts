@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import type { InboxFeedItem } from './use-inbox-feed'
+import type { InboxEntryFeedItem } from './all-owner-feed-items'
 
 /** Deletes archived Inbox entries; resolves with the keys of those now gone, none when the host refuses. */
-export type InboxArchiveDeleter = (items: readonly InboxFeedItem[]) => Promise<readonly string[]>
+export type InboxArchiveDeleter = (
+  items: readonly InboxEntryFeedItem[]
+) => Promise<readonly string[]>
 
 /** Deleting archived Inbox entries, held for the page: keys deleting now, and keys gone until the re-read
  *  without them lands. */
@@ -13,7 +15,7 @@ export type InboxArchiveDeletes = {
 }
 
 export function useInboxArchiveDelete(
-  archive: readonly InboxFeedItem[],
+  archive: readonly InboxEntryFeedItem[],
   onDelete: InboxArchiveDeleter
 ): InboxArchiveDeletes {
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set())

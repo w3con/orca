@@ -35551,6 +35551,11 @@
     "allEmpty": "Nothing is waiting for you across your workspaces.",
     "readFailed": "Couldn't read your Inbox.",
     "retry": "Try again",
+    "botItem": {
+      "answerSent": "Answer sent",
+      "cancelUnanswered": "Cancel without answering",
+      "openInBot": "Open in bot"
+    },
     "day": {
       "today": "Today",
       "yesterday": "Yesterday"

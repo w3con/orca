@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { OWNER_INBOX_ARCHIVE_LIMIT_MAX } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import { InboxArchiveView } from './InboxArchiveView'
+import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
 import { InboxNoteCard } from './InboxNoteCard'
 import { InboxQuestionCard } from './InboxQuestionCard'
 import { InboxMarkAllReadButton, useInboxMarkAllRead } from './InboxMarkAllRead'
@@ -12,10 +13,11 @@ import { InboxReadFailed } from './InboxReadFailed'
 import { useInboxArchiveDelete } from './use-inbox-archive-delete'
 import { inboxOwnerActions, type InboxOwnerActions } from './inbox-owner-actions'
 import { useInboxFeed, type InboxFeed } from './use-inbox-feed'
+import type { FeedItem } from './all-owner-feed-items'
 
 const ARCHIVE_PAGE = 200
 
-/** The Inbox feed page: what waits, newest first. */
+/** The Inbox feed page: what waits, newest first. For fixtures, pass synthetic content. */
 export function InboxFeedView({
   feed,
   actions,
@@ -31,6 +33,39 @@ export function InboxFeedView({
   const t = useTranslate()
   const { items, archiveTruncated } = feed
   const markAll = useInboxMarkAllRead(items, actions.readNotes)
+
+  const renderItem = (item: FeedItem): React.JSX.Element => {
+    if (item.kind === 'bot') {
+      return (
+        <BotNeedsYouItemCard
+          key={item.key}
+          bot={item.bot}
+          item={item.item}
+          chat={item.chat}
+          at={item.sortAt}
+          onAnswer={(text) => actions.answerBot(item, text)}
+          onCancel={() => actions.cancelBot(item)}
+        />
+      )
+    }
+    return item.entry.kind === 'question' ? (
+      <InboxQuestionCard
+        key={item.key}
+        entry={item.entry}
+        session={item.label}
+        onAnswer={(text) => actions.answer(item, text)}
+        onDismiss={() => actions.dismiss(item)}
+      />
+    ) : (
+      <InboxNoteCard
+        key={item.key}
+        entry={item.entry}
+        session={item.label}
+        onRead={() => actions.read(item)}
+      />
+    )
+  }
+
   return (
     <InboxPage
       page="feed"
@@ -52,25 +87,7 @@ export function InboxFeedView({
       }
       items={items}
       at={(item) => item.sortAt}
-      render={(item) => {
-        const { key, entry, label } = item
-        return entry.kind === 'question' ? (
-          <InboxQuestionCard
-            key={key}
-            entry={entry}
-            session={label}
-            onAnswer={(text) => actions.answer(item, text)}
-            onDismiss={() => actions.dismiss(item)}
-          />
-        ) : (
-          <InboxNoteCard
-            key={key}
-            entry={entry}
-            session={label}
-            onRead={() => actions.read(item)}
-          />
-        )
-      }}
+      render={renderItem}
       empty={t('inbox.allEmpty', 'Nothing is waiting for you across your workspaces.')}
       bottom={
         archived > 0 || archiveTruncated ? (

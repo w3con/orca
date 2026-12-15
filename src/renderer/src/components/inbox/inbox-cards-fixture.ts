@@ -1,5 +1,7 @@
-// Synthetic Inbox questions and notes across several days, for the card layout fixture.
-import type { InboxFeedItem } from './use-inbox-feed'
+// Synthetic Inbox questions, notes and a bot's Needs you item across several days, for the card layout fixture.
+import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
+import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import type { BotFeedItem, InboxEntryFeedItem } from './all-owner-feed-items'
 import type {
   NoteEntry,
   OwnerInboxEntry,
@@ -147,9 +149,55 @@ const SESSIONS: Record<string, string> = {
 }
 
 /** An entry as the Inbox lists it, named by the project it came from. */
-export const feedItem = (entry: OwnerInboxEntry, sortAt = entry.createdAt): InboxFeedItem => ({
+export const feedItem = (entry: OwnerInboxEntry, sortAt = entry.createdAt): InboxEntryFeedItem => ({
+  kind: 'entry',
   key: entry.id,
   entry,
   label: SESSIONS[entry.id] ?? 'App',
   sortAt
 })
+
+const REFERENCE_BODY = `The weekly report is ready, but two of its numbers disagree with last week’s, so I held it back.
+
+**Why I can’t decide myself**
+
+- The revenue line moved by 4% after the source switched to the new export.
+- Last week’s report used the old export, which double-counted refunds.
+
+**Options**
+
+- **Send now.** The numbers are right; a footnote explains the jump.
+- **Restate last week.** Both reports agree, a day later.
+
+Either way, the draft stays at ~/reports/weekly/2026-w50.md until you answer.`
+
+const reportItem = makeTestBotItem(90, {
+  status: 'needs_you',
+  title: 'Send the weekly report with the new revenue numbers?',
+  lastActivityAt: at(0, -1),
+  chat: { id: 'chat-cos', kind: 'home', title: 'Home Chat' },
+  question: {
+    eventId: 'ev-90',
+    text: REFERENCE_BODY,
+    decisions: [
+      {
+        question: 'Send the weekly report with the new revenue numbers?',
+        replies: [
+          { label: 'Send now', recommended: true },
+          { label: 'Restate last week', recommended: false }
+        ]
+      }
+    ]
+  }
+})
+
+/** A bot's question that needs the owner, with the chat that raised it. */
+export const botFeedItem: BotFeedItem = {
+  kind: 'bot',
+  key: 'bot-report',
+  label: fixtureCos.name,
+  bot: fixtureCos,
+  item: reportItem,
+  chat: { name: null, startedAt: at(0, -1), agent: 'claude', model: 'claude-opus-5-5' },
+  sortAt: reportItem.lastActivityAt
+}

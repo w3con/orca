@@ -1,8 +1,8 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { InboxPage } from './InboxPage'
-import { InboxArchiveCard } from './InboxArchiveCard'
-import type { InboxFeedItem } from './use-inbox-feed'
+import { archivedAt, InboxArchiveCard } from './InboxArchiveCard'
+import type { InboxEntryFeedItem } from './all-owner-feed-items'
 import type { InboxArchiveDeletes } from './use-inbox-archive-delete'
 
 /** The Inbox's archive page: what the owner dealt with, or an agent took back, newest first. */
@@ -14,7 +14,7 @@ export function InboxArchiveView({
   onShowOlder,
   onBack
 }: {
-  archive: readonly InboxFeedItem[]
+  archive: readonly InboxEntryFeedItem[]
   deletes: InboxArchiveDeletes
   truncated: boolean
   canShowOlder: boolean
@@ -29,7 +29,7 @@ export function InboxArchiveView({
       page="archive"
       onBack={onBack}
       items={kept}
-      at={(item) => item.sortAt}
+      at={(item) => archivedAt(item.entry)}
       render={(item) => (
         <InboxArchiveCard
           key={item.key}
