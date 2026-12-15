@@ -4,11 +4,7 @@ import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/se
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitOwnerInboxChangedWindowEvent } from '@/lib/owner-inbox-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
 
@@ -31,11 +27,9 @@ export function emitRuntimeClientWindowEvent(
     return true
   }
   if (event.type === 'ownerInboxChanged') {
-    // A paired web window's own inbox is its server's, read as this window's local host.
-    const hostId = isPairedWebClientWindow()
-      ? LOCAL_EXECUTION_HOST_ID
-      : toRuntimeExecutionHostId(environmentId)
-    emitOwnerInboxChangedWindowEvent(hostId, { worktreeId: event.worktreeId })
+    emitOwnerInboxChangedWindowEvent(toRuntimeExecutionHostId(environmentId), {
+      worktreeId: event.worktreeId
+    })
     return true
   }
   if (event.type === 'mcpServersChanged') {

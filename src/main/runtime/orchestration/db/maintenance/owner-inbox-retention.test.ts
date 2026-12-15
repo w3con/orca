@@ -41,7 +41,12 @@ async function prunedAfterStart(days: number | null, readDaysAgo: number[]) {
   vi.useFakeTimers({ now: NOW })
   const db = new OrchestrationDb(':memory:')
   const add = (title: string, closedDaysAgo: number | null) => {
-    const asker = { worktreeId: 'wt_1', paneKey: null, orcaSessionId: null }
+    const asker = {
+      worktreeId: 'wt_1',
+      paneKey: null,
+      orcaSessionId: null,
+      processIncarnation: null
+    }
     const note = db.addOwnerInboxEntry({ kind: 'note', asker, title, body: '' })
     if (closedDaysAgo !== null) {
       db.markOwnerInboxNoteRead(note.id)

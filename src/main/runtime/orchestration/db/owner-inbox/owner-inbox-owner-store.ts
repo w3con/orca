@@ -7,6 +7,7 @@ import type {
 } from '../../../../../shared/owner-inbox/owner-inbox-entry'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
+import { questionChanged } from './owner-inbox-question-changed'
 import {
   selectEntries,
   toEntry,
@@ -24,7 +25,7 @@ function sessionOf(filter: OwnerInboxFilter): SessionRef | undefined {
 /**
  * What the owner sees of a session or workspace. The feed is what still needs them: questions waiting for
  * an answer and notes not yet read, oldest first. The archive is what they dealt with, or the agent took
- * back, newest first and cut to `archiveLimit`.
+ * back, newest closed first (then by id) and cut to `archiveLimit`.
  */
 export function listOwnerInbox(
   this: OrchestrationDb,
@@ -93,25 +94,30 @@ export function markOwnerInboxNotesRead(
 
 /**
  * A question the owner archives without answering is removed by them, so it never mails the agent.
- * Dismissing a removed question changes nothing; an answered question or a note is refused.
+ * Dismissing a removed question changes nothing; an answered question or a note is refused, and so is an
+ * open question whose wording changed since the owner read `revision`.
  */
 export function dismissOwnerInboxQuestion(
   this: OrchestrationDb,
-  id: string
+  id: string,
+  revision: number
 ): { entry: QuestionEntry; changed: boolean } {
   const now = Date.now()
   const dismissed = this.db
     .prepare(
       `UPDATE owner_inbox_entries
        SET state = 'removed', updated_at = ?, closed_at = ?, closed_by = 'owner'
-       WHERE id = ? AND kind = 'question' AND state = 'open'`
+       WHERE id = ? AND kind = 'question' AND state = 'open' AND revision = ?`
     )
-    .run(now, now, id)
+    .run(now, now, id, revision)
   const entry = this.getOwnerInboxEntry(id)
   if (!entry || entry.kind !== 'question') {
     throw new OrchestrationError('question_not_found', `No question ${id} was found.`, {
       effectsApplied: false
     })
+  }
+  if (entry.state === 'open' && dismissed.changes === 0) {
+    throw questionChanged(entry)
   }
   if (entry.state === 'answered') {
     throw new OrchestrationError('question_not_open', `The question ${id} is already answered.`, {

@@ -39,7 +39,8 @@ describe('hand-typed agent in a terminal pane (no launch token)', () => {
       ? expect(asking).resolves.toEqual({
           worktreeId: 'wt_1',
           paneKey: claimedPaneKey,
-          orcaSessionId: null
+          orcaSessionId: null,
+          processIncarnation: 'pty_h:inc_h'
         })
       : expect(asking).rejects.toThrow('Questions and notes come only from an agent'))
   })

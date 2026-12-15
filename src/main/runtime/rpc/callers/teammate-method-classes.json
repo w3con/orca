@@ -955,6 +955,7 @@
     "host.wsl.isAvailable",
     "host.wsl.listDistros",
     "inbox.owner.answer",
+    "inbox.owner.counts",
     "inbox.owner.delete",
     "inbox.owner.dismiss",
     "inbox.owner.list",

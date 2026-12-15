@@ -42,6 +42,7 @@ export async function handTypedTerminalAskerOf(
   return {
     worktreeId: runtime.getTerminalWorktreeIdForPaneKey(paneKey),
     paneKey,
-    orcaSessionId: null
+    orcaSessionId: null,
+    processIncarnation: authority.processIncarnation
   }
 }

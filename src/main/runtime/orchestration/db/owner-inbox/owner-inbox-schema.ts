@@ -25,13 +25,18 @@ CREATE TABLE IF NOT EXISTS ${TABLE} (
   created_at       INTEGER NOT NULL,
   updated_at       INTEGER NOT NULL,
   closed_at        INTEGER,
-  ${CLOSED_BY_COLUMN}
+  ${CLOSED_BY_COLUMN},
+  revision         INTEGER NOT NULL DEFAULT 1,
+  asker_incarnation TEXT,
+  asker_launch_hash TEXT,
+  asker_legacy     INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_worktree_state
   ON ${TABLE}(worktree_id, state);
 CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_pane_suffix
   ON ${TABLE}(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL});
 CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_session ON ${TABLE}(orca_session_id);
+CREATE INDEX IF NOT EXISTS idx_owner_inbox_entries_archive ON ${TABLE}(closed_at DESC, id);
 `
 
 // The rows keep their table; SQLite cannot rename an index, so the schema builds them again by the new names.
@@ -59,6 +64,18 @@ UPDATE ${TABLE}
   WHERE state <> 'open' AND closed_by IS NULL;
 `
 
+/** Columns a table from before them is given; each is added once. A row that was there when the identity
+ *  columns arrived is marked, because only it can have been asked without an identity being recorded. */
+const ADDED_COLUMNS = [
+  ['revision', 'INTEGER NOT NULL DEFAULT 1'],
+  ['asker_incarnation', 'TEXT'],
+  ['asker_launch_hash', 'TEXT']
+] as const
+const ADD_LEGACY_MARK_SQL = `
+ALTER TABLE ${TABLE} ADD COLUMN asker_legacy INTEGER NOT NULL DEFAULT 0;
+UPDATE ${TABLE} SET asker_legacy = 1;
+`
+
 function hasTable(db: OrchestrationDb, name: string): boolean {
   return (
     db.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !==
@@ -66,14 +83,32 @@ function hasTable(db: OrchestrationDb, name: string): boolean {
   )
 }
 
-/** Brings an older table up to date once, in one write: renamed from the legacy name, then given closed_by. */
+/** Brings an older table up to date once, in one write: renamed from the legacy name, then given closed_by,
+ *  its revision, the process and launch of its asker, and the mark of the rows it found; all or nothing. A
+ *  table already current changes nothing. */
 export function installOwnerInboxSchema(db: OrchestrationDb): void {
   const existing = hasTable(db, TABLE) ? TABLE : hasTable(db, LEGACY_TABLE) ? LEGACY_TABLE : null
   const upgrade = [
     existing === LEGACY_TABLE ? RENAME_LEGACY_TABLE_SQL : '',
-    existing && !db.hasColumn(existing, 'closed_by') ? ADD_CLOSED_BY_SQL : ''
+    existing && !db.hasColumn(existing, 'closed_by') ? ADD_CLOSED_BY_SQL : '',
+    ...ADDED_COLUMNS.filter(([name]) => existing && !db.hasColumn(existing, name)).map(
+      ([name, definition]) => `ALTER TABLE ${TABLE} ADD COLUMN ${name} ${definition};`
+    ),
+    existing && !db.hasColumn(existing, 'asker_legacy') ? ADD_LEGACY_MARK_SQL : ''
   ].join('')
-  db.db.exec(
-    upgrade ? `BEGIN IMMEDIATE;${upgrade}${OWNER_INBOX_SCHEMA_SQL}COMMIT;` : OWNER_INBOX_SCHEMA_SQL
-  )
+  if (!upgrade) {
+    db.db.exec(OWNER_INBOX_SCHEMA_SQL)
+    return
+  }
+  try {
+    db.db.exec(`BEGIN IMMEDIATE;${upgrade}${OWNER_INBOX_SCHEMA_SQL}COMMIT;`)
+  } catch (error) {
+    // A failed step leaves the write open; undo it all so the table is as it was.
+    try {
+      db.db.exec('ROLLBACK')
+    } catch {
+      // Nothing was open: BEGIN itself failed.
+    }
+    throw error
+  }
 }

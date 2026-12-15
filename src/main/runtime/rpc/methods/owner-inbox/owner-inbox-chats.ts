@@ -10,7 +10,7 @@ import { readAgentSessionRecordStore } from '../../../orchestration/addressing/s
 
 /** Read only while the chat host runs; nothing is known of chats until then, and its start has every
  *  Inbox read again. */
-export function ownerInboxChatsOf(entries: readonly OwnerInboxEntry[]): {
+export function ownerInboxChatsOf(entries: readonly Pick<OwnerInboxEntry, 'orcaSessionId'>[]): {
   chatRoots: Record<string, string>
   chats: Record<string, OwnerInboxChat>
 } {

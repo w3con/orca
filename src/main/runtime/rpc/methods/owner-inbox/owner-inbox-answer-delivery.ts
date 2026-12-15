@@ -8,12 +8,12 @@ import {
   QUESTION_MAIL_SENDER,
   type QuestionEntry
 } from '../../../../../shared/owner-inbox/owner-inbox-entry'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   lookupOrcaAgentSession,
   structuredSessionMailReach
 } from '../../../orchestration/mailbox/routing/structured-session-mail-address'
+import { questionChanged } from '../../../orchestration/db/owner-inbox/owner-inbox-question-changed'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { runLifecycleWriteTransaction } from '../../../orchestration/db/lifecycle-write-transaction-runner'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -34,19 +34,44 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
   return reach.kind === 'reachable' || reach.kind === 'unverifiable'
 }
 
-/** The mailbox that reaches the asker now: the terminal in its pane today, else its chat. */
-function recipientOf(runtime: OrcaRuntimeService, entry: QuestionEntry): string {
-  const handle = entry.paneKey ? runtime.getTerminalHandleForPaneKey(entry.paneKey) : null
-  if (handle) {
-    return handle
+/** Owner build only: a question asked before the identity columns existed keeps the pane's current terminal. */
+function askingTerminalOf(
+  runtime: OrcaRuntimeService,
+  entry: QuestionEntry,
+  identity: { processIncarnation: string | null; launchTokenHash: string | null; legacy: boolean }
+): string | null {
+  if (!entry.paneKey) {
+    return null
+  }
+  if (identity.legacy) {
+    return runtime.getTerminalHandleForPaneKey(entry.paneKey)
+  }
+  return identity.processIncarnation
+    ? runtime.confirmOrchestrationCompatibilityAgent(entry.paneKey, {
+        processIncarnation: identity.processIncarnation,
+        launchTokenHash: identity.launchTokenHash
+      })
+    : null
+}
+
+/** The mailbox of the agent that asked, if it is still that agent and running: its terminal agent as
+ *  proved when it asked, else its chat. */
+function recipientOf(
+  runtime: OrcaRuntimeService,
+  entry: QuestionEntry,
+  identity: { processIncarnation: string | null; launchTokenHash: string | null; legacy: boolean }
+): string {
+  const terminal = askingTerminalOf(runtime, entry, identity)
+  if (terminal) {
+    return terminal
   }
   const sessionId = entry.orcaSessionId
   if (sessionId && isOrcaSessionId(sessionId) && chatIsReachable(runtime, sessionId)) {
     return formatOrcaSessionAddress(sessionId)
   }
   throw new OrchestrationError(
-    entry.paneKey ? 'terminal_not_found' : CODES.notLive,
-    `The agent that asked "${entry.title}" is not running here any more, so it cannot receive the answer. The question stays open.`,
+    'asker_unavailable',
+    `The agent that asked "${entry.title}" is not running here any more, or is no longer the same agent, so it cannot receive the answer. The question stays open.`,
     NO_EFFECTS
   )
 }
@@ -59,14 +84,22 @@ function answerBody(entry: QuestionEntry, text: string): string {
 export function answerQuestionAndMailAsker(
   runtime: OrcaRuntimeService,
   existing: QuestionEntry,
-  text: string
+  text: string,
+  revision: number
 ): { entry: QuestionEntry; first: boolean } {
   const db = runtime.getOrchestrationDb()
+  // Ahead of the recipient: an owner who read an old wording needs that said, whoever could hear it.
+  if (existing.state === 'open' && existing.revision !== revision) {
+    throw questionChanged(existing)
+  }
   // Before the claim: an asker that cannot hear leaves the question open. A settled question needs no
   // recipient: the store says whether the same answer is a retry or a conflict.
-  const to = existing.state === 'open' ? recipientOf(runtime, existing) : null
+  const to =
+    existing.state === 'open'
+      ? recipientOf(runtime, existing, db.getOwnerInboxAskerIdentity(existing.id))
+      : null
   const answered = runLifecycleWriteTransaction(db.db, 'answer_question', () => {
-    const result = db.answerOwnerInboxQuestion(existing.id, text)
+    const result = db.answerOwnerInboxQuestion(existing.id, text, revision)
     if (result.first && to) {
       db.insertMessage({
         id: questionAnswerMailId(existing.id),

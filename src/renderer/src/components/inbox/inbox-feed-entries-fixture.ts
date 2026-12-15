@@ -9,7 +9,11 @@ import type {
 } from '../../../../shared/owner-inbox/owner-inbox-entry'
 import type { InboxSourceLevel } from '../../../../shared/owner-inbox/inbox-source-filter'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { InboxPlace, InboxSourceLookup } from './all-owner-feed-items'
+import {
+  inboxEntrySessionId,
+  type InboxPlace,
+  type InboxSourceLookup
+} from './all-owner-feed-items'
 import { inboxStartLabel } from './inbox-source-label'
 
 // "Platform" groups the App repo (main and one linked worktree) and the API repo; Docs is an ungrouped folder.
@@ -20,6 +24,8 @@ const WS_DOCS = folderWorkspaceKey('fw-docs')
 const WS_COS = folderWorkspaceKey(fixtureCos.folderWorkspaceId)
 const AT = new Date(2026, 10, 20, 15, 56).getTime()
 const minutes = (n: number): number => AT + n * 60_000
+
+const unclosed = { closedAt: null, closedBy: null, revision: 1 } as const
 
 const base: QuestionEntry = {
   id: 'question-1',
@@ -35,8 +41,7 @@ const base: QuestionEntry = {
   closeNote: null,
   createdAt: minutes(0),
   updatedAt: minutes(0),
-  closedAt: null,
-  closedBy: null
+  ...unclosed
 }
 
 export const options: QuestionEntry = {
@@ -70,8 +75,7 @@ const note: NoteEntry = {
   paneKey: null,
   orcaSessionId: null,
   state: 'open',
-  closedAt: null,
-  closedBy: null,
+  ...unclosed,
   title: 'The branch is green again',
   body: 'The flaky `checkout` spec was a clock race. Fixed in `a1b2c3d`; CI passes on **all three** platforms.',
   createdAt: minutes(-12),
@@ -211,10 +215,10 @@ export const moreEntries = (kind: 'open' | 'archived'): OwnerInboxEntry[] =>
 archiveEntries.push(...moreEntries('archived'))
 
 const SESSION_NAMES: Record<string, string> = {
-  'question-2': 'Webhook retries',
-  'note-1': 'Fix flaky checkout spec',
+  'pane-retries': 'Webhook retries',
+  'session-checkout': 'Fix flaky checkout spec',
   // Two sessions of one name: at the Agent level their chips carry their workspaces.
-  'question-api': 'Webhook retries'
+  'session-schema': 'Webhook retries'
 }
 // The CoS home chat after a /clear: its inbox question names the new session, its items the chat.
 const CHAT_ROOTS: Record<string, string> = { 'chat-cos-2': 'chat-cos' }
@@ -231,7 +235,7 @@ export const lookupAt = (level: InboxSourceLevel): InboxSourceLookup => ({
   level,
   place: (id) => PLACES[id] ?? null,
   homeBot: (id) => (id === WS_COS ? fixtureCos : null),
-  sessionName: (entry) => SESSION_NAMES[entry.id] ?? null,
+  sessionName: (entry) => SESSION_NAMES[inboxEntrySessionId(entry) ?? ''] ?? null,
   chatRoot: (sessionId) => CHAT_ROOTS[sessionId] ?? sessionId,
   chat: (chatRoot) => CHATS[chatRoot] ?? null,
   startLabel: inboxStartLabel,

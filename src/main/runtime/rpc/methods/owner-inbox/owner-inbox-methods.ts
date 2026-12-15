@@ -19,12 +19,14 @@ import { ownerOnly } from '../bots-caller-gates'
 import { answerQuestionAndMailAsker } from './owner-inbox-answer-delivery'
 import { ownerInboxChatsOf } from './owner-inbox-chats'
 import { changed, OWNER_INBOX_AGENT_METHODS } from './owner-inbox-agent-methods'
+import { OWNER_INBOX_OPEN_COUNT_METHODS } from './owner-inbox-open-counts-method'
 
 const OWNER_ONLY = 'Only your owner answers questions and reads notes, in Orca.'
 const EMPTY_LIST = { feed: [], archive: [], archiveTruncated: false, chatRoots: {}, chats: {} }
 
 export const OWNER_INBOX_METHODS = [
   ...OWNER_INBOX_AGENT_METHODS,
+  ...OWNER_INBOX_OPEN_COUNT_METHODS,
   defineMethod({
     name: 'inbox.owner.answer',
     ...notShared('workspace'),
@@ -37,7 +39,12 @@ export const OWNER_INBOX_METHODS = [
           effectsApplied: false
         })
       }
-      const { entry, first } = answerQuestionAndMailAsker(context.runtime, existing, params.text)
+      const { entry, first } = answerQuestionAndMailAsker(
+        context.runtime,
+        existing,
+        params.text,
+        params.revision
+      )
       return { question: first ? changed(context, entry) : entry }
     }
   }),
@@ -49,7 +56,7 @@ export const OWNER_INBOX_METHODS = [
       ownerOnly(context, OWNER_ONLY)
       const { entry, changed: dismissed } = context.runtime
         .getOrchestrationDb()
-        .dismissOwnerInboxQuestion(params.id)
+        .dismissOwnerInboxQuestion(params.id, params.revision)
       return { question: dismissed ? changed(context, entry) : entry }
     }
   }),

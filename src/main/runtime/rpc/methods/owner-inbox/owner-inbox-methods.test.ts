@@ -14,11 +14,17 @@ describe('owner inbox methods', () => {
   let db: OrchestrationDb
   // The terminal each pane holds now, which is not the one a question recorded.
   let liveHandles: Record<string, string>
+  // The process behind each pane now; a question records the one that asked.
+  let liveProcesses: Record<string, string>
+  // The agent launch running in each pane's process now; a question records the one that asked.
+  let liveLaunches: Record<string, string>
   let notifyMessageArrived: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     db = new OrchestrationDb(':memory:')
     liveHandles = { [PANE_A]: 'term_live_a', [PANE_B]: 'term_live_b' }
+    liveProcesses = { [PANE_A]: 'pty_a:inc_1', [PANE_B]: 'pty_b:inc_1' }
+    liveLaunches = { [PANE_A]: 'launch_a1', [PANE_B]: 'launch_b1' }
     notifyMessageArrived = vi.fn()
   })
   afterEach(() => db.close())
@@ -30,10 +36,24 @@ describe('owner inbox methods', () => {
       // A pane's launch secret is the terminal's own proof; here the evidence names the pane.
       verifyOrchestrationCompatibilityCaller: (proof?: OrchestrationCompatibilityEvidence) =>
         proof?.paneKey
-          ? { paneKey: proof.paneKey, terminalHandle: proof.terminalHandle ?? 'term_old' }
+          ? {
+              paneKey: proof.paneKey,
+              terminalHandle: proof.terminalHandle ?? 'term_old',
+              processIncarnation: liveProcesses[proof.paneKey],
+              launchTokenHash: liveLaunches[proof.paneKey]
+            }
           : null,
       getTerminalWorktreeIdForPaneKey: () => 'wt_1',
       getTerminalHandleForPaneKey: (paneKey: string) => liveHandles[paneKey] ?? null,
+      // Orca's own check is tested in asking-agent-confirmation.test.ts; here it answers from the maps above.
+      confirmOrchestrationCompatibilityAgent: (
+        paneKey: string,
+        identity: { processIncarnation: string; launchTokenHash: string | null }
+      ) =>
+        liveProcesses[paneKey] === identity.processIncarnation &&
+        liveLaunches[paneKey] === identity.launchTokenHash
+          ? (liveHandles[paneKey] ?? null)
+          : null,
       notifyMessageArrived,
       notifyOwnerInboxChanged: vi.fn()
     }
@@ -58,10 +78,15 @@ describe('owner inbox methods', () => {
     context('agent', { paneKey, terminalHandle: 'term_old', launchToken: 'secret' })
 
   const QuestionResult = z.object({
-    question: z.object({ id: z.string(), state: z.string(), answerText: z.string().nullable() })
+    question: z.object({
+      id: z.string(),
+      revision: z.number(),
+      state: z.string(),
+      answerText: z.string().nullable()
+    })
   })
-  const answer = async (id: string, text: string, ctx: RpcContext) =>
-    QuestionResult.parse(await call('inbox.owner.answer', { id, text }, ctx)).question
+  const answer = async (id: string, text: string, ctx: RpcContext, revision = 1) =>
+    QuestionResult.parse(await call('inbox.owner.answer', { id, text, revision }, ctx)).question
 
   async function ask(paneKey: string, title: string) {
     return QuestionResult.parse(await call('questions.add', { title }, asAgentIn(paneKey))).question
@@ -91,11 +116,12 @@ describe('owner inbox methods', () => {
 
       for (const [name, params] of [
         ['inbox.owner.list', {}],
+        ['inbox.owner.counts', {}],
         ['inbox.owner.markNoteRead', { id: note.id }],
         ['inbox.owner.markRead', { ids: [note.id] }],
         ['inbox.owner.delete', { ids: [archived.id] }],
-        ['inbox.owner.answer', { id: question.id, text: 'yes' }],
-        ['inbox.owner.dismiss', { id: question.id }]
+        ['inbox.owner.answer', { id: question.id, text: 'yes', revision: 1 }],
+        ['inbox.owner.dismiss', { id: question.id, revision: 1 }]
       ] as const) {
         await expect(
           Promise.resolve().then(() => call(name, params, asAgentIn(PANE_A)))
@@ -129,6 +155,26 @@ describe('owner inbox methods', () => {
         state: 'open'
       })
       expect(await call('notes.list', {}, other)).toEqual({ notes: [] })
+    })
+
+    it('keeps a question from a newer agent in the pane, which could never get its answer', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
+      const newer = asAgentIn(PANE_A)
+
+      for (const [name, params] of [
+        ['questions.update', { id: question.id, title: 'Reworded' }],
+        ['questions.remove', { id: question.id }]
+      ] as const) {
+        await expect(Promise.resolve().then(() => call(name, params, newer))).rejects.toMatchObject(
+          { code: 'question_not_found' }
+        )
+      }
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
+        title: 'Merge now?',
+        state: 'open',
+        revision: 1
+      })
     })
 
     it('refuses a caller that is no verified agent session, and mail posing as the questions sender', async () => {
@@ -216,14 +262,50 @@ describe('owner inbox methods', () => {
       })
       await expect(
         Promise.resolve().then(() =>
-          call('inbox.owner.answer', { id: question.id, text: 'Now' }, owner)
+          call('inbox.owner.answer', { id: question.id, text: 'Now', revision: 1 }, owner)
         )
       ).rejects.toMatchObject({ code: 'answer_conflict' })
       await expect(
-        Promise.resolve().then(() => call('inbox.owner.dismiss', { id: question.id }, owner))
+        Promise.resolve().then(() =>
+          call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
+        )
       ).rejects.toMatchObject({ code: 'question_not_open' })
       expect(db.getOwnerInboxEntry(question.id)).toMatchObject({ state: 'answered' })
       expect(answerMails()).toHaveLength(1)
+    })
+
+    it('refuses an answer to a question its agent reworded, then takes the one that names the new wording once', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      const owner = context('owner')
+      await call(
+        'questions.update',
+        { id: question.id, title: 'Merge after lunch?' },
+        asAgentIn(PANE_A)
+      )
+
+      for (const [name, params] of [
+        ['inbox.owner.answer', { id: question.id, text: 'Now', revision: 1 }],
+        ['inbox.owner.dismiss', { id: question.id, revision: 1 }]
+      ] as const) {
+        await expect(Promise.resolve().then(() => call(name, params, owner))).rejects.toMatchObject(
+          { code: 'question_changed' }
+        )
+      }
+      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
+        state: 'open',
+        revision: 2,
+        title: 'Merge after lunch?'
+      })
+      expect(answerMails()).toEqual([])
+
+      const first = await answer(question.id, 'After lunch', owner, 2)
+      const again = await answer(question.id, 'After lunch', owner, 2)
+      expect(again).toEqual(first)
+      expect(answerMails()).toHaveLength(1)
+      // The answered wording is not the one an older read names.
+      await expect(
+        Promise.resolve().then(() => answer(question.id, 'After lunch', owner, 1))
+      ).rejects.toMatchObject({ code: 'answer_conflict' })
     })
 
     it('archives a question without answering it, once, with no mail', async () => {
@@ -231,8 +313,8 @@ describe('owner inbox methods', () => {
       const note = await tell(PANE_A, 'Branch is green')
       const owner = context('owner')
 
-      await call('inbox.owner.dismiss', { id: question.id }, owner)
-      await call('inbox.owner.dismiss', { id: question.id }, owner)
+      await call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
+      await call('inbox.owner.dismiss', { id: question.id, revision: 1 }, owner)
 
       const dismissed = db.getOwnerInboxEntry(question.id)!
       expect(dismissed).toMatchObject({
@@ -242,7 +324,9 @@ describe('owner inbox methods', () => {
       })
       expect(isDismissedQuestion(dismissed)).toBe(true)
       await expect(
-        Promise.resolve().then(() => call('inbox.owner.dismiss', { id: note.id }, owner))
+        Promise.resolve().then(() =>
+          call('inbox.owner.dismiss', { id: note.id, revision: 1 }, owner)
+        )
       ).rejects.toMatchObject({ code: 'question_not_found' })
       expect(db.getOwnerInboxEntry(note.id)).toMatchObject({ state: 'open' })
       expect(answerMails()).toEqual([])
@@ -260,7 +344,11 @@ describe('owner inbox methods', () => {
 
       await expect(
         Promise.resolve().then(() =>
-          call('inbox.owner.answer', { id: question.id, text: 'yes' }, context('owner'))
+          call(
+            'inbox.owner.answer',
+            { id: question.id, text: 'yes', revision: 1 },
+            context('owner')
+          )
         )
       ).rejects.toThrow()
 
@@ -275,18 +363,56 @@ describe('owner inbox methods', () => {
       const question = await ask(PANE_B, 'Ship it?')
       liveHandles = {}
 
-      await expect(
-        Promise.resolve().then(() =>
-          call('inbox.owner.answer', { id: question.id, text: 'yes' }, context('owner'))
-        )
-      ).rejects.toMatchObject({ code: 'terminal_not_found' })
+      await expectKeptOpen(question.id, 'asker_unavailable')
+    })
 
-      expect(db.getOwnerInboxEntry(question.id)).toMatchObject({
-        state: 'open',
-        answerText: null
-      })
-      expect(answerMails()).toEqual([])
-      expect(notifyMessageArrived).not.toHaveBeenCalled()
+    it('does not hand the answer to another agent that now runs in the pane', async () => {
+      const question = await ask(PANE_A, 'Merge now?')
+      // The asking agent exited and the pane started a new process.
+      liveProcesses = { ...liveProcesses, [PANE_A]: 'pty_a:inc_2' }
+
+      await expectKeptOpen(question.id, 'asker_unavailable')
+    })
+    // A column default is not a record of age: only the in-place upgrade marks a row as asked before identities.
+    it.each([
+      [
+        'hands a question asked before identities were recorded to the pane terminal now, and lets the pane change it',
+        1
+      ],
+      ['gives no such fallback to a question this build wrote with no identity', 0]
+    ] as const)('%s', async (_, legacy) => {
+      const question = await ask(PANE_A, 'Merge now?')
+      db.db
+        .prepare(
+          'UPDATE owner_inbox_entries SET asker_incarnation = NULL, asker_launch_hash = NULL, asker_legacy = ? WHERE id = ?'
+        )
+        .run(legacy, question.id)
+      liveLaunches = { ...liveLaunches, [PANE_A]: 'launch_a2' }
+      const newer = asAgentIn(PANE_A)
+
+      if (legacy === 0) {
+        await expect(
+          Promise.resolve().then(() =>
+            call('questions.update', { id: question.id, title: 'Merge today?' }, newer)
+          )
+        ).rejects.toMatchObject({ code: 'question_not_found' })
+        await expectKeptOpen(question.id, 'asker_unavailable')
+        return
+      }
+      await call('questions.update', { id: question.id, title: 'Merge today?' }, newer)
+      await answer(question.id, 'Yes', context('owner'), 2)
+      expect(answerMails()).toMatchObject([{ to_handle: 'term_live_a' }])
     })
   })
+
+  async function expectKeptOpen(id: string, code: string): Promise<void> {
+    await expect(
+      Promise.resolve().then(() =>
+        call('inbox.owner.answer', { id, text: 'yes', revision: 1 }, context('owner'))
+      )
+    ).rejects.toMatchObject({ code })
+    expect(db.getOwnerInboxEntry(id)).toMatchObject({ state: 'open', answerText: null })
+    expect(answerMails()).toEqual([])
+    expect(notifyMessageArrived).not.toHaveBeenCalled()
+  }
 })

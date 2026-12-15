@@ -14,12 +14,14 @@ const OTHER_PANE = 'tab_a:22222222-2222-4222-8222-222222222222'
 const terminalAsker: OwnerInboxAsker = {
   worktreeId: 'wt_1',
   paneKey: PANE,
-  orcaSessionId: null
+  orcaSessionId: null,
+  processIncarnation: 'pty_a:inc_1'
 }
 const chatAsker: OwnerInboxAsker = {
   worktreeId: 'wt_1',
   paneKey: null,
-  orcaSessionId: 'chat_root'
+  orcaSessionId: 'chat_root',
+  processIncarnation: null
 }
 
 describe('owner inbox entry store', () => {
@@ -82,7 +84,8 @@ describe('owner inbox entry store', () => {
       createdAt: question.createdAt,
       updatedAt: question.createdAt,
       closedAt: null,
-      closedBy: null
+      closedBy: null,
+      revision: 1
     })
   })
 
@@ -152,12 +155,19 @@ describe('owner inbox entry store', () => {
         .all(pattern)
     expect(named('%session_board%')).toEqual([])
     expect(named('%owner_inbox%')).toEqual([
+      { name: 'idx_owner_inbox_entries_archive' },
       { name: 'idx_owner_inbox_entries_pane_suffix' },
       { name: 'idx_owner_inbox_entries_session' },
       { name: 'idx_owner_inbox_entries_worktree_state' },
       { name: 'owner_inbox_entries' },
       { name: 'sqlite_autoindex_owner_inbox_entries_1' }
     ])
+    expect(upgraded.getOwnerInboxEntry('q_answered')).toMatchObject({ revision: 1 })
+    expect(upgraded.getOwnerInboxAskerIdentity('q_answered')).toEqual({
+      processIncarnation: null,
+      launchTokenHash: null,
+      legacy: true
+    })
     expect(upgraded.getOwnerInboxEntry('q_dismissed')).toMatchObject({
       closedBy: 'owner',
       closeNote: null,
@@ -184,6 +194,85 @@ describe('owner inbox entry store', () => {
     // The answer's backfilled close is what retention reads.
     expect(reopened.deleteOwnerInboxArchivedBefore(250)).toBe(1)
     expect(reopened.getOwnerInboxEntry('q_answered')).toBeUndefined()
+  })
+
+  it.each([
+    ['before revisions', ''],
+    [
+      'from an earlier build with revisions and asker processes',
+      ', revision INTEGER NOT NULL DEFAULT 1, asker_incarnation TEXT'
+    ]
+  ])('gives a current table %s its missing columns, keeping every row, once', (_, extra) => {
+    const path = databasePath()
+    openDb(path)
+    open.pop()!.close()
+    const old = new Database(path)
+    old.exec(`DROP TABLE owner_inbox_entries;
+      CREATE TABLE owner_inbox_entries (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, worktree_id TEXT, pane_key TEXT, orca_session_id TEXT,
+        title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ask_json TEXT,
+        state TEXT NOT NULL DEFAULT 'open', answer_text TEXT, close_note TEXT,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, closed_at INTEGER, closed_by TEXT${extra})`)
+    old
+      .prepare(
+        `INSERT INTO owner_inbox_entries (id, kind, pane_key, title, state, created_at, updated_at, closed_at, closed_by)
+         VALUES ('q_open', 'question', ?, 'Merge now?', 'open', 100, 100, NULL, NULL),
+                ('q_done', 'question', ?, 'Ship?', 'answered', 100, 200, 200, 'owner')`
+      )
+      .run(PANE, PANE)
+    old.close()
+    const snapshot = (db: OrchestrationDb) =>
+      db.db.prepare('SELECT id, state, closed_at FROM owner_inbox_entries ORDER BY id').all()
+
+    const upgraded = openDb(path)
+    const rows = [
+      { id: 'q_done', state: 'answered', closed_at: 200 },
+      { id: 'q_open', state: 'open', closed_at: null }
+    ]
+    expect(snapshot(upgraded)).toEqual(rows)
+    expect(upgraded.getOwnerInboxEntry('q_open')).toMatchObject({ revision: 1 })
+    // The rows the upgrade found are marked; one written afterwards, with no identity, is not.
+    const written = upgraded.addOwnerInboxEntry({
+      kind: 'question',
+      asker: { ...terminalAsker, processIncarnation: null },
+      title: 'After',
+      body: ''
+    })
+    expect(upgraded.getOwnerInboxAskerIdentity('q_open')).toEqual({
+      processIncarnation: null,
+      launchTokenHash: null,
+      legacy: true
+    })
+    expect(upgraded.getOwnerInboxAskerIdentity(written.id).legacy).toBe(false)
+    open.pop()!.close()
+    expect(snapshot(openDb(path))).toEqual([...rows, expect.objectContaining({ state: 'open' })])
+    expect(openDb(path).getOwnerInboxAskerIdentity(written.id).legacy).toBe(false)
+  })
+
+  it('leaves the table as it was when a step of its upgrade fails', () => {
+    const path = databasePath()
+    openDb(path)
+    open.pop()!.close()
+    const old = new Database(path)
+    // No closed_at: the closed_by backfill fails after its column was added.
+    old.exec(`DROP TABLE owner_inbox_entries;
+      CREATE TABLE owner_inbox_entries (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, worktree_id TEXT, pane_key TEXT, orca_session_id TEXT,
+        title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', ask_json TEXT,
+        state TEXT NOT NULL DEFAULT 'open', answer_text TEXT, close_note TEXT,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+      INSERT INTO owner_inbox_entries (id, kind, title, state, created_at, updated_at)
+        VALUES ('q_done', 'question', 'Ship?', 'answered', 100, 200)`)
+    old.close()
+
+    expect(() => new OrchestrationDb(path)).toThrow()
+
+    const after = new Database(path)
+    const columns = after.prepare('PRAGMA table_info(owner_inbox_entries)').all()
+    expect(columns.map((column) => (column as { name: string }).name)).not.toContain('closed_by')
+    // Nothing is left open: a write goes through.
+    after.exec("UPDATE owner_inbox_entries SET title = 'Ship it?'")
+    after.close()
   })
 
   it('lists an asker only its own questions, and keeps removed ones as history', () => {
@@ -245,7 +334,7 @@ describe('owner inbox entry store', () => {
     })
     db.removeOwnerInboxEntry('question', withdrawn.id, terminalAsker, undefined)
 
-    expect(() => db.answerOwnerInboxQuestion(withdrawn.id, 'yes')).toThrowError(
+    expect(() => db.answerOwnerInboxQuestion(withdrawn.id, 'yes', 1)).toThrowError(
       expect.objectContaining({ code: 'answer_conflict' })
     )
     expect(db.getOwnerInboxEntry(withdrawn.id)).toMatchObject({
@@ -298,18 +387,31 @@ describe('owner inbox entry store', () => {
     )
   })
 
-  it('cuts the archive to its limit, newest first, and says it left older entries out', () => {
+  it('orders the archive by when entries closed, then id, and cuts it there', () => {
     const db = openDb(':memory:')
-    const ids = ['a', 'b', 'c'].map((title) => {
+    const close = (title: string, closedAt: number): string => {
       const note = db.addOwnerInboxEntry({ kind: 'note', asker: terminalAsker, title, body: '' })
       db.markOwnerInboxNoteRead(note.id)
-      return note.id
-    })
+      db.db
+        .prepare('UPDATE owner_inbox_entries SET closed_at = ?, id = ? WHERE id = ?')
+        .run(closedAt, `n_${title}`, note.id)
+      return `n_${title}`
+    }
+    const [old, tieB, tieA, newest] = [
+      close('old', 1000),
+      close('b', 2000),
+      close('a', 2000),
+      close('newest', 3000)
+    ]
+    // Its agent taking the old one back later changes updated_at, not when it closed.
+    db.db
+      .prepare('UPDATE owner_inbox_entries SET updated_at = ? WHERE id = ?')
+      .run(4_000_000_000_000, old)
 
-    const inbox = db.listOwnerInbox({ worktreeId: 'wt_1' }, 2)
+    const inbox = db.listOwnerInbox({ worktreeId: 'wt_1' }, 3)
 
-    expect(inbox.archive.map((entry) => entry.id)).toEqual([ids[2], ids[1]])
-    expect(inbox).toMatchObject({ archiveLimit: 2, archiveTruncated: true })
+    expect(inbox.archive.map((entry) => entry.id)).toEqual([newest, tieA, tieB])
+    expect(inbox).toMatchObject({ archiveLimit: 3, archiveTruncated: true })
   })
 
   it('deletes by id only archived entries, never one still waiting', () => {
@@ -341,7 +443,7 @@ describe('owner inbox entry store', () => {
       ask: { questions: [{ prompt: 'Merge today?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
     })
 
-    expect(db.answerOwnerInboxQuestion(question.id, 'Wait').entry).toMatchObject({
+    expect(db.answerOwnerInboxQuestion(question.id, 'Wait', 2).entry).toMatchObject({
       closedBy: 'owner',
       closedAt: expect.any(Number)
     })

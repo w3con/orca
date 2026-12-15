@@ -101,4 +101,18 @@ describe('the computers whose owner inbox the Inbox reads', () => {
       }
     ])
   })
+
+  it('is the server alone, under the id the bot catalog keys it by, in a paired web window', () => {
+    vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
+    const hosts = computeInboxHosts(
+      {
+        runtimeEnvironments: [{ id: 'own-ssh', name: 'Build box' }],
+        runtimeStatusByEnvironmentId: statuses
+      },
+      { webClient: true }
+    )
+    expect(hosts.map(({ hostId, target }) => ({ hostId, target }))).toEqual([
+      { hostId: 'runtime:own-ssh', target: { kind: 'environment', environmentId: 'own-ssh' } }
+    ])
+  })
 })

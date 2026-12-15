@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { QuestionEntry } from '../../../../shared/owner-inbox/owner-inbox-entry'
@@ -9,6 +9,7 @@ import { INBOX_CARD_REPLIES, InboxCard, InboxMarkdown } from './InboxCard'
 import { InboxAnswerField } from './InboxAnswerField'
 import { InboxAvatar } from './InboxAvatar'
 import { InboxCloseButton } from './InboxCloseButton'
+import { questionRefusalCode } from './inbox-owner-calls'
 import { useOwnerAction } from './use-owner-action'
 
 function useQuestionShape(entry: QuestionEntry) {
@@ -19,6 +20,32 @@ function useQuestionShape(entry: QuestionEntry) {
     // The card draws the body itself, above the replies.
     return { body: '', decisions: asked.decisions.slice(0, 1) }
   }, [entry.ask, entry.title])
+}
+
+/** What the owner is told when the agent changed the question; their typed text stays only if there is one. */
+function changedText(t: Translate, hasDraft: boolean): string {
+  return hasDraft
+    ? t(
+        'inbox.questionChangedKept',
+        'The agent changed this question. Read it again, then send; your text is kept.'
+      )
+    : t('inbox.questionChanged', 'The agent changed this question. Read it again, then answer.')
+}
+
+/** The refusals the host gives for its own reasons, in the owner's words; any other failure shows as it came. */
+function refusalOf(failure: unknown, t: Translate, hasDraft: boolean): unknown {
+  const code = questionRefusalCode(failure)
+  if (code === 'question_changed') {
+    return new Error(changedText(t, hasDraft))
+  }
+  return code === 'asker_unavailable'
+    ? new Error(
+        t(
+          'inbox.askerUnavailable',
+          'The agent that asked is no longer running here, so it cannot get your answer. The question stays open.'
+        )
+      )
+    : failure
 }
 
 /** An open question: its context, quick replies and free text, and a cross that archives it unanswered. */
@@ -41,14 +68,39 @@ export function InboxQuestionCard({
   const t = useTranslate()
   const shape = useQuestionShape(entry)
   const [draft, setDraft] = useState<string | null>(null)
+  // The wording the draft was started on: text typed for an old one is not sent as the answer to a new one.
+  const [draftRevision, setDraftRevision] = useState(entry.revision)
+  const [reworded, setReworded] = useState(false)
   const { doing, error, run } = useOwnerAction<'answer' | 'archive'>()
+
+  const changeDraft = (value: string | null): void => {
+    if (draft === null && value !== null) {
+      setDraftRevision(entry.revision)
+    }
+    setReworded(false)
+    setDraft(value)
+  }
+  const sendDraft = (text: string): void => {
+    if (draftRevision !== entry.revision) {
+      setDraftRevision(entry.revision)
+      setReworded(true)
+      return
+    }
+    answer(text)
+  }
 
   const answer = (text: string): void => {
     const words = text.trim()
     if (words && doing === null) {
-      run('answer', () => onAnswer(words))
+      run('answer', () =>
+        onAnswer(words).catch((failure: unknown) => {
+          throw refusalOf(failure, t, draft !== null)
+        })
+      )
     }
   }
+
+  const shownError = reworded ? changedText(t, true) : error
 
   return (
     <InboxCard
@@ -66,7 +118,13 @@ export function InboxQuestionCard({
         <InboxCloseButton
           label={t('inbox.archiveUnanswered', 'Archive without answering')}
           disabled={doing !== null}
-          onClose={() => run('archive', onDismiss)}
+          onClose={() =>
+            run('archive', () =>
+              onDismiss().catch((failure: unknown) => {
+                throw refusalOf(failure, t, draft !== null)
+              })
+            )
+          }
         />
       }
     >
@@ -79,18 +137,18 @@ export function InboxQuestionCard({
           shownTitle={entry.title}
           actions={{
             send: answer,
-            edit: setDraft,
-            type: (words) => setDraft(words ?? ''),
+            edit: changeDraft,
+            type: (words) => changeDraft(words ?? ''),
             restore: () => false
           }}
         />
         {draft !== null ? (
-          <InboxAnswerField value={draft} onChange={setDraft} onSend={answer} />
+          <InboxAnswerField value={draft} onChange={changeDraft} onSend={sendDraft} />
         ) : null}
       </fieldset>
-      {error ? (
+      {shownError ? (
         <p role="alert" className="text-xs text-destructive">
-          {error}
+          {shownError}
         </p>
       ) : null}
     </InboxCard>
