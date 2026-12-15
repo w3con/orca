@@ -13,7 +13,7 @@ export function InboxReadFailed(): React.JSX.Element {
       page="feed"
       items={NO_CARDS}
       at={() => 0}
-      render={() => <></>}
+      render={() => <span />}
       empty={
         <span className="flex flex-col items-center gap-2">
           {t('inbox.readFailed', "Couldn't read your Inbox.")}
