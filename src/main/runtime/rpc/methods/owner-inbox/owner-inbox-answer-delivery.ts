@@ -13,16 +13,13 @@ import {
   lookupOrcaAgentSession,
   structuredSessionMailReach
 } from '../../../orchestration/mailbox/routing/structured-session-mail-address'
+import { questionAnswerMailId } from '../../../orchestration/db/owner-inbox/owner-inbox-answer-withdrawal'
 import { questionChanged } from '../../../orchestration/db/owner-inbox/owner-inbox-question-changed'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { runLifecycleWriteTransaction } from '../../../orchestration/db/lifecycle-write-transaction-runner'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 
 const NO_EFFECTS = { effectsApplied: false } as const
-
-export function questionAnswerMailId(questionId: string): string {
-  return `msg_question_answer_${questionId}`
-}
 
 function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolean {
   const store = readAgentSessionRecordStore()
@@ -31,7 +28,7 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
     return false
   }
   const reach = structuredSessionMailReach(store, found.record, runtime.getOrchestrationDb())
-  return reach.kind === 'reachable' || reach.kind === 'unverifiable'
+  return reach.kind === 'reachable'
 }
 
 /** Owner build only: a question asked before the identity columns existed keeps the pane's current terminal. */

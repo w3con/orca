@@ -134,7 +134,13 @@ function localWorkspaceContext(
   state: NativeChatFileLinkState & FileLinkContextInputState,
   worktreeId: string
 ): NativeChatFileLinkContext | null {
-  const resolved = resolveNativeChatFileLinkContextForOwner(state, '', worktreeId)
+  // Named, so a paired server's same-id workspace that is active never answers for this computer's.
+  const resolved = resolveNativeChatFileLinkContextForOwner(
+    state,
+    '',
+    worktreeId,
+    LOCAL_EXECUTION_HOST_ID
+  )
   return (
     resolved && {
       worktreeId: resolved.worktreeId,
@@ -162,12 +168,13 @@ function serverWorkspaceContext(
 export function resolveNativeChatFileLinkContextForOwner(
   state: Omit<NativeChatFileLinkState, 'tabsByWorktree'>,
   terminalTabId: string,
-  worktreeId: string | null
+  worktreeId: string | null,
+  hostId?: ExecutionHostId
 ): NativeChatFileLinkContext | null {
   if (!worktreeId) {
     return null
   }
-  const worktreePath = resolveNativeChatTabDirectory(state, terminalTabId, worktreeId)
+  const worktreePath = resolveNativeChatTabDirectory(state, terminalTabId, worktreeId, hostId)
   if (!worktreePath) {
     return null
   }
@@ -179,7 +186,7 @@ export function resolveNativeChatFileLinkContextForOwner(
   return {
     worktreeId,
     worktreePath,
-    runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
+    runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId, hostId),
     sourceTabId: terminalTabId,
     ...(pathBase ? { pathBase } : {})
   }

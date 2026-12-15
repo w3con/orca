@@ -15,10 +15,12 @@ export type HostedInboxEntry = { host: InboxHost; entry: OwnerInboxEntry }
 
 /** The inbox of every workspace on every inbox host: open entries, and the archive newest first. */
 export type InboxEntries = {
-  /** False until the first inbox host's read answers or fails (this app's own, but in a paired web window its
-   *  server's); another server's read joins when it lands. */
+  /** False until the first inbox host's read answers (this app's own, but in a paired web window its server's);
+   *  another server's read joins when it lands. */
   loaded: boolean
-  /** That host's last finished read included the archive. */
+  /** That host's latest read failed; with nothing loaded, what waits is unknown. */
+  failed: boolean
+  /** That host's held answer came from a read that included the archive. */
   archiveLoaded: boolean
   entries: readonly HostedInboxEntry[]
   archive: readonly HostedInboxEntry[]
@@ -31,6 +33,7 @@ export type InboxEntries = {
 
 const EMPTY: InboxEntries = {
   loaded: false,
+  failed: false,
   archiveLoaded: false,
   entries: [],
   archive: [],
@@ -92,10 +95,12 @@ function build(): InboxEntries {
     Object.assign(chats, list.chats)
   }
   // A paired web window has no host of its own: its server's read is the first. No host is an empty Inbox.
-  const first = hosts[0] ? (reads.get(hosts[0].hostId)?.finishedWith ?? null) : null
+  const firstRead = hosts[0] ? reads.get(hosts[0].hostId) : undefined
+  const first = firstRead?.loadedWith ?? null
   const none = hosts.length === 0
   return {
     loaded: none || first !== null,
+    failed: firstRead?.failed === true,
     archiveLoaded: none || (first !== null && first > 0),
     entries: held.flatMap(({ host, list }) => list.feed.map((entry) => ({ host, entry }))),
     archive: archive.slice(0, limit),
@@ -152,6 +157,9 @@ export function settleInboxEntry(hostId: ExecutionHostId, entry: OwnerInboxEntry
     publish()
   }
 }
+
+/** Reads every host's inbox again, as after a failed read. */
+export const retryInboxEntries = (): void => hostReads.readAll()
 
 /** The inbox of every inbox host, read while any reader holds it. `archiveLimit`: archived entries this
  *  reader shows, 0 for the feed alone. */

@@ -57,6 +57,7 @@ export function BotItemQuickReplyRows({
   current,
   other: draft,
   onOtherChange,
+  onOtherEdited,
   rowsRef
 }: {
   question: string
@@ -79,6 +80,8 @@ export function BotItemQuickReplyRows({
   /** The Other… field's words, when the caller keeps them across its own changes. */
   other?: string
   onOtherChange?: (words: string) => void
+  /** Told on each edit of the Other… field; `starting`: it was empty before the edit. */
+  onOtherEdited?: (starting: boolean) => void
   rowsRef?: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -333,6 +336,7 @@ export function BotItemQuickReplyRows({
                   input.value = next
                   input.setSelectionRange(caret, caret)
                 }
+                onOtherEdited?.(other === '')
                 setOther(next)
                 if (
                   event.nativeEvent instanceof InputEvent &&

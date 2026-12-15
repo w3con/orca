@@ -12,6 +12,7 @@ import { InboxQuestionCard } from './InboxQuestionCard'
 import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
 import { inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxMarkAllReadButton, useInboxMarkAllRead } from './InboxMarkAllRead'
+import { InboxReadFailed } from './InboxReadFailed'
 import { InboxPage, useChipSelection, type InboxFilterControls } from './InboxPage'
 import { useInboxArchiveDelete, type InboxArchiveDeletes } from './use-inbox-archive-delete'
 import { selectInboxAbsentSourceLabel } from './inbox-source-label'
@@ -156,7 +157,7 @@ export default function InboxPanel(): React.JSX.Element | null {
   const actions = inboxOwnerActions(t)
   const deletes = useInboxArchiveDelete(feed.archiveAll, actions.deleteArchived)
   if (!feed.loaded) {
-    return null
+    return feed.failed ? <InboxReadFailed /> : null
   }
   const filter: InboxFilterControls = {
     level: feed.level,

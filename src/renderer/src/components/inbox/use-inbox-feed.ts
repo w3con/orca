@@ -43,6 +43,8 @@ import {
 /** What the Inbox shows at the chosen level, with the inbox's own state. */
 export type InboxFeed = InboxFeedContent & {
   loaded: boolean
+  /** The latest read failed; until something loads, what waits is unknown. */
+  failed: boolean
   level: InboxSourceLevel
   archiveTruncated: boolean
   /** Every bot the inbox hosts list. */
@@ -171,6 +173,7 @@ export function useInboxFeed(archiveLimit: number): InboxFeed {
   return {
     ...inboxFeedContent(items, archive, hidden, inboxStartLabel),
     loaded: inbox.loaded && (archiveLimit === 0 || inbox.archiveLoaded),
+    failed: inbox.failed,
     level,
     archiveTruncated: inbox.archiveTruncated,
     bots: bots.all
