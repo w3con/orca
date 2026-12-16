@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store'
-import { terminalDialogIsOpen } from './snapshot/useDashboardSnapshot'
+import { isDialogOpen } from './is-dialog-open'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import {
   ModifierDoubleTapDetector,
@@ -10,7 +10,7 @@ import {
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
 
 /** The pop-out has no Window menu or tab routing, so its close-tab chord closes the window. */
-export function useDashboardPopoutCloseShortcut(): void {
+export function usePopoutCloseShortcut(): void {
   useEffect(() => {
     const platform = getShortcutPlatform()
     const doubleTapDetector = new ModifierDoubleTapDetector()
@@ -46,7 +46,7 @@ export function useDashboardPopoutCloseShortcut(): void {
           platform,
           useAppStore.getState().keybindings
         ) ||
-        terminalDialogIsOpen()
+        isDialogOpen()
       ) {
         return
       }

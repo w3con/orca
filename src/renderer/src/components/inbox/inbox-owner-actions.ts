@@ -39,7 +39,17 @@ export type InboxOwnerActions = {
 const botItemsChanged = ({ bot }: BotFeedItem): void =>
   emitBotsChangedWindowEvent(bot.hostId, { botIds: [bot.id], kinds: ['items'] })
 
-export function inboxOwnerActions(t: Translate): InboxOwnerActions {
+/** Tells the owner that some archived entries could not be deleted. */
+export type InboxDeleteFailureNotice = (title: string, description: string) => void
+
+const toastDeleteFailure: InboxDeleteFailureNotice = (title, description) =>
+  toast.error(title, { description })
+
+/** `notifyDeleteFailure`: where a refused delete is shown, by default a toast in this window. */
+export function inboxOwnerActions(
+  t: Translate,
+  notifyDeleteFailure: InboxDeleteFailureNotice = toastDeleteFailure
+): InboxOwnerActions {
   const settle =
     (item: InboxEntryFeedItem) =>
     (entry: InboxEntryFeedItem['entry']): void =>
@@ -78,9 +88,10 @@ export function inboxOwnerActions(t: Translate): InboxOwnerActions {
     deleteArchived: async (items) => {
       const { done, failed } = await onEachInboxHost(groupByInboxHost(items), deleteArchivedEntries)
       if (failed.length > 0) {
-        toast.error(t('inbox.archiveDeleteFailed', 'Could not delete from the Inbox.'), {
-          description: inboxHostFailureText(failed)
-        })
+        notifyDeleteFailure(
+          t('inbox.archiveDeleteFailed', 'Could not delete from the Inbox.'),
+          inboxHostFailureText(failed)
+        )
       }
       const deleted = new Set(done.map(({ host }) => host.hostId))
       return items.filter((item) => deleted.has(item.host.hostId)).map((item) => item.key)

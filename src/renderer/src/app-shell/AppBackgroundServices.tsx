@@ -14,6 +14,8 @@ import { StructuredAgentSessionStatusBridge } from '../components/native-chat/se
 import { NativeChatVisualGuestThemePublisher } from '../components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
 import { useBotSlackIcons } from '../components/bots/use-bot-slack-icons'
+import { canOpenInboxPopout } from '../components/inbox/can-open-inbox-popout'
+import InboxPopoutGate from '../components/inbox-popout/InboxPopoutGate'
 
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
@@ -51,6 +53,7 @@ export function AppBackgroundServices(): React.JSX.Element {
           <DashboardPopoutBridge />
         </Suspense>
       ) : null}
+      {canOpenInboxPopout() ? <InboxPopoutGate /> : null}
       <AgentHibernationGate />
       {/* Paired phones list agents with the desktop Agents list's verdicts; web clients have no host to tell. */}
       {canPublishAgentList && hasPairedDevice ? (

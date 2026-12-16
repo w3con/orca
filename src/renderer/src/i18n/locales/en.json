@@ -29066,6 +29066,7 @@
     "dialog": {
       "spaceTitle": "Orca Space Beta",
       "dashboardTitle": "Orca Agent Dashboard",
+      "inboxTitle": "Orca Inbox",
       "importCookies": "Import Cookies",
       "cookieFiles": "Cookie Files",
       "allFiles": "All Files",
@@ -34008,6 +34009,7 @@
     "markRead": "Mark read",
     "markAllRead_one": "Mark {{count}} note read",
     "markAllRead_other": "Mark {{count}} notes read",
+    "popOut": "Open the Inbox in its own window",
     "archiveUnanswered": "Archive without answering",
     "noWorkspace": "No workspace",
     "archive": "Archive",
@@ -34063,5 +34065,14 @@
     "questionChanged": "The agent changed this question. Read it again, then answer.",
     "questionChangedKept": "The agent changed this question. Read it again, then send; your text is kept.",
     "askerUnavailable": "The agent that asked is no longer running here, so it cannot get your answer. The question stays open."
+  },
+  "inboxPopout": {
+    "window": {
+      "title": "Orca Inbox"
+    },
+    "recoverableError": {
+      "title": "The Inbox hit an error.",
+      "description": "The Inbox could not finish rendering. Retry to remount it, or reopen it."
+    }
   }
 }
