@@ -3,8 +3,7 @@ import './diagnostics/react-commits/react-devtools-commit-hook-shim'
 import './diagnostics/react-commits/react-commit-cascade-observer'
 import './assets/main.css'
 
-import { StrictMode, useEffect } from 'react'
-import { DashboardPopoutRoot } from './components/dashboard-popout/DashboardPopoutRoot'
+import { lazy, StrictMode, Suspense, useEffect } from 'react'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from './diagnostics/crash-reporting/crash-breadcrumb-recorder'
@@ -21,14 +20,30 @@ import { installOsFileDropCancellationGuard } from './lib/files/drop/os-file-dro
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
 
+// Each window loads only its own surface.
+const DashboardPopoutRoot = lazy(() =>
+  import('./components/dashboard-popout/DashboardPopoutRoot').then((m) => ({
+    default: m.DashboardPopoutRoot
+  }))
+)
+const InboxPopoutRoot = lazy(() =>
+  import('./components/inbox-popout/InboxPopoutRoot').then((m) => ({ default: m.InboxPopoutRoot }))
+)
+
 const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
 import.meta.hot?.dispose(disposeOsFileDropGuard)
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
+// One entry serves every popout; main picks the window with `?surface=`.
+const surface =
+  new URLSearchParams(window.location.search).get('surface') === 'inbox'
+    ? 'inbox-popout'
+    : 'dashboard-popout'
+
 // Each popout has a separate React root/DOM/JS context; run full renderer bootstrap despite sharing preload/window.api.
 recordRendererCrashBreadcrumb('popout_bootstrap_started', { dev: import.meta.env.DEV })
-installRendererCrashDiagnostics('dashboard-popout')
-setReactCommitCascadeRendererSurface('dashboard-popout')
+installRendererCrashDiagnostics(surface)
+setReactCommitCascadeRendererSurface(surface)
 
 function applyPopoutFonts(settings: GlobalSettings | null): void {
   document.documentElement.style.setProperty(
@@ -98,7 +113,7 @@ function PopoutSettingsSync(): null {
   return null
 }
 
-function PopoutRoot(): React.JSX.Element {
+function DashboardRoot(): React.JSX.Element {
   const t = useTranslate()
   useEffect(() => {
     document.title = t('auto.main.window.dashboard.popout.window.title', 'Orca Agent Dashboard')
@@ -113,7 +128,31 @@ function PopoutRoot(): React.JSX.Element {
         'The dashboard could not finish rendering. Retry to remount it, or reopen it.'
       )}
     >
-      <DashboardPopoutRoot />
+      <Suspense fallback={null}>
+        <DashboardPopoutRoot />
+      </Suspense>
+    </RecoverableRenderErrorBoundary>
+  )
+}
+
+function InboxRoot(): React.JSX.Element {
+  const t = useTranslate()
+  useEffect(() => {
+    document.title = t('inboxPopout.window.title', 'Orca Inbox')
+  }, [t])
+  return (
+    <RecoverableRenderErrorBoundary
+      boundaryId="inbox-popout.root"
+      surface="inbox-popout"
+      title={t('inboxPopout.recoverableError.title', 'The Inbox hit an error.')}
+      description={t(
+        'inboxPopout.recoverableError.description',
+        'The Inbox could not finish rendering. Retry to remount it, or reopen it.'
+      )}
+    >
+      <Suspense fallback={null}>
+        <InboxPopoutRoot />
+      </Suspense>
     </RecoverableRenderErrorBoundary>
   )
 }
@@ -122,7 +161,7 @@ getOrCreateRendererRoot(rootElement, import.meta.hot?.data).render(
   <StrictMode>
     <I18nProvider>
       <PopoutSettingsSync />
-      <PopoutRoot />
+      {surface === 'inbox-popout' ? <InboxRoot /> : <DashboardRoot />}
     </I18nProvider>
   </StrictMode>
 )

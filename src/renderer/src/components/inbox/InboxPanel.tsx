@@ -5,22 +5,29 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { OWNER_INBOX_ARCHIVE_LIMIT_MAX } from '../../../../shared/owner-inbox/owner-inbox-entry'
-import { withInboxSourceShown } from '../../../../shared/owner-inbox/inbox-source-filter'
+import {
+  withInboxSourceShown,
+  type InboxSourceFilter
+} from '../../../../shared/owner-inbox/inbox-source-filter'
 import { InboxArchiveView } from './InboxArchiveView'
 import { InboxNoteCard } from './InboxNoteCard'
 import { InboxQuestionCard } from './InboxQuestionCard'
 import { BotNeedsYouItemCard } from './BotNeedsYouItemCard'
 import { inboxFilterRows } from './InboxSourceFilterMenu'
 import { InboxMarkAllReadButton, useInboxMarkAllRead } from './InboxMarkAllRead'
+import { InboxPopOutButton } from './InboxPopOutButton'
+import { canOpenInboxPopout } from './can-open-inbox-popout'
 import { InboxReadFailed } from './InboxReadFailed'
 import { InboxPage, useChipSelection, type InboxFilterControls } from './InboxPage'
 import { useInboxArchiveDelete, type InboxArchiveDeletes } from './use-inbox-archive-delete'
 import { selectInboxAbsentSourceLabel } from './inbox-source-label'
 import { inboxOwnerActions, type InboxOwnerActions } from './inbox-owner-actions'
+import { retryInboxEntries } from './inbox-entry-store'
 import { useInboxFeed, type InboxFeed } from './use-inbox-feed'
 import type { FeedItem, FeedSource, InboxFeedContent } from './all-owner-feed-items'
 
-const ARCHIVE_PAGE = 200
+/** Archived entries read per page of the archive. */
+export const ARCHIVE_PAGE = 200
 
 /** The Inbox feed page: what waits, newest first, by source. For fixtures, pass synthetic content. */
 export function InboxFeedView({
@@ -29,7 +36,8 @@ export function InboxFeedView({
   deletes,
   actions,
   archiveTruncated,
-  onOpenArchive
+  onOpenArchive,
+  onPopOut
 }: {
   content: InboxFeedContent
   filter: InboxFilterControls
@@ -37,6 +45,8 @@ export function InboxFeedView({
   actions: InboxOwnerActions
   archiveTruncated: boolean
   onOpenArchive: () => void
+  /** Opens the Inbox in its own window; omitted where there is none to open, or in that window itself. */
+  onPopOut?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, archive, sources, hidden } = content
@@ -84,13 +94,16 @@ export function InboxFeedView({
     <InboxPage
       page="feed"
       actions={
-        markAll.count > 0 ? (
-          <InboxMarkAllReadButton
-            count={markAll.count}
-            disabled={markAll.running}
-            onMark={markAll.run}
-          />
-        ) : null
+        <>
+          {markAll.count > 0 ? (
+            <InboxMarkAllReadButton
+              count={markAll.count}
+              disabled={markAll.running}
+              onMark={markAll.run}
+            />
+          ) : null}
+          {onPopOut ? <InboxPopOutButton onPopOut={onPopOut} /> : null}
+        </>
       }
       notice={
         markAll.error ? (
@@ -144,26 +157,59 @@ function useAbsentHiddenSources(feed: InboxFeed): FeedSource[] {
   return keys.map((key, index) => ({ key, label: labels[index] }))
 }
 
-/** The right sidebar's Inbox panel: what agent sessions and bots on this computer and the owner's paired servers
- *  need from their owner, and its archive. */
-export default function InboxPanel(): React.JSX.Element | null {
+/** What the Inbox page shows and does: read in this window, or relayed from the main window into the Inbox window. */
+export type InboxPanelModel = {
+  feed: Omit<InboxFeed, 'bots'>
+  absent: readonly FeedSource[]
+  savedFilter: InboxSourceFilter
+  setSourceFilter: (filter: InboxSourceFilter) => void
+  archiveLimit: number
+  setArchiveLimit: (limit: number) => void
+  retryRead: () => void
+  actions: InboxOwnerActions
+}
+
+/** The Inbox page's model from this window's own hosts and stores. */
+export function useInboxPanelModel(): InboxPanelModel {
   const t = useTranslate()
-  const [page, setPage] = useState<'feed' | 'archive'>('feed')
   const [archiveLimit, setArchiveLimit] = useState(ARCHIVE_PAGE)
   const feed = useInboxFeed(archiveLimit)
   const absent = useAbsentHiddenSources(feed)
-  const saved = useAppStore((state) => state.inboxSourceFilter)
-  const setFilter = useAppStore((state) => state.setInboxSourceFilter)
-  const actions = inboxOwnerActions(t)
+  const savedFilter = useAppStore((state) => state.inboxSourceFilter)
+  const setSourceFilter = useAppStore((state) => state.setInboxSourceFilter)
+  return {
+    feed,
+    absent,
+    savedFilter,
+    setSourceFilter,
+    archiveLimit,
+    setArchiveLimit,
+    retryRead: retryInboxEntries,
+    actions: inboxOwnerActions(t)
+  }
+}
+
+/** The Inbox page, the feed or its archive, over a model that may come from another window. */
+export function InboxPanelView({
+  model,
+  onPopOut
+}: {
+  model: InboxPanelModel
+  onPopOut?: () => void
+}): React.JSX.Element | null {
+  const [page, setPage] = useState<'feed' | 'archive'>('feed')
+  const { feed, absent, savedFilter, setSourceFilter, archiveLimit, setArchiveLimit, actions } =
+    model
   const deletes = useInboxArchiveDelete(feed.archiveAll, actions.deleteArchived)
   if (!feed.loaded) {
-    return feed.failed ? <InboxReadFailed /> : null
+    return feed.failed ? <InboxReadFailed onRetry={model.retryRead} /> : null
   }
   const filter: InboxFilterControls = {
     level: feed.level,
     absent,
-    onLevelChange: (level) => setFilter({ ...saved, level }),
-    onSourceShownChange: (key, shown) => setFilter(withInboxSourceShown(saved, key, shown))
+    onLevelChange: (level) => setSourceFilter({ ...savedFilter, level }),
+    onSourceShownChange: (key, shown) =>
+      setSourceFilter(withInboxSourceShown(savedFilter, key, shown))
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -175,9 +221,7 @@ export default function InboxPanel(): React.JSX.Element | null {
           truncated={feed.archiveTruncated}
           canShowOlder={archiveLimit < OWNER_INBOX_ARCHIVE_LIMIT_MAX}
           onShowOlder={() =>
-            setArchiveLimit((limit) =>
-              Math.min(limit + ARCHIVE_PAGE, OWNER_INBOX_ARCHIVE_LIMIT_MAX)
-            )
+            setArchiveLimit(Math.min(archiveLimit + ARCHIVE_PAGE, OWNER_INBOX_ARCHIVE_LIMIT_MAX))
           }
           onBack={() => {
             setPage('feed')
@@ -192,8 +236,20 @@ export default function InboxPanel(): React.JSX.Element | null {
           actions={actions}
           archiveTruncated={feed.archiveTruncated}
           onOpenArchive={() => setPage('archive')}
+          onPopOut={onPopOut}
         />
       )}
     </div>
+  )
+}
+
+const openInboxPopout = (): void => void window.api.inboxPopout.open()
+
+/** The right sidebar's Inbox panel: what agent sessions and bots on this computer and the owner's paired servers
+ *  need from their owner, and its archive. */
+export default function InboxPanel(): React.JSX.Element | null {
+  const model = useInboxPanelModel()
+  return (
+    <InboxPanelView model={model} onPopOut={canOpenInboxPopout() ? openInboxPopout : undefined} />
   )
 }

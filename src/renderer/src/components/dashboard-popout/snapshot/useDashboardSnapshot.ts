@@ -9,6 +9,7 @@ import {
 import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
 import { dashboardCardChangesSince } from '../../dashboard/snapshot/dashboard-card-changes'
 import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadlines'
+import { isDialogOpen } from '../../popout-window/is-dialog-open'
 
 const TOPOLOGY_REFRESH_DEBOUNCE_MS = 250
 const TOPOLOGY_REFRESH_MAX_WAIT_MS = 1_000
@@ -47,11 +48,6 @@ function prefersReducedMotion(): boolean {
 /** Hidden-document transitions reject ready with InvalidStateError, including pop-out occlusion by the main window. */
 function documentIsHidden(): boolean {
   return document.visibilityState === 'hidden'
-}
-
-/** Transition snapshots paint above all z-index layers; skip morphing while a terminal dialog is open. */
-export function terminalDialogIsOpen(): boolean {
-  return document.querySelector('[role="dialog"][data-state="open"]') !== null
 }
 
 /** Receive relayed snapshots and request one on mount; animate column membership changes when the document permits it. */
@@ -137,7 +133,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
         !layoutChanged ||
         documentIsHidden() ||
         prefersReducedMotion() ||
-        terminalDialogIsOpen() ||
+        isDialogOpen() ||
         !startViewTransition
       ) {
         setSnapshot(next)

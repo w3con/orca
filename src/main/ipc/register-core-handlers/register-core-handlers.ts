@@ -50,6 +50,7 @@ import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-han
 import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipboard-ipc-handlers'
 import { setTrustedClipboardRendererWebContentsId } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { isDashboardPopoutRenderer } from '../../window/dashboard-popout-window'
+import { isInboxPopoutRenderer } from '../../window/inbox-popout-window'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
@@ -156,7 +157,10 @@ export async function registerCoreHandlers(
     })
     registerBrowserHandlers(store)
     registerSessionHandlers(store, runtime)
-    registerUIHandlers(store, { isDashboardPopoutRenderer })
+    registerUIHandlers(store, {
+      isPopoutRenderer: (sender) =>
+        isDashboardPopoutRenderer(sender) || isInboxPopoutRenderer(sender)
+    })
     registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))
     registerLazyWorkspacePortHandlers(store)
     registerFilesystemHandlers(store, commitMessageAgentEnv)
